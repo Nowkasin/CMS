@@ -1,8 +1,14 @@
 # meters/views/meter_master.py
+import datetime
+import logging
+
 from django.core.paginator import Paginator
 from django.shortcuts import render, redirect
 
 from .. import services
+from ..utils import THAI_MONTHS, current_year_be
+
+logger = logging.getLogger(__name__)
 
 
 METERS_PER_PAGE = 20
@@ -37,6 +43,36 @@ def meter_list(request):
         'status_filter': status_filter,
     }
     return render(request, 'meters/meter_list.html', context)
+
+
+def _meter_side_info(meter):
+    """
+    ข้อมูลประกอบด้านขวาของหน้าแก้ไขมิเตอร์: สัญญา/ผู้เช่าของพื้นที่ และเลขอ่านล่าสุด
+    อ่านอย่างเดียวผ่าน service เดิม (fetch_subarea_meters / fetch_reading_history) ไม่มี SQL ใหม่
+    ล้มเหลวก็แค่ไม่แสดงแผงนี้ -- ไม่ควรทำให้แก้ทะเบียนมิเตอร์ไม่ได้
+    """
+    if not meter:
+        return None
+    info = {'contract_code': None, 'contract_no': None, 'customer_name': None,
+            'Area_name': None, 'last_after': None, 'last_label': None}
+    try:
+        area = services.fetch_subarea_meters(meter['SubArea_id']) or {}
+        for key in ('contract_code', 'contract_no', 'customer_name', 'Area_name'):
+            info[key] = area.get(key)
+        # fetch_reading_history คืนรอบที่ "ก่อน" รอบที่ส่งไป -- ส่งเดือนถัดไปเพื่อรวมเดือนปัจจุบันด้วย
+        today = datetime.date.today()
+        year_be, month = current_year_be(), today.month + 1
+        if month > 12:
+            year_be, month = year_be + 1, 1
+        past = services.fetch_reading_history([meter['Meter_id']], year_be, month).get(int(meter['Meter_id']), {})
+        last = past.get('last_period')
+        info['last_after'] = past.get('last_after')
+        info['last_label'] = f"{THAI_MONTHS[last[0] - 1]} {last[1]}" if last else None
+    except Exception:
+        logger.exception('meter side info failed meter_id=%s', meter.get('Meter_id'))
+        return None
+    info['billing'] = services.meter_billing_info(meter)
+    return info
 
 
 def meter_form(request, meter_id=None):
@@ -100,7 +136,7 @@ def meter_form(request, meter_id=None):
             errors.append(
                 f"เลขประจำเครื่องวัดถูกเว้นว่างไว้ ทั้งที่มิเตอร์ตัวนี้มีเลข '{meter['Meter_no']}' อยู่แล้ว "
                 f"-- ถ้าต้องการเปลี่ยนเลข ให้กรอกเลขใหม่ลงไป ถ้าต้องการเลิกใช้มิเตอร์ตัวนี้ "
-                f"ให้กดปุ่ม \"ปิดใช้งาน\" แทน (ระบบไม่ Gen เลขใหม่ให้ตอนแก้ไข เว้นว่างแล้วเลขเดิมจะหายถาวร)"
+                f"ให้กด \"ปิดใช้งานมิเตอร์นี้\" แทน (ระบบไม่ Gen เลขใหม่ให้ตอนแก้ไข เว้นว่างแล้วเลขเดิมจะหายถาวร)"
             )
 
         if not errors:
@@ -174,5 +210,8 @@ def meter_form(request, meter_id=None):
         'default_price_water': services.DEFAULT_UNIT_PRICE[9],
         'default_price_electric': services.DEFAULT_UNIT_PRICE[8],
         'errors': errors,
+        'side': _meter_side_info(meter),
+        # ลิงก์ไปหน้าบันทึกเลขอ่านของพื้นที่นี้ -- แสดงเฉพาะคนที่มีสิทธิ์เมนูแดชบอร์ด
+        'can_record_reading': bool((request.session.get('cms_permissions') or {}).get('dashboard_view')),
     }
     return render(request, 'meters/meter_form.html', context)

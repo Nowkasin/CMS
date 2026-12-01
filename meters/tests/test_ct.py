@@ -141,13 +141,65 @@ class MeterFormTests(NoDbTestCase):
              'Meter_no': 'E1', 'Meter_no_status': 'ปกติ', 'Phase_type': None, 'Meter_remark': None,
              'UseOrNot': True, 'Ct_flag': True, 'Ct_primary': 800, 'Unit_price': None, 'SubArea_name': 'n'}
 
-    def call(self, req, save=None):
+    AREA = {'contract_code': 'C-77', 'contract_no': 77, 'customer_name': 'ผู้เช่าทดสอบ', 'Area_name': 'a'}
+    HISTORY = {5: {'last_after': 18450, 'last_period': (10, 2569), 'avg_units': None}}
+
+    def call(self, req, save=None, area=None):
+        # area เป็น Exception = จำลองฐานข้อมูลล้มตอนดึงข้อมูลแผงขวา
+        area_kw = {'side_effect': area} if isinstance(area, Exception) else {'return_value': area or self.AREA}
         with mock.patch.object(services, 'fetch_meter_by_id', return_value=dict(self.METER)), \
                 mock.patch.object(services, 'fetch_subarea_options', return_value=[]), \
                 mock.patch.object(services, 'fetch_phase_options', return_value=[]), \
+                mock.patch.object(services, 'fetch_subarea_meters', **area_kw), \
+                mock.patch.object(services, 'fetch_reading_history', return_value=self.HISTORY), \
                 mock.patch.object(services, 'save_standalone_meter', return_value=5) as saver:
             resp = meter_view.meter_form(req, 5)
         return resp, saver
+
+    def test_edit_header_side_panel_and_locked_subarea(self):
+        req = make_request('get', '/meters/5/edit/')
+        req.session['cms_permissions'] = {'meter_management': True, 'dashboard_view': True}
+        body = self.call(req)[0].content.decode()
+        self.assertIn('<span class="sr-only">แก้ไขมิเตอร์</span>', body)
+        self.assertIn('>E1</span>', body)                       # หัวหน้าเป็นเลขเครื่อง ไม่ใช่ Meter_id
+        self.assertIn('C-77', body)
+        self.assertIn('ผู้เช่าทดสอบ', body)
+        self.assertIn('>18450</span>', body)
+        self.assertIn('รอบ ตุลาคม 2569', body)
+        self.assertIn('href="/dashboard/edit/S1/"', body)
+        self.assertIn('id="subareaMoveBtn"', body)
+        self.assertIn('<div id="subareaPicker" class="hidden">', body)
+        self.assertIn('id="openDisableBtn"', body)
+        self.assertIn('id="meterDirty"', body)
+
+    def test_reading_link_needs_dashboard_permission(self):
+        body = self.call(make_request('get', '/meters/5/edit/'))[0].content.decode()
+        self.assertNotIn('บันทึกเลขอ่านของพื้นที่นี้', body)
+
+    def test_side_panel_failure_still_renders_form(self):
+        resp = self.call(make_request('get', '/meters/5/edit/'), area=RuntimeError('db'))[0]
+        self.assertEqual(resp.status_code, 200)
+        body = resp.content.decode()
+        self.assertIn('id="meterNoInput"', body)
+        self.assertNotIn('เลขอ่านล่าสุด', body)
+
+    def test_failed_post_with_other_subarea_opens_picker(self):
+        req = make_request('post', '/meters/5/edit/', {
+            'subarea_id': 'S2', 'meter_no': '', 'use_or_not': 'on', 'ct_flag': '0'})
+        resp, saver = self.call(req)
+        saver.assert_not_called()
+        body = resp.content.decode()
+        self.assertIn('<div id="subareaPicker" class="">', body)
+        self.assertIn('id="subareaLocked" class="flex items-center gap-2 hidden"', body)
+
+    def test_add_form_has_type_select_and_no_side_panel(self):
+        with mock.patch.object(services, 'fetch_subarea_options', return_value=[]), \
+                mock.patch.object(services, 'fetch_phase_options', return_value=[]):
+            body = meter_view.meter_form(make_request('get', '/meters/new/'), None).content.decode()
+        self.assertIn('id="meterTypeSelect"', body)
+        self.assertNotIn('id="subareaMoveBtn"', body)
+        self.assertNotIn('เลขอ่านล่าสุด', body)
+        self.assertNotIn('id="meterDirty"', body)
 
     def test_edit_form_shows_current_ct(self):
         body = self.call(make_request('get', '/meters/5/edit/'))[0].content.decode()
@@ -209,6 +261,37 @@ class EditMeterReadingTests(NoDbTestCase):
         self.assertIn('ดึงจากเลขหลังรอบ ตุลาคม 2569', body)
         self.assertIn('CT 800/5 ×160', body)
         self.assertIn('data-multiplier="160.00"', body)
+
+    def test_get_layout_keeps_form_contract(self):
+        body = self.call(make_request('get', '/dashboard/edit/S1/?year=2569&month=11'))[0].content.decode()
+        # รอบบิล: ฟอร์ม GET + ปุ่มเดือนเป็นลิงก์ เดือนที่เลือกมี aria-current
+        self.assertIn('<form method="get"', body)
+        self.assertIn('href="?year=2569&amp;month=12"', body)
+        self.assertEqual(body.count('aria-current="page"'), 1)
+        self.assertIn('รอบบิล พฤศจิกายน 2569', body)
+        self.assertIn('รอบนี้ยังไม่มีเลขอ่าน เลขก่อนดึงจากเลขหลังรอบ ตุลาคม 2569', body)
+        # ชื่อช่อง/ID ที่ view, edit_meter.js และ tour.js ใช้
+        for needle in ('id="waterEnable"', 'id="electricEnable"', 'id="waterFields"', 'id="electricFields"',
+                       'name="water_enable"', 'name="electric_enable"', 'name="electric_meter_no"',
+                       'name="electric_phase"', 'name="electric_reading_after"', 'name="billing_month"',
+                       'data-unlock-before="electricReadingBefore"', 'id="meterTotals"',
+                       'data-confirm-field="เลขมิเตอร์ไฟฟ้า"'):
+            self.assertIn(needle, body)
+        # มิเตอร์ไฟมีเลขแล้ว -> ข้อมูลเครื่องพับไว้ ส่วนน้ำยังไม่มีมิเตอร์ -> เปิดไว้
+        self.assertEqual(body.count('<details class="group border-t border-gray-100" open>'), 1)
+
+    def test_period_already_saved_note(self):
+        with mock.patch.object(services, 'fetch_subarea_meters', return_value=self.SUBAREA), \
+                mock.patch.object(services, 'fetch_readings_for_meters',
+                                  return_value={2: {'Reading_before': 12450, 'Reading_after': 12500,
+                                                    'Contract_id': 9, 'Contract_code': 'C-9'}}), \
+                mock.patch.object(services, 'fetch_reading_history', return_value=self.HISTORY), \
+                mock.patch.object(services, 'fetch_phase_options', return_value=[]):
+            body = dashboard_view.edit_meter(
+                make_request('get', '/dashboard/edit/S1/?year=2569&month=11'), 'S1').content.decode()
+        self.assertIn('รอบนี้บันทึกเลขอ่านไว้แล้ว', body)
+        self.assertIn('เลขอ่านรอบนี้บันทึกใต้สัญญา C-9', body)
+        self.assertNotIn('แก้เลขก่อน</button>', body)
 
     def test_unusual_units_need_confirmation_and_keep_values(self):
         resp, save_meters, save_reading = self.call(self.post())

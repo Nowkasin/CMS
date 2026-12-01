@@ -1,51 +1,60 @@
 {% comment %}
-  ช่องเลขอ่านก่อน/หลังของมิเตอร์ 1 ตัวในหน้าแก้ไขมิเตอร์ (edit_meter.html)
-  with: prefix (water|electric), label (น้ำ|ไฟ), inputs (_reading_inputs), calc (_meter_calc), meter, ring (สี)
+  แถวเลขอ่าน "เลขก่อน → เลขหลัง" ของมิเตอร์ 1 ตัวในหน้าแก้ไขมิเตอร์ (partials/meter_panel.html)
+  with: prefix (water|electric), label (น้ำ|ไฟ), inputs (_reading_inputs), calc (_meter_calc), meter, tone (สี)
   - เลขอ่านก่อนที่เติมจากรอบก่อนหน้าถูกล็อกไว้ (readonly ยังส่งค่า) กดปุ่มเพื่อแก้เอง เช่น เปลี่ยนมิเตอร์
-  - บรรทัดคิดหน่วย/ยอดเงิน คำนวณสดด้วย edit_meter.js จาก data-* (สูตรเดียวกับ services/billing.py)
-    server คิดใหม่เองตอนบันทึกเสมอ ตัวเลขบนจอเป็นแค่ตัวอย่าง
+  - บรรทัดผลคิดหน่วย/ยอดเงิน [data-calc-preview] คำนวณสดด้วย edit_meter.js จาก data-* (สูตรเดียวกับ
+    services/billing.py) server คิดใหม่เองตอนบันทึกเสมอ ตัวเลขบนจอเป็นแค่ตัวอย่าง
+  - value="..." ต้องอยู่ก่อน data-reading-before (test_ct.py ตรวจสตริงนี้)
 {% endcomment %}
-{% if calc.ct_flag %}
-<div class="flex flex-wrap items-center gap-2 rounded-lg border border-amber-300 bg-amber-100/70 px-3 py-2 text-xs text-amber-900">
-  <span class="inline-flex items-center rounded-full bg-white px-2 py-0.5 font-semibold ring-1 ring-amber-400">CT {{ calc.ct_primary }}/5 ×{{ calc.multiplier|floatformat:"-2" }}</span>
-  <span>หน่วยจริง = ผลต่างหน้าปัด × {{ calc.multiplier|floatformat:"-2" }}</span>
-</div>
-{% endif %}
-<div class="grid grid-cols-2 gap-3" data-reading-calc
+<div data-reading-calc data-prefix="{{ prefix }}" data-label="{{ label }}"
      data-multiplier="{{ calc.multiplier|default:'1'|stringformat:'s' }}"
      data-unit-price="{{ calc.unit_price|default_if_none:''|stringformat:'s' }}"
      data-avg-units="{{ calc.avg_units|default_if_none:''|stringformat:'s' }}">
-  <div>
-    <div class="mb-1 flex items-center justify-between gap-2">
-      <label for="{{ prefix }}ReadingBefore" class="block text-xs font-medium text-gray-600">เลขอ่านก่อน (รอบนี้)</label>
-      {% if inputs.prefilled %}
-      <button type="button" data-unlock-before="{{ prefix }}ReadingBefore"
-              class="text-[11px] font-medium text-brand-600 hover:underline">แก้เลขก่อน</button>
-      {% endif %}
+  <div class="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-end gap-2 sm:gap-3">
+    <div class="min-w-0">
+      <div class="mb-1 flex min-h-[1.25rem] items-center justify-between gap-2">
+        <label for="{{ prefix }}ReadingBefore" class="text-xs font-medium text-gray-600">เลขก่อน</label>
+        {% if inputs.prefilled %}
+        <button type="button" data-unlock-before="{{ prefix }}ReadingBefore"
+                class="rounded text-xs font-medium text-brand-600 underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">แก้เลขก่อน</button>
+        {% endif %}
+      </div>
+      <input type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off"
+             id="{{ prefix }}ReadingBefore" name="{{ prefix }}_reading_before" data-confirm-field="เลขอ่านก่อน ({{ label }})"
+             value="{{ inputs.before }}" data-reading-before
+             {% if inputs.prefilled %}readonly title="ดึงจากเลขหลังรอบก่อน กด แก้เลขก่อน เพื่อแก้"{% endif %}
+             {% if not meter %}disabled{% endif %}
+             class="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-right font-mono text-xl tabular-nums tracking-wide text-gray-900 read-only:border-dashed read-only:border-gray-300 read-only:bg-gray-50 read-only:text-gray-600 focus:border-{{ tone }}-500 focus:outline-none focus:ring-2 focus:ring-{{ tone }}-200 sm:text-2xl">
     </div>
-    <input type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off"
-           id="{{ prefix }}ReadingBefore" name="{{ prefix }}_reading_before" data-confirm-field="เลขอ่านก่อน ({{ label }})"
-           value="{{ inputs.before }}" data-reading-before
-           {% if inputs.prefilled %}readonly{% endif %}
-           {% if not meter %}disabled{% endif %}
-           class="w-full border border-gray-200 rounded-lg px-3 py-2.5 sm:py-2 text-base sm:text-sm bg-white read-only:bg-gray-50 read-only:text-gray-600 focus:outline-none focus:ring-2 focus:ring-{{ ring }}-200 focus:border-{{ ring }}-400">
-    {% if inputs.prefilled and calc.prev_label %}
-      <p class="mt-1 text-[11px] text-gray-400">ดึงจากเลขหลังรอบ {{ calc.prev_label }}</p>
-    {% endif %}
+    <svg class="mb-3 h-4 w-4 shrink-0 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+      <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-5-5 5 5-5 5"/>
+    </svg>
+    <div class="min-w-0">
+      <div class="mb-1 flex min-h-[1.25rem] items-center">
+        <label for="{{ prefix }}ReadingAfter" class="text-xs font-medium text-gray-600">เลขหลัง</label>
+      </div>
+      <input type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off"
+             id="{{ prefix }}ReadingAfter" name="{{ prefix }}_reading_after" data-confirm-field="เลขอ่านหลัง ({{ label }})"
+             value="{{ inputs.after }}" data-reading-after
+             {% if not meter %}disabled{% endif %}
+             class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-right font-mono text-xl tabular-nums tracking-wide text-gray-900 placeholder:text-gray-300 focus:border-{{ tone }}-500 focus:outline-none focus:ring-2 focus:ring-{{ tone }}-200 sm:text-2xl"
+             placeholder="0">
+    </div>
   </div>
-  <div>
-    <label for="{{ prefix }}ReadingAfter" class="mb-1 block text-xs font-medium text-gray-600">เลขอ่านหลัง (รอบนี้)</label>
-    <input type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off"
-           id="{{ prefix }}ReadingAfter" name="{{ prefix }}_reading_after" data-confirm-field="เลขอ่านหลัง ({{ label }})"
-           value="{{ inputs.after }}" data-reading-after
-           {% if not meter %}disabled{% endif %}
-           class="w-full border border-gray-200 rounded-lg px-3 py-2.5 sm:py-2 text-base sm:text-sm bg-white focus:outline-none focus:ring-2 focus:ring-{{ ring }}-200 focus:border-{{ ring }}-400">
+  {% if inputs.prefilled and calc.prev_label %}
+  <p class="mt-1 text-xs text-gray-500">ดึงจากเลขหลังรอบ {{ calc.prev_label }}</p>
+  {% endif %}
+
+  <div class="mt-3 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 rounded-lg bg-gray-50 px-3 py-2 text-sm text-gray-600"
+       data-calc-preview aria-live="polite">
+    <span data-calc-formula>กรอกเลขหลังเพื่อคิดหน่วย</span>
+    <span data-calc-result class="font-medium tabular-nums text-gray-900"></span>
+    <span data-calc-warn class="hidden w-full text-xs"></span>
   </div>
-  <p class="col-span-2 hidden rounded-lg bg-white/80 px-3 py-2 text-xs text-gray-600 ring-1 ring-gray-200" data-calc-preview aria-live="polite"></p>
 </div>
 {% if meter %}
-<p class="text-[11px] text-gray-400">
-  ราคา {{ calc.unit_price|floatformat:"2g" }} บาท/หน่วย{% if calc.unit_price_is_default %} (ค่าเริ่มต้น){% endif %}
-  {% if calc.avg_units is not None %} · เฉลี่ย 3 รอบก่อน {{ calc.avg_units|floatformat:"2g" }} หน่วย{% endif %}
+<p class="mt-2 text-xs text-gray-500">
+  ราคา {{ calc.unit_price|floatformat:"2g" }} บาท/หน่วย{% if calc.unit_price_is_default %} (ค่าเริ่มต้น){% endif %}{% if calc.avg_units is not None %},
+  เฉลี่ย 3 รอบก่อน {{ calc.avg_units|floatformat:"2g" }} หน่วย{% endif %}
 </p>
 {% endif %}

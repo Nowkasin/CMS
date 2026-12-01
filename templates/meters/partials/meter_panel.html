@@ -1,0 +1,77 @@
+{% comment %}
+  แผงมิเตอร์ 1 ประเภทในหน้าแก้ไขมิเตอร์ (edit_meter.html)
+  with: prefix (water|electric), title, label (น้ำ|ไฟ), type_name (น้ำ|ไฟฟ้า), tone (sky|amber),
+        meter, inputs, calc, reading, errors
+  - checkbox #{prefix}Enable / กล่อง #{prefix}Fields / ชื่อช่องในฟอร์ม ใช้ใน edit_meter.js, tour.js
+    และ views/dashboard.py ห้ามเปลี่ยนชื่อ
+  - เลขเครื่องวัดและระบบไฟฟ้าเก็บใน "ข้อมูลเครื่อง" ที่พับไว้ งานจดเลขประจำเดือนจะได้ไม่เผลอแก้
+    เปิดไว้เองเมื่อยังไม่มีเลขเครื่อง หรือหน้าเด้งกลับพร้อม error (อาจเป็น error เรื่องเลขเครื่องว่าง)
+{% endcomment %}
+<section class="rounded-xl border border-gray-200 bg-white shadow-sm" aria-labelledby="{{ prefix }}PanelTitle">
+  <header class="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-gray-100 px-4 py-3 sm:px-5">
+    <label class="flex cursor-pointer items-center gap-2.5">
+      <input type="checkbox" id="{{ prefix }}Enable" name="{{ prefix }}_enable"
+             {% if meter %}checked{% endif %}
+             class="h-5 w-5 shrink-0 rounded border-gray-300 text-brand-500 focus:ring-brand-500 sm:h-4 sm:w-4">
+      <span id="{{ prefix }}PanelTitle" class="text-base font-semibold text-{{ tone }}-800">{{ title }}</span>
+    </label>
+    {% if meter %}
+      <span class="font-mono text-sm text-gray-700">{{ meter.Meter_no|default:"ยังไม่มีเลข" }}</span>
+    {% else %}
+      <span class="text-sm text-gray-500">ยังไม่มีมิเตอร์</span>
+    {% endif %}
+    {% if calc.ct_flag %}
+      <span class="ml-auto rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-800 ring-1 ring-amber-300"
+            title="หน่วยจริง = ผลต่างหน้าปัด × {{ calc.multiplier|floatformat:'-2' }}">CT {{ calc.ct_primary }}/5 ×{{ calc.multiplier|floatformat:"-2" }}</span>
+    {% endif %}
+  </header>
+
+  <div id="{{ prefix }}Fields" class="{% if not meter %}pointer-events-none opacity-40{% endif %}">
+    <div class="px-4 py-4 sm:px-5">
+      {% include "meters/partials/reading_inputs.html" %}
+      {% if reading.Contract_code %}
+      <p class="mt-1 text-xs text-gray-500">เลขอ่านรอบนี้บันทึกใต้สัญญา {{ reading.Contract_code }} (Contract_id #{{ reading.Contract_id }})</p>
+      {% endif %}
+    </div>
+
+    <details class="group border-t border-gray-100" {% if not meter.Meter_no or errors %}open{% endif %}>
+      <summary class="flex cursor-pointer list-none items-center gap-2 px-4 py-2.5 text-sm text-gray-600 hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500 sm:px-5 [&::-webkit-details-marker]:hidden">
+        <svg class="h-4 w-4 shrink-0 text-gray-400 transition-transform group-open:rotate-90" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" d="m9 5 7 7-7 7"/>
+        </svg>
+        <span class="font-medium">ข้อมูลเครื่อง</span>
+        <span class="ml-auto truncate text-xs text-gray-500">
+          {% if meter %}Meter_id #{{ meter.Meter_id }}{% if prefix == "electric" and meter.Phase_type %}, {{ meter.Phase_type }}{% endif %}{% endif %}
+        </span>
+      </summary>
+      <div class="space-y-3 px-4 pb-4 sm:px-5">
+        <div>
+          <label for="{{ prefix }}MeterNo" class="mb-1 block text-xs font-medium text-gray-600">เลขประจำตัวเครื่องวัด{{ type_name }}</label>
+          {# หน้านี้แก้มิเตอร์ที่มีอยู่แล้ว = สาขา UPDATE ของ sp_Contract_Meter_Save ซึ่ง SET Meter_no ตรงๆ #}
+          {# ไม่มี auto-gen เว้นว่างแล้วเลขเดิมหายถาวร (view บล็อกไว้แล้ว) #}
+          <input type="text" id="{{ prefix }}MeterNo" name="{{ prefix }}_meter_no" value="{{ meter.Meter_no|default:'' }}"
+                 data-confirm-field="เลขมิเตอร์{{ type_name }}"
+                 placeholder="{% if prefix == 'water' %}เลขเครื่องวัดน้ำ (เว้นว่างแล้วเลขเดิมจะถูกลบ){% else %}เลขเครื่องวัดจริงจากการไฟฟ้า{% endif %}"
+                 autocomplete="off"
+                 {% if not meter %}disabled{% endif %}
+                 class="w-full rounded-lg border border-gray-200 bg-white px-3 py-2.5 font-mono text-base focus:border-{{ tone }}-500 focus:outline-none focus:ring-2 focus:ring-{{ tone }}-200 sm:py-2 sm:text-sm">
+        </div>
+        {% if prefix == "electric" %}
+        <div>
+          <label class="mb-1 block text-xs font-medium text-gray-600">ระบบไฟฟ้า</label>
+          <select name="electric_phase" {% if not meter %}disabled{% endif %}
+                  data-custom-select data-custom-select-label="ระบบไฟฟ้า"
+                  class="w-full rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-base text-gray-700 focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-200 sm:py-2 sm:text-sm">
+            <option value="">ไม่ระบุ</option>
+            {% for opt in phase_options %}
+              <option value="{{ opt.Phase_type }}" {% if meter.Phase_type == opt.Phase_type %}selected{% endif %}>
+                {{ opt.Phase_desc|default:opt.Phase_type }}{% if opt.is_obsolete %} (ปิดใช้งานแล้ว){% endif %}
+              </option>
+            {% endfor %}
+          </select>
+        </div>
+        {% endif %}
+      </div>
+    </details>
+  </div>
+</section>

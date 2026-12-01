@@ -257,12 +257,14 @@
       searchInput.value = labelFor(it);
       closeList();
       syncHint();
+      subareaSelect.dispatchEvent(new Event('change', { bubbles: true }));
     };
 
     const clearSelection = () => {
       subareaSelect.value = '';
       searchInput.value = '';
       syncHint();
+      subareaSelect.dispatchEvent(new Event('change', { bubbles: true }));
       closeList();
       searchInput.focus();
     };
@@ -317,6 +319,19 @@
     const initial = selectedItem();
     if (initial) searchInput.value = labelFor(initial);
     syncHint();
+
+    // หน้าแก้ไข: พื้นที่ย่อยล็อกไว้ (#subareaLocked) กด "ย้ายพื้นที่" แล้วจึงเปิดช่องค้นหา
+    const moveBtn = document.getElementById('subareaMoveBtn');
+    const locked = document.getElementById('subareaLocked');
+    const picker = document.getElementById('subareaPicker');
+    if (moveBtn && locked && picker) {
+      moveBtn.addEventListener('click', () => {
+        locked.classList.add('hidden');
+        picker.classList.remove('hidden');
+        searchInput.focus();
+        searchInput.select();
+      });
+    }
   }
 
   const openBtn = document.getElementById('openDisableBtn');
@@ -420,7 +435,7 @@
       summary.value = electric ? text : 'มิเตอร์น้ำ (ไม่มี CT)';
     }
     if (priceInput) {
-      priceInput.placeholder = electric ? priceInput.dataset.defaultElectric : priceInput.dataset.defaultWater;
+      priceInput.placeholder = 'ค่าเริ่มต้น ' + (electric ? priceInput.dataset.defaultElectric : priceInput.dataset.defaultWater);
     }
   };
 
@@ -428,4 +443,48 @@
   if (otherInput) otherInput.addEventListener('input', sync);
   if (typeSelect) typeSelect.addEventListener('change', sync);
   sync();
+})();
+
+// ---------------------------------------------------------------------------
+// หน้าแก้ไข (form[data-track-changes]): บอกในแถบล่างว่าแก้ช่องไหนไปแล้ว (#meterDirty)
+// เทียบกับค่าตอนโหลดหน้า -- แค่ช่วยเตือน server ไม่ได้ใช้ค่านี้
+// ---------------------------------------------------------------------------
+(function () {
+  const form = document.querySelector('#meterForm[data-track-changes]');
+  const out = document.getElementById('meterDirty');
+  if (!form || !out) return;
+
+  const FIELDS = [
+    ['subarea_id', 'พื้นที่ย่อย'],
+    ['meter_no', 'เลขเครื่องวัด'],
+    ['phase_type', 'ระบบไฟฟ้า'],
+    ['ct_flag', 'CT'],
+    ['ct_primary', 'CT'],
+    ['ct_primary_other', 'CT'],
+    ['unit_price', 'ราคา'],
+    ['meter_remark', 'หมายเหตุ'],
+  ];
+  const valueOf = (name) => {
+    const els = Array.from(form.elements).filter((el) => el.name === name && !el.disabled);
+    if (!els.length) return '';
+    if (els[0].type === 'radio') {
+      const c = els.find((el) => el.checked);
+      return c ? c.value : '';
+    }
+    return String(els[0].value || '').trim();
+  };
+  const initial = {};
+  FIELDS.forEach(([name]) => { initial[name] = valueOf(name); });
+
+  const sync = () => {
+    const changed = [];
+    FIELDS.forEach(([name, label]) => {
+      if (valueOf(name) !== initial[name] && changed.indexOf(label) === -1) changed.push(label);
+    });
+    out.textContent = changed.length ? 'แก้ ' + changed.length + ' รายการ: ' + changed.join(', ') : 'ยังไม่มีการแก้ไข';
+    out.classList.toggle('text-gray-500', !changed.length);
+    out.classList.toggle('text-gray-900', !!changed.length);
+  };
+  form.addEventListener('input', sync);
+  form.addEventListener('change', sync);
 })();

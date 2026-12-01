@@ -6,7 +6,7 @@ from django.shortcuts import render, redirect
 from django.urls import reverse
 
 from .. import services
-from ..utils import THAI_MONTHS, current_year_be, safe_int, year_options
+from ..utils import THAI_MONTHS, THAI_MONTHS_SHORT, current_year_be, safe_int, year_options
 
 logger = logging.getLogger(__name__)
 
@@ -91,17 +91,26 @@ def _edit_meter_context(data, year_be, month, errors, warnings=None, posted=None
                  data['electric']['Meter_id'] if data['electric'] else None]
     readings = services.fetch_readings_for_meters(meter_ids, year_be, month)
     history = services.fetch_reading_history(meter_ids, year_be, month)
+    water_calc = _meter_calc(data['water'], history)
+    electric_calc = _meter_calc(data['electric'], history)
     return {
         'subarea': data,
+        # หมายเหตุใต้แถบรอบบิล: รอบนี้มีแถวเลขอ่านแล้ว (บันทึกซ้ำ = เขียนทับ) หรือยัง
+        # ถ้ายัง บอกว่าเลขก่อนดึงมาจากรอบไหน (เอาของมิเตอร์ตัวแรกที่มีประวัติ)
+        'period_saved': any(readings.get(mid) for mid in meter_ids if mid),
+        'prev_period_label': next(
+            (c['prev_label'] for c in (water_calc, electric_calc) if c and c.get('prev_label')), None),
+        'month_choices': [(i + 1, short, THAI_MONTHS[i]) for i, short in enumerate(THAI_MONTHS_SHORT)],
         'water_reading': readings.get(data['water']['Meter_id']) if data['water'] else None,
         'electric_reading': readings.get(data['electric']['Meter_id']) if data['electric'] else None,
-        'water_calc': _meter_calc(data['water'], history),
-        'electric_calc': _meter_calc(data['electric'], history),
+        'water_calc': water_calc,
+        'electric_calc': electric_calc,
         'water_inputs': _reading_inputs('water', data['water'], readings, history, posted),
         'electric_inputs': _reading_inputs('electric', data['electric'], readings, history, posted),
         'unusual_warnings': warnings or [],
         'thai_months': THAI_MONTHS,
         'billing_month': month,
+        'billing_month_name': THAI_MONTHS[month - 1],
         'billing_year': year_be,
         'year_options': year_options(),
         'reading_errors': errors,
