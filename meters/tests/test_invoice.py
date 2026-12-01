@@ -234,6 +234,15 @@ class InvoiceViewTests(NoDbTestCase):
         for text in ('2100004064', '2100004065', '2100004067', '12,632.00', '3 รายการ', 'มิเตอร์ E-001'):
             self.assertIn(text, body)
 
+    def test_sticky_print_bar_has_amounts_and_limit(self):
+        body, _ = self.search('?period=all', [search_row()])
+        self.assertIn('id="invoicePrintBar"', body)
+        self.assertIn('data-amount="', body)
+        self.assertIn('data-max-print="', body)
+        # ปุ่มพิมพ์บนหัวตารางและ ID ที่ invoice.js / ทัวร์อ้างยังอยู่
+        for dom_id in ('invoicePrintBtn', 'invoiceSelectedCount', 'invoiceSelectAll'):
+            self.assertIn(f'id="{dom_id}"', body)
+
     def test_search_term_is_highlighted_and_escaped(self):
         body, _ = self.search('?q=วรวิทย์', [search_row(CompanyName='<b>นายวรวิทย์</b>')])
         self.assertIn('<mark', body)

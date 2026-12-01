@@ -253,6 +253,32 @@ class InvoiceRowTests(NoDbTestCase):
         self.assertEqual([r['no'] for r in rows], [1, 2, None, None])
         self.assertEqual(rows[1]['description'], 'ค่าไฟฟ้า (2 มิเตอร์)')
         self.assertEqual(rows[1]['Amount'], Decimal('60648'))
+        self.assertEqual(rows[1]['Contract_fi_doc'], 'D1')   # เลขเอกสารอยู่ที่ตัวแม่ ไม่ซ้ำ
         self.assertEqual(rows[2]['description'], 'ค่าไฟฟ้า (มิเตอร์ E1)')
         self.assertEqual(rows[2]['note'], 'CT ×160 · 9,920 หน่วย')
         self.assertNotIn('note', rows[3])
+
+
+class K2MeterLookupTests(NoDbTestCase):
+    def test_cte_looks_up_register_for_k2_utility_lines(self):
+        from meters.services import invoice as invoice_service
+        sql = invoice_service._LINES_CTE
+        self.assertIn('FROM dbo.Contract_meter_tr b', sql)
+        self.assertIn('m.SubArea_id = i.SubArea_id', sql)
+        self.assertIn('WHEN mb.cnt = 1 THEN mb.no', sql)        # ใช้เฉพาะเมื่อพบตัวเดียว
+
+    def test_k2_line_with_meter_gets_suffix_and_groups(self):
+        def k2(meter, amount):
+            return {'Line_source': 'I', 'Contract_type_price_id': '9', 'Contract_type_price_desc': 'ค่าไฟฟ้า',
+                    'description': 'ค่าไฟฟ้า', 'Period': '202611', 'period_label': 'พ.ย. 2569',
+                    'Meter_no': meter, 'Amount': Decimal(amount), 'Contract_fi_doc': 'D1'}
+        rows = invoice_view.build_invoice_rows([k2('9424964', '800')])
+        self.assertEqual(rows[0]['description'], 'ค่าไฟฟ้า (มิเตอร์ 9424964)')
+        rows = invoice_view.build_invoice_rows([k2('A', '1'), k2('B', '2')])
+        self.assertEqual([r['kind'] for r in rows], ['group', 'child', 'child'])
+
+    def test_k2_line_without_meter_is_unchanged(self):
+        rows = invoice_view.build_invoice_rows([{
+            'Line_source': 'I', 'Contract_type_price_id': '9', 'Contract_type_price_desc': 'ค่าไฟฟ้า',
+            'description': 'ค่าไฟฟ้า', 'Period': '202611', 'Meter_no': None, 'Amount': Decimal('5')}])
+        self.assertEqual((rows[0]['kind'], rows[0]['description']), ('line', 'ค่าไฟฟ้า'))

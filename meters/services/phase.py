@@ -110,8 +110,19 @@ def fetch_meters_by_phase_type(phase_type):
         cursor = conn.cursor()
         cursor.execute(
             """
-            SELECT m.Meter_id, m.Meter_no, m.Meter_type_cd, m.UseOrNot, m.SubArea_id
+            SELECT m.Meter_id, m.Meter_no, m.Meter_type_cd, m.UseOrNot, m.SubArea_id,
+                   m.Ct_flag, m.Ct_primary, s.SubArea_name, bc.Contract_code
             FROM dbo.Contract_meter_ms m
+            LEFT JOIN dbo.Contract_location_subarea_ms s
+                   ON s.Location_id = m.Location_id AND s.Area_id = m.Area_id AND s.SubArea_id = m.SubArea_id
+            -- สัญญาล่าสุดที่ผูกมิเตอร์อยู่ (TOP 1 กันแถวซ้ำเมื่อผูกหลายสัญญา)
+            OUTER APPLY (
+                SELECT TOP 1 h.Contract_code
+                FROM dbo.Contract_meter_tr t
+                JOIN dbo.Contract_hrd_tr h ON h.Contract_id = t.Contract_id
+                WHERE t.Meter_id = m.Meter_id AND t.UseOrNot = 1
+                ORDER BY h.Contract_id DESC
+            ) bc
             WHERE m.Phase_type = ?
             ORDER BY m.SubArea_id, m.Meter_id
             """,

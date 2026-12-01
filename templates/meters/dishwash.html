@@ -78,7 +78,7 @@
 
   <form method="post" data-confirm-submit
         data-confirm-message="บันทึกค่าล้างจาน {{ month_label }} ลงฐานข้อมูลทันที -- ช่องที่ล้างว่างจะถูกลบ ต้องการดำเนินการต่อหรือไม่?"
-        class="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
+        class="overflow-clip rounded-xl border border-gray-200 bg-white shadow-sm">
     {% csrf_token %}
     <input type="hidden" name="year" value="{{ billing_year }}">
     <input type="hidden" name="month" value="{{ billing_month }}">

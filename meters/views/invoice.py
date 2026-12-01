@@ -200,6 +200,9 @@ def parse_doc_keys(values):
     return keys
 
 
+UTILITY_PRICE_TYPES = ('8', '9')   # Contract_type_price_ms: 8 ค่าน้ำประปา, 9 ค่าไฟฟ้า
+
+
 def _fmt_units(value):
     value = Decimal(value)
     return f'{value:,.0f}' if value == value.to_integral_value() else f'{value:,.2f}'
@@ -213,17 +216,22 @@ def build_invoice_rows(lines):
         แล้วแถวรายมิเตอร์ (ตัวลูก) เยื้องอยู่ใต้ ไม่มีลำดับ ยอดของตัวลูกไม่ถูกนับซ้ำในยอดรวมใบ
     คืน list ของ dict: kind = line | group | child, no = ลำดับ (None สำหรับ child)
     """
+    def is_meter_line(line):
+        # ค่าน้ำ/ค่าไฟที่รู้เลขมิเตอร์ -- จากเลขอ่าน CMS ('M') หรืองวด K2 ที่หาเลขจากทะเบียนได้ ('I')
+        return line.get('Line_source') == 'M' or (
+            line.get('Contract_type_price_id') in UTILITY_PRICE_TYPES and line.get('Meter_no'))
+
     rows = []
     counts = {}
     for line in lines:
-        if line.get('Line_source') == 'M':
+        if is_meter_line(line):
             key = (line.get('Contract_type_price_id'), line.get('Period'))
             counts[key] = counts.get(key, 0) + 1
 
     no = 0
     grouped = set()
     for line in lines:
-        meter_line = line.get('Line_source') == 'M'
+        meter_line = bool(is_meter_line(line))
         if meter_line and line.get('Meter_no'):
             line['description'] = f"{line['description']} (มิเตอร์ {str(line['Meter_no']).strip()})"
         multiplier = line.get('Ct_multiplier')
@@ -234,11 +242,14 @@ def build_invoice_rows(lines):
         if meter_line and counts.get(key, 0) > 1:
             if key not in grouped:
                 grouped.add(key)
-                members = [x for x in lines if x.get('Line_source') == 'M'
+                members = [x for x in lines if is_meter_line(x)
                            and (x.get('Contract_type_price_id'), x.get('Period')) == key]
                 no += 1
                 rows.append({
                     'kind': 'group', 'no': no,
+                    # เลขเอกสาร SAP อยู่ที่แถวตัวแม่ แถวรายมิเตอร์ไม่แสดงซ้ำ (ผู้ใช้ 2026-12-01)
+                    'Contract_fi_doc': ', '.join(dict.fromkeys(
+                        str(x['Contract_fi_doc']) for x in members if x.get('Contract_fi_doc'))),
                     'description': f"{(line.get('Contract_type_price_desc') or '').strip()} ({len(members)} มิเตอร์)",
                     'period_label': line.get('period_label'),
                     'Amount': sum((x.get('Amount') or 0) for x in members),
