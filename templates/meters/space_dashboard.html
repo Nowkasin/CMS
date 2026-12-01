@@ -1,53 +1,108 @@
 {% extends "meters/base.html" %}
+{% load l10n static %}
 {% block title %}ภาพรวมพื้นที่เช่า{% endblock %}
 {% block content %}
 <div class="mx-auto w-full max-w-[1600px] space-y-6">
-  <header><h1 class="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">ภาพรวมพื้นที่เช่า</h1><p class="mt-1 text-sm text-gray-500">สรุปการใช้พื้นที่และอัตราการเช่าตามรอบข้อมูล</p></header>
-  {% if error %}<p role="alert" class="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{{ error }}</p>
+  <header class="flex flex-col gap-4 rounded-2xl bg-gradient-to-r from-brand-500 to-brand-700 p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-7">
+    <div><h1 class="text-2xl font-bold tracking-tight text-white sm:text-3xl">ภาพรวมพื้นที่เช่า</h1><p class="mt-2 text-sm text-white/80">ติดตามการใช้พื้นที่และแนวโน้มอัตราการเช่ารายเดือน</p></div>
+    {% if selected_period %}<div class="flex shrink-0 items-center gap-2 self-start rounded-lg border border-white/20 bg-white/10 px-3 py-2 text-xs text-white"><svg class="h-4 w-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4m8-4v4M3 11h18"/></svg>ข้อมูล ณ {{ data_date_label }}</div>{% endif %}
+  </header>
+  {% if error %}
+  <p role="alert" class="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{{ error }}</p>
   {% else %}
-  <section class="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
-    <form method="get" class="flex flex-col gap-3 sm:flex-row sm:items-end">
-      <div class="w-full sm:max-w-sm"><label for="dashboard-period" class="mb-1.5 block text-sm font-medium text-gray-700">รอบข้อมูล</label>
-        <select id="dashboard-period" name="period" data-custom-select data-custom-select-label="รอบข้อมูล" class="w-full rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm">{% for p in periods %}<option value="{{ p.value }}" {% if p.value == selected_period %}selected{% endif %}>{{ p.label }}</option>{% endfor %}</select>
-      </div>
-      <button class="rounded-lg bg-brand-500 px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-600" type="submit">แสดงข้อมูล</button>
-    </form>
-    {% if selected_period %}<p class="mt-4 rounded-lg px-3 py-2 text-sm {% if closed %}bg-brand-50 text-brand-700{% else %}bg-amber-50 text-amber-800{% endif %}">{{ period_label }} · {% if closed %}ปิดรอบแล้ว{% else %}อยู่ระหว่างจัดทำ ข้อมูลอาจเปลี่ยนแปลงได้{% endif %}</p>{% endif %}
+  <section class="rounded-xl border border-gray-200 bg-white px-5 py-4 shadow-sm">
+    <div class="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-4">
+      {% if selected_period %}<span class="shrink-0 text-sm font-semibold text-gray-900">ปีงบประมาณ {{ fiscal_year_be }}</span>{% endif %}
+      <form method="get" data-dashboard-period-form class="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
+        <label for="dashboard-period" class="shrink-0 text-sm font-medium text-gray-600">เดือน</label>
+        <div class="w-full min-w-0 sm:w-44">
+          <select id="dashboard-period" name="month" data-custom-select data-custom-select-label="เดือน" class="w-full rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm">
+            {% for value, label in calendar_months %}<option value="{{ value }}" {% if value == selected_month %}selected{% endif %}>{{ label }}</option>{% endfor %}
+          </select>
+        </div>
+        <label for="dashboard-year" class="shrink-0 text-sm font-medium text-gray-600">ปี พ.ศ.</label>
+        <div class="w-full min-w-0 sm:w-32">
+          <select id="dashboard-year" name="year" data-custom-select data-custom-select-label="ปี พ.ศ." class="w-full rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm">
+            {% for year in calendar_years %}<option value="{{ year }}" {% if year == selected_calendar_year %}selected{% endif %}>{{ year }}</option>{% endfor %}
+          </select>
+        </div>
+        <button data-dashboard-period-submit class="shrink-0 rounded-lg bg-brand-500 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-600" type="submit">แสดงข้อมูล</button>
+      </form>
+      {% if selected_period %}<div class="flex flex-wrap items-center gap-2 text-sm sm:ml-auto">
+        <span class="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium {% if closed %}bg-brand-50 text-brand-700{% else %}bg-amber-50 text-amber-800{% endif %}"><span class="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true"></span>{% if pending_start %}รอเริ่มรอบวันที่ 1{% elif closed %}ปิดรอบแล้ว{% else %}อยู่ระหว่างจัดทำ{% endif %}</span>
+      </div>{% endif %}
+    </div>
   </section>
-  {% if summary %}
+  {% if summary and not pending_start %}
   <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-    {% for label, value in cards %}<section class="rounded-xl border border-gray-200 bg-white p-5 shadow-sm"><h2 class="text-sm font-medium text-gray-500">{{ label }}</h2><p class="mt-3 text-3xl font-bold {% if forloop.counter == 2 %}text-brand-500{% else %}text-gray-900{% endif %}">{{ value }} <span class="text-sm font-normal text-gray-500">พื้นที่</span></p></section>{% endfor %}
-  </div>
-  <div class="grid gap-6 xl:grid-cols-[1fr_2fr]">
-    <section class="rounded-xl border border-gray-200 bg-white p-5 shadow-sm sm:p-6">
-      <h2 class="font-semibold text-gray-900">อัตราการเช่า</h2><p class="mt-1 text-xs text-gray-500">พื้นที่เช่าอยู่ ÷ พื้นที่ทั้งหมด × 100</p>
-      <div class="relative mx-auto my-6 h-52 w-52">
-        <svg class="h-full w-full -rotate-90" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="48" fill="none" stroke="currentColor" stroke-width="12" class="text-gray-100"/><circle cx="60" cy="60" r="48" fill="none" stroke="currentColor" stroke-width="12" pathLength="100" stroke-dasharray="100" stroke-dashoffset="{{ ring_offset }}" class="text-brand-500"/></svg>
-        <div class="absolute inset-0 flex flex-col items-center justify-center"><strong class="text-3xl text-gray-900">{% if summary.rate != None %}{{ summary.rate|floatformat:2 }}%{% else %}—{% endif %}</strong><span class="mt-1 text-sm text-gray-500">เช่าอยู่</span></div>
-      </div>
-      <p class="text-center text-sm text-gray-600">เช่าอยู่ {{ summary.occupied }} จาก {{ summary.total }} พื้นที่</p>
-      {% if summary.other %}<p class="mt-3 text-center text-xs text-amber-800">มีสถานะอื่น / ไม่ระบุ {{ summary.other }} พื้นที่ รวมอยู่ในพื้นที่ทั้งหมด</p>{% endif %}
-    </section>
-    <section class="rounded-xl border border-gray-200 bg-white p-5 shadow-sm sm:p-6">
-      <h2 class="font-semibold text-gray-900">อัตราการเช่ารายเดือน · {{ year_be }}</h2><p class="mt-1 text-xs text-gray-500">ข้อมูลเดือนที่ปิดแล้ว และรอบที่กำลังจัดทำ</p>
-      <div class="mt-5 grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">
-        {% for point in trend %}<div><div class="mb-1 flex items-center justify-between gap-3 text-xs"><span class="{% if point.selected %}font-semibold text-brand-700{% else %}text-gray-600{% endif %}">{{ point.label }}</span><span class="text-gray-500">{% if point.summary.rate != None and point.summary %}{{ point.summary.rate|floatformat:2 }}%{% else %}ยังไม่มีข้อมูล{% endif %}</span></div>
-          <svg class="h-2 w-full overflow-hidden rounded-full bg-gray-100" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true">{% if point.summary.rate != None and point.summary %}<rect width="{{ point.summary.rate }}" height="4" fill="currentColor" class="text-brand-500"/>{% endif %}</svg>
-        </div>{% endfor %}
-      </div>
+    <section class="rounded-xl border border-sky-100 border-t-4 border-t-sky-500 bg-gradient-to-br from-sky-50 to-white p-5 shadow-sm"><div class="flex items-center justify-between"><h2 class="text-sm font-medium text-sky-800">พื้นที่ทั้งหมด</h2><span class="rounded-lg bg-sky-100 p-2 text-sky-700"><svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 3h7v7H3zm11 0h7v7h-7zM3 14h7v7H3zm11 0h7v7h-7z"/></svg></span></div><p class="mt-3 text-3xl font-bold tabular-nums text-gray-900">{{ summary.total }} <span class="text-sm font-normal text-gray-500">พื้นที่</span></p><p class="mt-2 text-xs text-gray-500">จำนวนพื้นที่ในรอบที่เลือก</p></section>
+    <section class="rounded-xl border border-brand-100 border-t-4 border-t-brand-500 bg-gradient-to-br from-brand-50 to-white p-5 shadow-sm"><div class="flex items-center justify-between"><h2 class="text-sm font-medium text-brand-700">เช่าอยู่</h2><span class="rounded-lg bg-brand-50 p-2 text-brand-500"><svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m5 12 4 4L19 6"/></svg></span></div><p class="mt-3 text-3xl font-bold tabular-nums text-brand-500">{{ summary.occupied }} <span class="text-sm font-normal text-gray-500">พื้นที่</span></p><p class="mt-2 text-xs text-gray-500">พื้นที่ที่มีสถานะเช่าอยู่</p></section>
+    <section class="rounded-xl border border-amber-100 border-t-4 border-t-amber-500 bg-gradient-to-br from-amber-50 to-white p-5 shadow-sm"><div class="flex items-center justify-between"><h2 class="text-sm font-medium text-amber-800">ว่าง</h2><span class="rounded-lg bg-amber-50 p-2 text-amber-700"><svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 21V3h12v18M4 21h16M8 7h4m-4 4h4m-4 4h4m6-8h2v14"/></svg></span></div><p class="mt-3 text-3xl font-bold tabular-nums text-gray-900">{{ summary.vacant }} <span class="text-sm font-normal text-gray-500">พื้นที่</span></p><p class="mt-2 text-xs text-gray-500">พื้นที่ที่มีสถานะว่าง</p></section>
+    <section class="rounded-xl border border-t-4 p-5 shadow-sm {{ performance.surface }}">
+      <div class="flex items-center justify-between"><h2 class="text-sm font-medium {{ performance.text }}">Occupancy Rate</h2><span class="rounded-full border bg-white px-2.5 py-1 text-xs text-gray-600">เป้าหมาย {{ performance.target }}%</span></div>
+      <p class="mt-4 text-3xl font-bold tabular-nums {{ performance.text }}">{% if summary.rate != None %}{{ summary.rate|floatformat:2 }}%{% else %}—{% endif %}</p>
+      <p class="mt-2 text-sm font-semibold {{ performance.text }}">{{ performance.label }}</p>
+      <p class="mt-2 text-xs {{ performance.text }}">Gap จากเป้าหมาย: {% if performance.gap != None %}{% if performance.gap > 0 %}+{% endif %}{{ performance.gap|floatformat:2 }} จุดเปอร์เซ็นต์{% else %}—{% endif %}</p>
     </section>
   </div>
-  {% for group in groups %}
-  <section class="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
-    <div class="border-b border-gray-100 px-5 py-4"><h2 class="font-semibold text-gray-900">{{ group.title }}</h2></div>
-    <div class="overflow-x-auto"><table class="w-full min-w-[700px] text-left text-sm"><thead class="bg-gray-50 text-gray-500"><tr><th class="px-5 py-3">รายการ</th><th class="px-4 py-3 text-right">พื้นที่ทั้งหมด</th><th class="px-4 py-3 text-right">เช่าอยู่</th><th class="px-4 py-3 text-right">ว่าง</th><th class="px-4 py-3 text-right">อื่น / ไม่ระบุ</th><th class="px-5 py-3 text-right">อัตราการเช่า</th></tr></thead>
-      <tbody class="divide-y divide-gray-100">{% for row in group.rows %}<tr class="hover:bg-brand-50"><td class="px-5 py-3 text-gray-700">{{ row.label }}</td><td class="px-4 py-3 text-right">{{ row.total }}</td><td class="px-4 py-3 text-right font-medium text-brand-700">{{ row.occupied }}</td><td class="px-4 py-3 text-right">{{ row.vacant }}</td><td class="px-4 py-3 text-right">{{ row.other }}</td><td class="px-5 py-3 text-right">{{ row.rate|floatformat:2 }}%</td></tr>{% empty %}<tr><td colspan="6" class="px-5 py-8 text-center text-gray-500">ไม่พบข้อมูลพื้นที่ในรอบนี้</td></tr>{% endfor %}</tbody>
-      <tfoot class="border-t border-gray-200 bg-brand-50 font-semibold text-brand-700"><tr><td class="px-5 py-3">รวมทั้งหมด</td><td class="px-4 py-3 text-right">{{ summary.total }}</td><td class="px-4 py-3 text-right">{{ summary.occupied }}</td><td class="px-4 py-3 text-right">{{ summary.vacant }}</td><td class="px-4 py-3 text-right">{{ summary.other }}</td><td class="px-5 py-3 text-right">{% if summary.rate != None %}{{ summary.rate|floatformat:2 }}%{% else %}—{% endif %}</td></tr></tfoot>
-    </table></div>
-  </section>
-  {% endfor %}
-  <p class="text-xs leading-relaxed text-gray-500">นับพื้นที่จากรหัสพื้นที่ย่อย สถานะเช่าอยู่และว่างอ้างอิงข้อมูลของรอบที่เลือก ชื่อสถานที่ตั้งและอาคารใช้ชื่อจากทะเบียนปัจจุบัน หากไม่พบชื่อจะแสดงรหัสแทน</p>
-  {% else %}<p class="rounded-xl border border-gray-200 bg-white p-8 text-center text-sm text-gray-500">ยังไม่มีข้อมูลรอบสำหรับแสดงภาพรวม</p>{% endif %}
+  <div class="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+    <section class="rounded-xl border border-gray-200 bg-white p-5 shadow-sm sm:p-6">
+      <h2 class="font-semibold text-gray-900">สัดส่วนการเช่าพื้นที่</h2><p class="mt-1 text-xs text-gray-500">{{ period_label }}</p>
+      <div class="relative mx-auto my-5 h-56 w-56">
+        <svg class="h-full w-full -rotate-90" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="48" fill="none" stroke="currentColor" stroke-width="11" class="text-gray-100"/><circle cx="60" cy="60" r="48" fill="none" stroke="currentColor" stroke-width="11" pathLength="100" stroke-dasharray="100" stroke-dashoffset="{{ ring_offset|unlocalize }}" class="{{ performance.chart }}"/></svg>
+        <div class="absolute inset-0 flex flex-col items-center justify-center"><strong class="text-4xl tracking-tight tabular-nums text-gray-900">{% if summary.rate != None %}{{ summary.rate|floatformat:2 }}%{% else %}—{% endif %}</strong><span class="mt-1 text-sm text-gray-500">อัตราการเช่า</span></div>
+      </div>
+      <dl class="divide-y divide-gray-100 text-sm">
+        <div class="flex justify-between py-2.5"><dt class="flex items-center gap-2 text-gray-600"><span class="h-2.5 w-2.5 rounded-full bg-brand-500" aria-hidden="true"></span>เช่าอยู่</dt><dd class="font-semibold text-gray-900">{{ summary.occupied }} พื้นที่</dd></div>
+        <div class="flex justify-between py-2.5"><dt class="text-gray-600">ว่าง</dt><dd class="font-semibold text-gray-900">{{ summary.vacant }} พื้นที่</dd></div>
+        <div class="flex justify-between py-2.5"><dt class="text-gray-600">อื่น / ไม่ระบุ</dt><dd class="font-semibold text-gray-900">{{ summary.other }} พื้นที่</dd></div>
+      </dl>
+      <p class="mt-3 text-xs text-gray-500">พื้นที่เช่าอยู่ ÷ พื้นที่ทั้งหมด × 100</p>
+    </section>
+    <section class="min-w-0 rounded-xl border border-gray-200 bg-white p-5 shadow-sm sm:p-6">
+      <div class="flex flex-wrap items-start justify-between gap-3"><div><h2 class="font-semibold text-gray-900">อัตราการเช่ารายเดือน</h2><p class="mt-1 text-xs text-gray-500">ปีงบประมาณ {{ fiscal_year_be }}</p></div><span class="rounded-full bg-brand-50 px-3 py-1 text-xs font-medium text-brand-700">{{ fiscal_range }}</span></div>
+      <div class="mt-5 overflow-x-auto rounded-xl border border-gray-100 bg-slate-50 p-2 sm:p-3">
+        <svg viewBox="0 0 675 215" class="w-full min-w-[560px]" role="img" aria-labelledby="occupancy-chart-title">
+          <title id="occupancy-chart-title">อัตราการเช่ารายเดือน ปีงบประมาณ {{ fiscal_year_be }} ดูตัวเลขได้ในตารางรายละเอียดรายเดือน</title>
+          <g class="text-gray-200" stroke="currentColor" stroke-dasharray="3 4"><path d="M30 40h630M30 75h630M30 110h630M30 145h630M30 180h630"/></g>
+          <path d="M30 47h630" stroke="currentColor" stroke-dasharray="5 4" class="text-sky-500" aria-hidden="true"/><text x="660" y="34" text-anchor="end" fill="currentColor" class="text-sky-700" font-size="9">เป้าหมาย 95%</text>
+          <g class="text-gray-400" fill="currentColor" font-size="9" text-anchor="end"><text x="25" y="43">100%</text><text x="25" y="78">75%</text><text x="25" y="113">50%</text><text x="25" y="148">25%</text><text x="25" y="183">0%</text></g>
+          {% for point in trend %}
+          {% if point.summary and point.summary.rate != None %}
+          <rect x="{{ point.bar_x }}" y="{{ point.bar_y|unlocalize }}" width="26" height="{{ point.bar_height|unlocalize }}" rx="3" fill="currentColor" class="{{ point.performance.chart }}">
+            <title>{{ point.label }}: {{ point.summary.rate|floatformat:2 }}% · {{ point.performance.label }} · เช่าอยู่ {{ point.summary.occupied }} จาก {{ point.summary.total }} พื้นที่</title>
+          </rect>
+          <text x="{{ point.x }}" y="{{ point.label_y|unlocalize }}" text-anchor="middle" fill="currentColor" class="text-gray-600" font-size="9">{{ point.summary.rate|floatformat:2 }}%</text>
+          {% else %}<text x="{{ point.x }}" y="173" text-anchor="middle" fill="currentColor" class="text-gray-400" font-size="12">—<title>{{ point.label }}: ยังไม่มีข้อมูลสำหรับคำนวณ</title></text>{% endif %}
+          <text x="{{ point.x }}" y="204" text-anchor="middle" fill="currentColor" class="{% if point.selected %}text-brand-500 font-semibold{% else %}text-gray-500{% endif %}" font-size="10">{{ point.short_label }}</text>
+          {% endfor %}
+        </svg>
+      </div>
+      <p class="mt-3 text-xs text-gray-500">ชี้ที่แท่งกราฟเพื่อดูรายละเอียด · เส้นประคือเป้าหมาย 95% · เดือนที่ไม่มีข้อมูลแสดงเป็นขีด</p>
+      <div class="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-xs" aria-label="เกณฑ์อัตราการเช่า">
+        <span class="text-red-700">ต่ำกว่า 80% · เร่งหาผู้เช่า</span><span class="text-orange-700">80%–ต่ำกว่า 95% · ติดตามใกล้ชิด</span>
+        <span class="text-sky-700">95% · ตามเป้าหมาย</span><span class="text-emerald-700">มากกว่า 95% · สูงกว่าเป้าหมาย</span>
+      </div>
+      <details class="mt-5 border-t border-gray-100 pt-4">
+        <summary class="cursor-pointer text-sm font-medium text-brand-500">ดูรายละเอียดรายเดือน</summary>
+        <div class="mt-3 overflow-x-auto"><table class="w-full min-w-[800px] text-left text-xs">
+          <thead class="bg-gray-50 text-gray-500"><tr><th scope="col" class="px-3 py-2">เดือน</th><th scope="col" class="px-3 py-2 text-right">ทั้งหมด</th><th scope="col" class="px-3 py-2 text-right">เช่าอยู่</th><th scope="col" class="px-3 py-2 text-right">ว่าง</th><th scope="col" class="px-3 py-2 text-right">อัตราการเช่า</th><th scope="col" class="px-3 py-2 text-right">Gap (จุดเปอร์เซ็นต์)</th><th scope="col" class="px-3 py-2">สถานะ</th></tr></thead>
+          <tbody class="divide-y divide-gray-100">{% for point in trend %}<tr class="{% if point.selected %}bg-brand-50{% endif %}"><th scope="row" class="px-3 py-2 font-medium text-gray-700">{{ point.label }}</th>{% if point.summary %}<td class="px-3 py-2 text-right">{{ point.summary.total }}</td><td class="px-3 py-2 text-right">{{ point.summary.occupied }}</td><td class="px-3 py-2 text-right">{{ point.summary.vacant }}</td><td class="px-3 py-2 text-right font-semibold {{ point.performance.text }}">{% if point.summary.rate != None %}{{ point.summary.rate|floatformat:2 }}%{% else %}—{% endif %}</td><td class="px-3 py-2 text-right {{ point.performance.text }}">{% if point.performance.gap != None %}{% if point.performance.gap > 0 %}+{% endif %}{{ point.performance.gap|floatformat:2 }}{% else %}—{% endif %}</td><td class="whitespace-nowrap px-3 py-2"><span class="inline-flex rounded-full border px-2 py-1 {{ point.performance.surface }} {{ point.performance.text }}">{{ point.performance.label }}</span></td>{% else %}<td colspan="6" class="px-3 py-2 text-center text-gray-400">ยังไม่มีข้อมูล</td>{% endif %}</tr>{% endfor %}</tbody>
+        </table></div>
+      </details>
+    </section>
+  </div>
+  <div><h2 class="text-lg font-semibold text-gray-900">รายละเอียดการใช้พื้นที่</h2><p class="mt-1 text-sm text-gray-500">เปรียบเทียบข้อมูลตามสถานที่ตั้ง ประเภทธุรกิจ และอาคาร</p></div>
+  <div class="grid grid-cols-1 gap-6">
+    {% for group in groups %}{% include "meters/partials/space_dashboard_table.html" %}{% endfor %}
+  </div>
+  <details class="rounded-xl border border-gray-200 bg-white px-5 py-4 text-xs text-gray-500">
+    <summary class="cursor-pointer font-medium text-gray-600">เงื่อนไขข้อมูลที่ใช้ในรายงาน</summary>
+    <p class="mt-3 leading-relaxed">นับพื้นที่จากรหัสพื้นที่ย่อย โดยไม่รวมรายการที่ขายอะไร ประเภทธุรกิจ ชื่อร้านค้า และวัตถุประสงค์เป็น “ยกเลิก” ครบทั้ง 4 ช่อง รายการที่ยังกรอกไม่ครบยังนับตามสถานะพื้นที่ของรอบที่เลือก ชื่อสถานที่ตั้งและอาคารใช้ชื่อจากทะเบียนปัจจุบัน หากไม่พบชื่อจะแสดงรหัสแทน</p>
+  </details>
+  {% else %}<p class="rounded-xl border border-gray-200 bg-white p-8 text-center text-sm text-gray-500">{% if pending_start %}รอบนี้ยังไม่เริ่ม ข้อมูลจะแสดงเมื่อถึงวันที่ 1 ของเดือนนั้น{% else %}ยังไม่มีข้อมูลรอบสำหรับแสดงภาพรวม{% endif %}</p>{% endif %}
   {% endif %}
 </div>
+{{ calendar_periods|json_script:"dashboard-calendar-periods" }}
 {% endblock %}
+{% block extra_js %}<script src="{% static 'meters/js/space_dashboard.js' %}" defer></script>{% endblock %}

@@ -61,13 +61,15 @@
     let open = false;
     let rows = [];
 
-    const selectableRows = () => rows.filter((row) => !row.option.disabled);
+    const selectableRows = () => rows.filter((row) => !row.option.disabled && !row.option.hidden);
 
     const sync = () => {
       const selected = select.options[select.selectedIndex];
       valueLabel.textContent = selected ? selected.textContent.trim() : 'เลือกรายการ';
       button.disabled = select.disabled;
       rows.forEach((row) => {
+        row.element.hidden = row.option.hidden;
+        row.element.setAttribute('aria-disabled', row.option.disabled ? 'true' : 'false');
         const isSelected = row.option.selected;
         row.element.setAttribute('aria-selected', isSelected ? 'true' : 'false');
         row.element.classList.toggle('bg-brand-50', isSelected);
@@ -133,7 +135,7 @@
     };
 
     const pick = (row) => {
-      if (!row || row.option.disabled) return;
+      if (!row || row.option.disabled || row.option.hidden) return;
       select.value = row.option.value;
       select.dispatchEvent(new Event('change', { bubbles: true }));
       sync();

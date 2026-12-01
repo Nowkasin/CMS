@@ -1,4 +1,5 @@
 {% extends "meters/base.html" %}
+{% load static %}
 {% block title %}รายละเอียดพื้นที่และร้านค้า{% endblock %}
 {% block content %}
 <div class="mx-auto w-full max-w-5xl space-y-6">
@@ -51,20 +52,35 @@
       </div>
       <div>
         <label for="business-type" class="mb-1.5 block text-sm font-medium text-gray-700">ประเภทธุรกิจ</label>
-        <input id="business-type" name="business_type" value="{{ details_form.business_type.value|default_if_none:'' }}" maxlength="255" required type="text" placeholder="ระบุประเภทธุรกิจ" class="w-full rounded-lg border border-gray-200 px-3 py-2.5 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100">
+        <select id="business-type" name="business_type" required data-custom-select data-custom-select-label="ประเภทธุรกิจ" class="w-full rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100">
+          {% for value, label in details_form.fields.business_type.widget.choices %}<option value="{{ value }}" {% if value == business_type_selected %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+        {% if business_types_error %}<p role="alert" class="mt-1.5 text-xs text-amber-800">โหลดตัวเลือกเพิ่มเติมไม่สำเร็จ ขณะนี้แสดงเฉพาะค่าเดิม กรุณาลองใหม่หากต้องการเปลี่ยนประเภท</p>{% endif %}
       </div>
       <div class="sm:col-span-2">
         <label for="space-purpose" class="mb-1.5 block text-sm font-medium text-gray-700">วัตถุประสงค์</label>
-        <textarea id="space-purpose" name="purpose" rows="3" maxlength="255" required placeholder="ระบุวัตถุประสงค์การใช้พื้นที่" class="w-full rounded-lg border border-gray-200 px-3 py-2.5 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100">{{ details_form.purpose.value|default_if_none:'' }}</textarea>
+        <select id="space-purpose" name="purpose" required data-space-purpose class="w-full rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100">
+          {% for value, label in details_form.fields.purpose.widget.choices %}<option value="{{ value }}" {% if value == purpose_selected %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+        <p class="mt-1.5 text-xs text-gray-500">พิมพ์เพื่อค้นหา แล้วเลือกวัตถุประสงค์จากรายการ</p>
+        {% if objectives_error %}<p role="alert" class="mt-1.5 text-xs text-amber-800">โหลดตัวเลือกวัตถุประสงค์ไม่สำเร็จ ยังเลือกค่าเดิมและยกเลิกได้ กรุณาลองใหม่หากต้องการเลือกค่าอื่น</p>{% endif %}
       </div>
     </fieldset>
     <div class="flex flex-col items-stretch justify-between gap-3 border-t border-gray-100 px-5 py-4 sm:flex-row sm:items-center sm:px-6">
       <p class="text-xs text-gray-500">{% if editable %}กรอกให้ครบทั้ง 5 ช่อง · รายละเอียดผูกกับพื้นที่ {{ selected_space.SubArea_id }}{% else %}รอบนี้เปิดดูได้อย่างเดียว{% endif %}</p>
-      <a href="{{ return_url }}" class="rounded-lg border border-gray-200 px-5 py-2.5 text-center text-sm text-gray-600 hover:bg-gray-50">{% if editable %}ยกเลิก{% else %}กลับไปรายการ{% endif %}</a>
+      <div class="flex flex-col gap-2 sm:ml-auto sm:flex-row sm:items-center sm:gap-3">
+      <a href="{{ return_url }}" class="inline-flex items-center justify-center gap-2 rounded-lg border border-gray-200 bg-white px-5 py-2.5 text-sm font-medium text-gray-600 transition-colors hover:border-brand-100 hover:bg-brand-50 hover:text-brand-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-100 focus-visible:ring-offset-2">
+        <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m12 19-7-7 7-7m-7 7h14"/></svg>
+        กลับไปรายการ
+      </a>
       {% if editable %}<button type="submit" class="rounded-lg bg-brand-500 px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-600">บันทึกข้อมูล</button>{% endif %}
+      </div>
     </div>
   </form>
   {% endif %}
 
 </div>
+{% endblock %}
+{% block extra_js %}
+<script src="{% static 'meters/js/space_purpose.js' %}" defer></script>
 {% endblock %}

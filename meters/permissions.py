@@ -15,12 +15,13 @@ PERMISSION_HOME_ROUTES = (
 )
 
 PERMISSION_LABELS = {
+    'dashboard_group': 'แดชบอร์ด',
     'space_dashboard_view': 'ภาพรวมพื้นที่เช่า',
     'meter_management': 'จัดการมิเตอร์',
     'excel_upload': 'อัปโหลดไฟล์',
     'excel_download': 'ดาวน์โหลด Excel',
     'phase_management': 'จัดการระบบไฟฟ้า',
-    'dashboard_view': 'แดชบอร์ด',
+    'dashboard_view': 'ข้อมูลมิเตอร์',
     'contract_termination': 'ยกเลิกสัญญา',
     'activity_log_view': 'ประวัติการใช้งาน',
     'space_profile_view': 'ข้อมูลพื้นที่และร้านค้า',
@@ -77,10 +78,25 @@ PUBLIC_URL_NAMES = frozenset({'login', 'logout', 'no_permission'})
 HOME_URL_NAMES = frozenset({'home', 'help'})
 
 
+PARENT_PERMISSIONS = {
+    'dashboard_view': 'dashboard_group',
+    'space_dashboard_view': 'dashboard_group',
+}
+
+
+def has_menu_permission(permissions, key):
+    parent = PARENT_PERMISSIONS.get(key)
+    return bool(permissions.get(key) and (not parent or permissions.get(parent)))
+
+
+def effective_permissions(permissions):
+    return {key: True for key in permissions if has_menu_permission(permissions, key)}
+
+
 def first_allowed_url_name(permissions):
     """คืน URL name แรกตามลำดับเมนูที่ผู้ใช้ได้รับสิทธิ์"""
     for permission, url_name in PERMISSION_HOME_ROUTES:
-        if permissions.get(permission):
+        if has_menu_permission(permissions, permission):
             return url_name
     return None
 

@@ -377,7 +377,22 @@ def _fallback_build(request, kwargs, before, response):
 
 # ตารางลงทะเบียน: ชื่อ URL -> วิธีดึงข้อมูลก่อน (before) + วิธีประกอบ log หลังทำงาน (build)
 # เมนูใหม่ที่ต้องการรายละเอียดเฉพาะ ให้เพิ่มที่นี่
+def _space_period_build(request, kwargs, before, response):
+    result = _result(request)
+    period = result.get('space_period')
+    action = result.get('period_action')
+    if not _is_redirect(response) or not period or action not in ('close', 'close_early', 'reopen'):
+        return None
+    label = {'close': 'ปิดรอบข้อมูลพื้นที่และร้านค้า', 'close_early': 'ปิดรอบข้อมูลพื้นที่และร้านค้าก่อนกำหนด',
+             'reopen': 'เปิดรอบข้อมูลพื้นที่และร้านค้าให้แก้ไข'}[action]
+    if action == 'close_early':
+        label += f" เหตุผล: {result.get('period_reason', '')}"
+    return {'action': activity.ACTION_OTHER, 'ref_text': str(period), 'detail': f'{label} รอบ {period}'}
+
+
 REGISTRY = {
+    'space_profile_preview': {'methods': ('POST',), 'before': None, 'build': _space_period_build},
+    'system_settings': {'methods': ('POST',), 'before': None, 'build': _space_period_build},
     'meter_new':      {'methods': ('POST',), 'before': _meter_form_before, 'build': _meter_form_build},
     'meter_edit':     {'methods': ('POST',), 'before': _meter_form_before, 'build': _meter_form_build},
     'edit_meter':     {'methods': ('POST',), 'before': _edit_meter_before, 'build': _edit_meter_build},

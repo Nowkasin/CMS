@@ -1,6 +1,7 @@
 import calendar
 from datetime import date
 from django.conf import settings
+from django.utils import timezone
 
 from .db import get_db_connection
 
@@ -30,6 +31,13 @@ def _filter_token(value):
     return 'value:' + value if value else 'missing'
 
 
+def visible_space_rows(rows):
+    return [row for row in rows if not all(
+        str(row.get(field) or '').strip() == 'ยกเลิก'
+        for field in ('Shop_Sell_BI', 'Business_Types_BI', 'Shop_name_BI', 'Objective_Desc_BI')
+    )]
+
+
 def space_filter_options(rows):
     options = {}
     for name, column in SPACE_FILTER_FIELDS.items():
@@ -42,10 +50,14 @@ def space_filter_options(rows):
 
 
 def filter_space_rows(rows, filters):
+    terms = str(filters.get('q') or '').casefold().split()
+    search_fields = ('SubArea_id', 'SubArea_name', 'Contract_code', 'CompanyName',
+                     'Memo_Location', *DETAIL_FIELDS)
     return [row for row in rows if all(
         not filters.get(name) or _filter_token(row.get(column)) == filters[name]
         for name, column in SPACE_FILTER_FIELDS.items()
-    )]
+    ) and all(term in ' '.join(str(row.get(field) or '') for field in search_fields).casefold()
+              for term in terms)]
 
 
 def _rows(cursor):
@@ -71,6 +83,23 @@ def _live_rows(cursor, target_date):
         ) AS details WHERE rn = 1
     ''')
     details = {str(row['SubArea_id']): row for row in _rows(cursor)}
+    # ข้อมูลที่ย้ายมาหรือแก้ในรอบประวัติอาจอยู่เฉพาะ Snapshot
+    # ใช้รอบปิดก่อนหน้าเมื่อไม่มี Input เพื่อรักษารายละเอียดเดิมรวมถึงค่า "ยกเลิก"
+    if any(str(row['SubArea_id']) not in details for row in rows):
+        cursor.execute('''
+            SELECT SubArea_id, Floor_BI, Shop_Sell_BI, Business_Types_BI,
+                   Shop_name_BI, Objective_Desc_BI
+            FROM (
+                SELECT s.*, ROW_NUMBER() OVER (
+                    PARTITION BY s.SubArea_id ORDER BY s.Snapshot_date DESC
+                ) AS rn
+                FROM dbo.Contract_Location_Snapshot s
+                INNER JOIN dbo.Contract_Location_Period p ON p.Period_date = s.Snapshot_date
+                WHERE p.Period_status = 'CLOSED' AND s.Snapshot_date < ?
+            ) AS previous_details WHERE rn = 1
+        ''', target_date)
+        previous = {str(row['SubArea_id']): row for row in _rows(cursor)}
+        details = {**previous, **details}
     for row in rows:
         saved = details.get(str(row['SubArea_id']), {})
         row.update({field: saved.get(field) or '' for field in DETAIL_FIELDS})
@@ -149,6 +178,8 @@ def load_space_period(target_date):
         cursor = conn.cursor()
         status = _period_status(cursor, target_date)
         rows = _snapshot_rows(cursor, target_date)
+        if status == 'OPEN' and target_date.replace(day=1) > timezone.localdate():
+            return {'rows': rows, 'closed': False, 'editable': False, 'pending_start': True}
         if rows:
             return {'rows': rows, 'closed': status == 'CLOSED',
                     'editable': status == 'OPEN' and target_date == _working_date(cursor), 'reopened': status == 'OPEN'}
@@ -181,6 +212,8 @@ def _lock(cursor):
 
 
 def _check_open(cursor, target_date):
+    if target_date.replace(day=1) > timezone.localdate():
+        raise SpaceProfileError('ยังไม่ถึงวันที่ 1 ของเดือนรอบข้อมูล จึงยังเริ่มกรอกไม่ได้')
     if target_date.day != calendar.monthrange(target_date.year, target_date.month)[1]:
         raise SpaceProfileError('รอบข้อมูลต้องเป็นวันสิ้นเดือน')
     if _period_status(cursor, target_date) != 'OPEN':
@@ -243,7 +276,21 @@ def save_space_details(target_date, subarea_id, details, user):
 
 
 def close_space_period(target_date, user):
-    if target_date > date.today():
+    return _close_space_period(target_date, user)
+
+
+def close_space_period_early(target_date, reason, user):
+    reason = (reason or '').strip()
+    if not reason or len(reason) > 500:
+        raise SpaceProfileError('กรุณาระบุเหตุผลปิดก่อนกำหนด 1–500 อักขระ')
+    today = timezone.localdate()
+    if not (target_date.replace(day=1) <= today < target_date):
+        raise SpaceProfileError('ปิดก่อนกำหนดได้เฉพาะเดือนที่เริ่มแล้วและยังไม่ถึงวันสิ้นเดือน')
+    return _close_space_period(target_date, user, allow_early=True)
+
+
+def _close_space_period(target_date, user, allow_early=False):
+    if not allow_early and target_date > timezone.localdate():
         raise SpaceProfileError('ยังไม่ถึงวันสิ้นเดือน ไม่สามารถปิดรอบล่วงหน้าได้')
     conn = get_db_connection()
     try:

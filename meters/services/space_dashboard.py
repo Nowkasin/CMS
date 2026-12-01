@@ -1,13 +1,37 @@
 """สรุปพื้นที่จากรอบข้อมูลเดิม โดยไม่เขียนฐานข้อมูล"""
 from collections import defaultdict
+from datetime import date
+from decimal import Decimal, ROUND_HALF_UP
 
 from .db import get_db_connection
-from .space_profile import SpaceProfileError
+from .space_profile import SpaceProfileError, visible_space_rows
+
+OCCUPANCY_TARGET = 95
+
+
+def occupancy_performance(summary):
+    total, occupied = summary['total'], summary['occupied']
+    if not total:
+        return {'status': 'empty', 'label': 'ยังไม่มีข้อมูล', 'gap': None, 'target': OCCUPANCY_TARGET}
+    # เปรียบเทียบจำนวนเต็มก่อนปัดเปอร์เซ็นต์ เพื่อไม่ให้ 94.999% กลายเป็นถึงเป้า
+    numerator = occupied * 100
+    if numerator < total * 80:
+        status, label = 'urgent', 'เร่งหาผู้เช่า'
+    elif numerator < total * OCCUPANCY_TARGET:
+        status, label = 'watch', 'ติดตามใกล้ชิด'
+    elif numerator == total * OCCUPANCY_TARGET:
+        status, label = 'target', 'ตามเป้าหมาย'
+    else:
+        status, label = 'above', 'สูงกว่าเป้าหมาย'
+    gap = (Decimal(numerator) / Decimal(total) - OCCUPANCY_TARGET).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+    if gap == 0:
+        gap = abs(gap)
+    return {'status': status, 'label': label, 'gap': gap, 'target': OCCUPANCY_TARGET}
 
 
 def summarize_spaces(rows):
     unique = {}
-    for row in rows:
+    for row in visible_space_rows(rows):
         key = str(row.get('SubArea_id') or '').strip()
         if not key or key in unique:
             raise SpaceProfileError('พบรหัสพื้นที่ว่างหรือซ้ำ ไม่สามารถสรุปยอดพื้นที่ได้')
@@ -23,7 +47,7 @@ def summarize_spaces(rows):
 
 def grouped_spaces(rows, fields, names=None):
     groups = defaultdict(list)
-    for row in rows:
+    for row in visible_space_rows(rows):
         key = tuple(str(row.get(field) or '').strip() for field in fields)
         groups[key].append(row)
     result = []
@@ -33,7 +57,18 @@ def grouped_spaces(rows, fields, names=None):
     return sorted(result, key=lambda item: item['label'])
 
 
+def fiscal_year_start(day):
+    return day.year if day.month >= 10 else day.year - 1
+
+
+def fiscal_months(day):
+    start = fiscal_year_start(day)
+    return [(start if month >= 10 else start + 1, month)
+            for month in (10, 11, 12, 1, 2, 3, 4, 5, 6, 7, 8, 9)]
+
+
 def dashboard_reference_data(year):
+    """year คือปี ค.ศ. ที่เริ่มรอบงบประมาณ ตุลาคม–กันยายน"""
     conn = get_db_connection()
     try:
         conn.timeout = 30
@@ -43,14 +78,18 @@ def dashboard_reference_data(year):
         cursor.execute('SELECT Location_id, Area_id, Area_name FROM dbo.Contract_location_area_ms')
         areas = {(str(location).strip(), str(area).strip()): str(name or area).strip()
                  for location, area, name in cursor.fetchall()}
-        cursor.execute("""SELECT s.Snapshot_date, s.SubArea_id, s.Status_Area
+        cursor.execute("""SELECT s.Snapshot_date, s.SubArea_id, s.Status_Area,
+                   s.Shop_Sell_BI, s.Business_Types_BI, s.Shop_name_BI, s.Objective_Desc_BI
             FROM dbo.Contract_Location_Snapshot s
             JOIN dbo.Contract_Location_Period p ON p.Period_date = s.Snapshot_date
             WHERE p.Period_status = 'CLOSED' AND s.Snapshot_date >= ? AND s.Snapshot_date < ?""",
-            f'{year}-01-01', f'{year + 1}-01-01')
+            date(year, 10, 1), date(year + 1, 10, 1))
         months = defaultdict(list)
-        for day, subarea, status in cursor.fetchall():
-            months[day.month].append({'SubArea_id': subarea, 'Status_Area': status})
+        for day, subarea, status, products, business, shop, purpose in cursor.fetchall():
+            months[(day.year, day.month)].append({
+                'SubArea_id': subarea, 'Status_Area': status, 'Shop_Sell_BI': products,
+                'Business_Types_BI': business, 'Shop_name_BI': shop, 'Objective_Desc_BI': purpose,
+            })
         return locations, areas, months
     finally:
         conn.close()

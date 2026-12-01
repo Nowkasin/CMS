@@ -15,7 +15,7 @@ from django.shortcuts import render
 from django.urls import Resolver404, resolve
 
 from .. import services
-from ..permissions import URL_PERMISSION_MAP, VIEW_AS_KEY, is_cms_admin
+from ..permissions import URL_PERMISSION_MAP, VIEW_AS_KEY, is_cms_admin, effective_permissions, has_menu_permission
 from ..utils import thai_datetime
 from ..services import activity_log as activity
 
@@ -63,7 +63,7 @@ def _log_scope(session):
     """
     if is_cms_admin(session) and not session.get(VIEW_AS_KEY):
         return None
-    return activity.allowed_actions_for(session.get('cms_permissions'))
+    return activity.allowed_actions_for(effective_permissions(session.get('cms_permissions') or {}))
 
 
 def _can_open(url, permissions):
@@ -72,7 +72,7 @@ def _can_open(url, permissions):
         required = URL_PERMISSION_MAP.get(resolve(url).url_name)
     except Resolver404:
         return False
-    return bool(required and permissions.get(required))
+    return bool(required and has_menu_permission(permissions, required))
 
 
 def activity_log(request):

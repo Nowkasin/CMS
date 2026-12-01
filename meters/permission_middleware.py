@@ -14,6 +14,7 @@ from .permissions import (
     HOME_URL_NAMES,
     PUBLIC_URL_NAMES,
     URL_PERMISSION_MAP,
+    has_menu_permission,
     VIEW_AS_ALLOWED_POST,
     VIEW_AS_KEY,
     is_cms_admin,
@@ -120,7 +121,7 @@ class CMSMenuPermissionMiddleware:
                 status=404,
             )
 
-        if permissions.get(required_permission):
+        if has_menu_permission(permissions, required_permission):
             return None
 
         logger.warning(

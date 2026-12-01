@@ -8,7 +8,7 @@ from django.views.decorators.http import require_http_methods
 from ..access_control import is_cms_admin
 from ..forms import SpacePeriodActionForm
 from ..services.space_profile import (
-    list_space_periods, close_space_period, reopen_space_period, SpaceProfileError,
+    list_space_periods, close_space_period, close_space_period_early, reopen_space_period, SpaceProfileError,
 )
 from .dashboard import THAI_MONTHS
 
@@ -28,8 +28,14 @@ def system_settings(request):
                 period = form.cleaned_data['period']
                 if form.cleaned_data['action'] == 'reopen':
                     reopen_space_period(period, form.cleaned_data['reason'], request.user.get_username())
+                elif form.cleaned_data['action'] == 'close_early':
+                    close_space_period_early(period, form.cleaned_data['reason'], request.user.get_username())
                 else:
                     close_space_period(period, request.user.get_username())
+                request.activity_result = {
+                    'space_period': period.isoformat(), 'period_action': form.cleaned_data['action'],
+                    'period_reason': form.cleaned_data['reason'],
+                }
                 return redirect(reverse('system_settings') + '?updated=1#space-periods')
             except SpaceProfileError as exc:
                 error = str(exc)
@@ -37,7 +43,7 @@ def system_settings(request):
                 logger.error('Period setting failed error_type=%s', type(exc).__name__)
                 error = 'เปลี่ยนสถานะรอบไม่สำเร็จ กรุณาลองใหม่'
         else:
-            error = 'กรุณาตรวจสอบรอบข้อมูลและเหตุผลเปิดรอบ (ไม่เกิน 500 อักขระ)'
+            error = 'กรุณาตรวจสอบรอบข้อมูลและเหตุผล (ไม่เกิน 500 อักขระ)'
     periods = []
     try:
         periods = list_space_periods()
@@ -48,6 +54,8 @@ def system_settings(request):
             row['label'] = f'{THAI_MONTHS[day.month - 1]} {day.year + 543}'
             row['date_value'] = day.isoformat()
             row['can_close'] = row['Period_status'] == 'OPEN' and day == working and day <= today
+            row['can_close_early'] = row['Period_status'] == 'OPEN' and day == working and day.replace(day=1) <= today < day
+            row['pending_start'] = row['Period_status'] == 'OPEN' and day.replace(day=1) > today
             row['working'] = day == working
     except Exception as exc:
         logger.error('Period settings read failed error_type=%s', type(exc).__name__)

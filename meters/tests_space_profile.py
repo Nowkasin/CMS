@@ -16,6 +16,12 @@ class SpaceProfileTests(SimpleTestCase):
     period = date(2026, 5, 31)
 
     def setUp(self):
+        objectives_patch = patch('meters.views.space_profile.fetch_space_objectives', return_value=['value'])
+        objectives_patch.start()
+        self.addCleanup(objectives_patch.stop)
+        business_patch = patch('meters.views.space_profile.fetch_business_types', return_value=['retail', 'value'])
+        self.business_types_mock = business_patch.start()
+        self.addCleanup(business_patch.stop)
         settings_override = override_settings(SPACE_PROFILE_START_PERIOD='202605')
         settings_override.enable()
         self.addCleanup(settings_override.disable)
@@ -132,7 +138,7 @@ class SpaceProfileTests(SimpleTestCase):
         live.assert_not_called()
 
     def test_roles_cannot_post_actions_without_permission(self):
-        for action in ('close', 'reopen'):
+        for action in ('reopen', 'unknown'):
             request = RequestFactory().post('/', {'action': action})
             request.session = {'cms_permissions': ALL_PERMISSIONS}
             request.user = MagicMock(username='tester')
@@ -140,14 +146,14 @@ class SpaceProfileTests(SimpleTestCase):
                 self.assertEqual(space_profile_preview(request).status_code, 404)
             nav.assert_not_called()
 
-    def test_edit_only_user_has_edit_link_without_close_button(self):
+    def test_edit_user_has_edit_link_and_close_button(self):
         request = RequestFactory().get('/')
         request.session = {'cms_permissions': {'space_profile_view': True, 'space_profile_edit': True}}
         request.user = MagicMock(username='editor')
         with patch('meters.views.space_profile.load_space_period', return_value={'rows': [self.live_row()], 'closed': False, 'editable': True}):
             response = space_profile_preview(request)
         self.assertContains(response, 'แก้ไขพื้นที่ A1')
-        self.assertNotContains(response, 'name="action" value="close"')
+        self.assertContains(response, 'name="action" value="close"')
 
     def test_menu_permission_allows_edit_in_open_period(self):
         request = RequestFactory().get('/')
@@ -328,13 +334,14 @@ class SpaceProfileTests(SimpleTestCase):
         self.assertIn(None, insert.args)
         self.conn.commit.assert_called_once()
 
-    def test_business_page_has_no_period_action_forms(self):
+    def test_business_page_has_close_confirmation_but_no_reopen(self):
         request = RequestFactory().get('/', {'month': 5, 'year': 2569})
         request.user = MagicMock(username='tester')
         request.session = {'cms_permissions': ALL_PERMISSIONS}
         with patch('meters.views.space_profile.load_space_period', return_value={'rows': [self.live_row()], 'closed': False, 'editable': True}):
             response = space_profile_preview(request)
-        self.assertNotContains(response, 'name="action" value="close"')
+        self.assertContains(response, 'name="action" value="close"')
+        self.assertContains(response, 'data-confirm-yes="ยืนยันปิดรอบ"')
         self.assertNotContains(response, 'name="action" value="reopen"')
 
     def test_form_requires_five_values_and_snapshot_length_limit(self):

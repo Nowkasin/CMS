@@ -40,7 +40,7 @@ class SpaceDashboardTests(SimpleTestCase):
         return request
 
     def test_permission_is_independent_and_denies_before_query(self):
-        for permissions in ({}, {'dashboard_view': True}, {'space_profile_view': True}):
+        for permissions in ({}, {'dashboard_view': True}, {'space_profile_view': True}, {'space_dashboard_view': True}, {'dashboard_group': True}):
             with patch('meters.views.space_dashboard.get_period_navigation') as query:
                 response = space_dashboard(self.request(permissions=permissions))
             self.assertEqual(response.status_code, 404)
@@ -48,24 +48,25 @@ class SpaceDashboardTests(SimpleTestCase):
 
     def test_render_open_period_and_distinguish_missing_month_from_zero(self):
         day = date(2026, 11, 30)
-        with patch('meters.views.space_dashboard.get_period_navigation', return_value=(day, [])), patch('meters.views.space_dashboard.load_space_period', return_value={'rows': self.rows(), 'closed': False}), patch('meters.views.space_dashboard.dashboard_reference_data', return_value=({}, {}, {10: [{'SubArea_id': 'B', 'Status_Area': 'ว่าง'}]})):
-            response = space_dashboard(self.request(permissions={'space_dashboard_view': True}))
+        with patch('meters.views.space_dashboard.get_period_navigation', return_value=(day, [])), patch('meters.views.space_dashboard.load_space_period', return_value={'rows': self.rows(), 'closed': False}), patch('meters.views.space_dashboard.dashboard_reference_data', return_value=({}, {}, {(2026, 10): [{'SubArea_id': 'B', 'Status_Area': 'ว่าง'}]})):
+            response = space_dashboard(self.request(permissions={'dashboard_group': True, 'space_dashboard_view': True}))
         self.assertContains(response, '33.33%')
         self.assertContains(response, '0.00%')
         self.assertContains(response, 'ยังไม่มีข้อมูล')
         self.assertContains(response, 'อยู่ระหว่างจัดทำ')
-        self.assertContains(response, 'สรุปตามประเภทธุรกิจ')
+        self.assertContains(response, 'ประเภทธุรกิจ')
+        self.assertNotContains(response, 'สรุปตาม')
         self.assertContains(response, 'ภาพรวมพื้นที่เช่า')
 
     def test_invalid_period_does_not_query_live_data(self):
         with patch('meters.views.space_dashboard.get_period_navigation', return_value=(date(2026, 11, 30), [])), patch('meters.views.space_dashboard.load_space_period') as load:
-            response = space_dashboard(self.request({'period': 'bad'}, {'space_dashboard_view': True}))
+            response = space_dashboard(self.request({'period': 'bad'}, {'dashboard_group': True, 'space_dashboard_view': True}))
         self.assertContains(response, 'ไม่พบรอบข้อมูลที่เลือก')
         load.assert_not_called()
 
     def test_database_error_is_generic_and_connection_closes(self):
         with patch('meters.views.space_dashboard.get_period_navigation', side_effect=RuntimeError('secret')):
-            response = space_dashboard(self.request(permissions={'space_dashboard_view': True}))
+            response = space_dashboard(self.request(permissions={'dashboard_group': True, 'space_dashboard_view': True}))
         self.assertContains(response, 'ไม่สามารถโหลดข้อมูลสรุปได้')
         self.assertNotContains(response, 'secret')
         conn = MagicMock()

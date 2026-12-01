@@ -10,8 +10,10 @@ from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 
 from .dashboard import THAI_MONTHS
-from ..services.space_profile import load_space_period, save_space_details, get_period_navigation, SpaceProfileError, space_filter_options, filter_space_rows
-from ..forms import SpacePeriodForm, SpaceDetailsForm, SpaceFilterForm
+from ..services.space_profile import load_space_period, save_space_details, close_space_period, get_period_navigation, SpaceProfileError, space_filter_options, filter_space_rows, visible_space_rows
+from ..forms import SpacePeriodForm, SpaceDetailsForm, SpaceFilterForm, SpacePeriodActionForm
+from ..services.business_types import fetch_business_types
+from ..services.space_objectives import fetch_space_objectives
 
 
 logger = logging.getLogger(__name__)
@@ -27,7 +29,7 @@ def space_profile_preview(request, subarea_id=None):
     can_edit = True
     if request.method == 'POST':
         action = request.POST.get('action')
-        if action != 'save':
+        if action not in ('save', 'close') or (action == 'close' and (subarea_id is not None or request.POST.get('tab') == 'history')):
             return render(request, 'meters/404.html', status=404)
     active_date = None
     closed_dates = []
@@ -41,7 +43,9 @@ def space_profile_preview(request, subarea_id=None):
     month, year_be = default_date.month, default_date.year + 543
     period_error = ''
     params = request.POST if request.method == 'POST' else request.GET
-    filter_params = {name: params.get(name, '') for name in ('business', 'location', 'area_status')}
+    filter_params = {name: params.get(name, '') for name in ('business', 'location', 'area_status', 'q')}
+    if not filter_params['q'].strip():
+        filter_params.pop('q')
     tab = 'history' if params.get('tab') == 'history' else 'work'
     if tab == 'history':
         requested = params.get('period', '')
@@ -64,14 +68,24 @@ def space_profile_preview(request, subarea_id=None):
     data_error = navigation_error
     closed = editable = False
     period_open = reopened = False
+    pending_start = False
     action_error = ''
     details_form = None
     if request.method == 'POST' and not period_error and not data_error:
         try:
             action = request.POST.get('action')
-            if tab == 'history' and action != 'reopen':
+            if tab == 'history':
                 raise SpaceProfileError('ประวัติรายเดือนเปิดดูได้อย่างเดียว')
-            if action == 'save':
+            if action == 'close':
+                close_form = SpacePeriodActionForm(request.POST)
+                if not close_form.is_valid() or close_form.cleaned_data['period'] != target_date or target_date != active_date:
+                    raise SpaceProfileError('กรุณาปิดเฉพาะรอบที่กำลังจัดทำ และตรวจสอบเดือนที่เลือก')
+                close_space_period(target_date, request.user.get_username())
+                request.activity_result = {'space_period': target_date.isoformat(), 'period_action': 'close'}
+                return redirect(reverse('space_profile_preview') + '?' + urlencode({
+                    'tab': 'history', 'period': target_date.isoformat(), 'result': 'close',
+                }))
+            elif action == 'save':
                 if subarea_id is None:
                     raise SpaceProfileError('กรุณาเปิดพื้นที่ที่ต้องการแก้ไขจากรายการ')
                 details_form = SpaceDetailsForm(request.POST)
@@ -98,6 +112,7 @@ def space_profile_preview(request, subarea_id=None):
             rows, closed, editable = period['rows'], period['closed'], period['editable']
             period_open = editable
             reopened = period.get('reopened', False)
+            pending_start = period.get('pending_start', False)
             if tab == 'history':
                 editable = False
             editable = editable and can_edit
@@ -113,9 +128,10 @@ def space_profile_preview(request, subarea_id=None):
         ))
     selected_id = subarea_id or ''
     selected_space = next((row for row in rows if str(row['SubArea_id']) == selected_id), None)
-    filter_form = SpaceFilterForm(filter_params, options=space_filter_options(rows))
+    display_rows = rows if tab == 'work' else visible_space_rows(rows)
+    filter_form = SpaceFilterForm(filter_params, options=space_filter_options(display_rows))
     filters_valid = filter_form.is_valid()
-    filtered_rows = filter_space_rows(rows, filter_form.cleaned_data) if filters_valid else []
+    filtered_rows = filter_space_rows(display_rows, filter_form.cleaned_data) if filters_valid else []
     page_obj = Paginator(filtered_rows, 20).get_page(params.get('page'))
     if details_form is None:
         selected = selected_space or {}
@@ -124,6 +140,28 @@ def space_profile_preview(request, subarea_id=None):
             'business_type': selected.get('Business_Types_BI'), 'shop_name': selected.get('Shop_name_BI'),
             'purpose': selected.get('Objective_Desc_BI'),
         })
+    business_types_error = False
+    business_type_selected = str(details_form['business_type'].value() or '').strip()
+    objectives_error = False
+    purpose_selected = str(details_form['purpose'].value() or '').strip()
+    if subarea_id is not None and selected_space:
+        try:
+            business_types = fetch_business_types() if editable else []
+        except Exception as exc:
+            logger.error('Business type lookup failed error_type=%s', type(exc).__name__)
+            business_types = []
+            business_types_error = True
+        details_form.set_business_types(
+            business_types,
+            details_form['business_type'].value() or selected_space.get('Business_Types_BI'),
+        )
+        try:
+            objectives = fetch_space_objectives() if editable else []
+        except Exception as exc:
+            logger.error('Space objective lookup failed error_type=%s', type(exc).__name__)
+            objectives = []
+            objectives_error = True
+        details_form.set_objectives(objectives, purpose_selected)
     base_query = {'month': month, 'year': year_be, 'tab': tab, 'period': target_date.isoformat()}
     list_query = urlencode({**base_query, **filter_params})
     return_query = urlencode({**base_query, **filter_params, 'page': page_obj.number})
@@ -135,18 +173,27 @@ def space_profile_preview(request, subarea_id=None):
         'filter_params': filter_params,
         'filter_error': not filters_valid,
         'has_filters': any(filter_params.values()),
-        'total_count': len(rows),
+        'total_count': len(display_rows),
+        'period_total_count': len(rows),
         'tab': tab,
         'active_period_label': f'{THAI_MONTHS[default_date.month - 1]} {default_date.year + 543}',
         'closed_periods': [{'value': d.isoformat(), 'label': f'{THAI_MONTHS[d.month - 1]} {d.year + 543}'} for d in closed_dates],
         'selected_period': target_date.isoformat(),
         'has_history': bool(closed_dates),
         'closed': closed, 'editable': editable,
+        'can_close': editable and target_date <= today and bool(rows),
+        'just_closed': request.GET.get('result') == 'close',
         'reopened': reopened,
+        'pending_start': pending_start,
+        'period_start_label': f'1 {THAI_MONTHS[month - 1]} {year_be}',
         'incomplete_count': sum(not row['details_complete'] for row in filtered_rows),
         'complete_count': sum(row['details_complete'] for row in filtered_rows),
         'action_error': action_error,
         'details_form': details_form,
+        'business_types_error': business_types_error,
+        'business_type_selected': business_type_selected,
+        'objectives_error': objectives_error,
+        'purpose_selected': purpose_selected,
         'saved': request.GET.get('result') == 'save',
         'page_obj': page_obj,
         'selected_space': selected_space,

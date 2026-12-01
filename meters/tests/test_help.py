@@ -40,6 +40,7 @@ class HelpPageTests(NoDbTestCase):
 
     def test_full_permissions_render_every_demo_and_tour_link(self):
         perms = {perm: True for _k, perm, *_rest in help_view.HELP_SECTIONS}
+        perms['dashboard_group'] = True
         body = help_view.help_page(make_request('/help/', perms)).content.decode()
         # prefix ของ class เคอร์เซอร์ในแต่ละภาพสาธิต (partials/help_demo.html)
         cursor_class = {'upload': 'up', 'dashboard': 'db', 'meters': 'mt', 'download': 'dl', 'termination': 'tm'}
