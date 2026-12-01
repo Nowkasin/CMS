@@ -8,23 +8,32 @@ PERMISSION_HOME_ROUTES = (
     ('dashboard_view', 'dashboard'),
     ('contract_termination', 'termination_search'),
     ('activity_log_view', 'activity_log'),
+    ('space_profile_view', 'space_profile_preview'),
+    ('space_dashboard_view', 'space_dashboard'),
     ('invoice_print', 'invoice_search'),
     ('dishwash_fee', 'dishwash'),
 )
 
 PERMISSION_LABELS = {
+    'dashboard_group': 'แดชบอร์ด',
+    'space_dashboard_view': 'ภาพรวมพื้นที่เช่า',
     'meter_management': 'จัดการมิเตอร์',
     'excel_upload': 'อัปโหลดไฟล์',
     'excel_download': 'ดาวน์โหลด Excel',
     'phase_management': 'จัดการระบบไฟฟ้า',
-    'dashboard_view': 'แดชบอร์ด',
+    'dashboard_view': 'ข้อมูลมิเตอร์',
     'contract_termination': 'ยกเลิกสัญญา',
     'activity_log_view': 'ประวัติการใช้งาน',
+    'space_profile_view': 'ข้อมูลพื้นที่และร้านค้า',
+    'system_settings': 'ตั้งค่าระบบ',
     'invoice_print': 'ใบแจ้งหนี้',
     'dishwash_fee': 'ค่าล้างจาน',
 }
 
 URL_PERMISSION_MAP = {
+    'space_dashboard': 'space_dashboard_view',
+    'space_profile_preview': 'space_profile_view',
+    'space_profile_detail': 'space_profile_view',
     # นำเข้า Excel ทุกขั้นใช้สิทธิ์เดียวกัน เพื่อไม่ให้ข้ามขั้นด้วย URL โดยตรง
     'step1': 'excel_upload',
     'step2': 'excel_upload',
@@ -33,6 +42,7 @@ URL_PERMISSION_MAP = {
     'restart': 'excel_upload',
 
     'dashboard': 'dashboard_view',
+    'dashboard_legacy': 'dashboard_view',
     'edit_meter': 'dashboard_view',
     'export_meters': 'dashboard_view',
 
@@ -68,10 +78,25 @@ PUBLIC_URL_NAMES = frozenset({'login', 'logout', 'no_permission'})
 HOME_URL_NAMES = frozenset({'home', 'help'})
 
 
+PARENT_PERMISSIONS = {
+    'dashboard_view': 'dashboard_group',
+    'space_dashboard_view': 'dashboard_group',
+}
+
+
+def has_menu_permission(permissions, key):
+    parent = PARENT_PERMISSIONS.get(key)
+    return bool(permissions.get(key) and (not parent or permissions.get(parent)))
+
+
+def effective_permissions(permissions):
+    return {key: True for key in permissions if has_menu_permission(permissions, key)}
+
+
 def first_allowed_url_name(permissions):
     """คืน URL name แรกตามลำดับเมนูที่ผู้ใช้ได้รับสิทธิ์"""
     for permission, url_name in PERMISSION_HOME_ROUTES:
-        if permissions.get(permission):
+        if has_menu_permission(permissions, permission):
             return url_name
     return None
 

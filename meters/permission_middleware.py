@@ -6,6 +6,7 @@ import time
 from django.conf import settings
 from django.contrib.auth import logout
 from django.shortcuts import redirect, render
+from .access_control import is_cms_admin as can_manage_settings
 
 from .permissions import (
     ACCESS_CHECKED_AT_KEY,
@@ -13,6 +14,7 @@ from .permissions import (
     HOME_URL_NAMES,
     PUBLIC_URL_NAMES,
     URL_PERMISSION_MAP,
+    has_menu_permission,
     VIEW_AS_ALLOWED_POST,
     VIEW_AS_KEY,
     is_cms_admin,
@@ -97,6 +99,10 @@ class CMSMenuPermissionMiddleware:
             return render(request, 'meters/view_as_readonly.html', status=403)
 
         permissions = request.session.get('cms_permissions', {})
+        if url_name == 'system_settings':
+            if can_manage_settings(request):
+                return None
+            return render(request, 'meters/404.html', status=404)
         if url_name in HOME_URL_NAMES:
             if permissions:
                 return None
@@ -115,7 +121,7 @@ class CMSMenuPermissionMiddleware:
                 status=404,
             )
 
-        if permissions.get(required_permission):
+        if has_menu_permission(permissions, required_permission):
             return None
 
         logger.warning(

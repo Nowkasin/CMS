@@ -45,7 +45,7 @@ def sp_meter_save(cursor, location_id, area_id, subarea_id, type_cd, meter_no,
 
 
 def sp_bind_to_contract(cursor, contract_id, location_id, area_id, subarea_id, meter_id, user_id, logs):
-   
+
     cursor.execute(
         """
         EXEC dbo.sp_Contract_Meter_BindToContract

@@ -5,6 +5,22 @@ from .db import get_db_connection
 
 CMS_PARENT_MENU_KEY = 'water_electric_new'
 
+# CMS + ลูก + หลาน ตรงกับสามชั้นที่ตัวสร้างเมนู K2 รองรับ
+# จำกัดความลึกเพื่อไม่ให้ข้อมูล ParentMenu ที่วนกลับทำให้ Query วนไม่จบ
+_CMS_TREE_CTE = """
+    WITH cms_root AS (
+        SELECT menuId FROM dbo.Sysmenu
+        WHERE menu_name_eng = ? AND IsActive = 1
+    ), cms_tree AS (
+        SELECT menuId, 0 AS depth FROM cms_root
+        UNION ALL
+        SELECT menu.menuId, tree.depth + 1
+        FROM dbo.Sysmenu AS menu
+        INNER JOIN cms_tree AS tree ON menu.ParentMenu = tree.menuId
+        WHERE menu.IsActive = 1 AND tree.depth < 2
+    )
+"""
+
 
 def fetch_user_access(buasri_id):
     """แปลง Buasri ID เป็น PERSON_ID แล้วคืนกลุ่มและเมนู CMS ที่เปิดใช้งาน
@@ -72,13 +88,7 @@ def fetch_user_access(buasri_id):
         ]
 
         cursor.execute(
-            """
-            WITH cms_root AS (
-                SELECT menuId
-                FROM dbo.Sysmenu
-                WHERE menu_name_eng = ?
-                  AND IsActive = 1
-            )
+            _CMS_TREE_CTE + """
             SELECT DISTINCT
                 menu.menuId,
                 menu.menu_name_eng,
@@ -94,16 +104,13 @@ def fetch_user_access(buasri_id):
                 ON menu_group.GroupId = ug.GroupId
             INNER JOIN dbo.Sysmenu AS menu
                 ON menu.menuId = menu_group.MenuId
+            INNER JOIN cms_tree AS tree ON tree.menuId = menu.menuId
             CROSS JOIN cms_root
             WHERE ug.Person_Id = ?
               AND ug.IsActive = 1
               AND g.IsActive = 1
               AND menu_group.IsActive = 1
               AND menu.IsActive = 1
-              AND (
-                    menu.menuId = cms_root.menuId
-                    OR menu.ParentMenu = cms_root.menuId
-              )
             ORDER BY menu.OrderNo, menu.menuId
             """,
             CMS_PARENT_MENU_KEY,
@@ -119,7 +126,7 @@ def fetch_user_access(buasri_id):
                 'order': row[4],
             }
             for row in menu_rows
-            if row[5] == row[6]
+            if row[0] != row[6]
         ]
         permissions = {
             menu['key']: True for menu in menus if menu['key']
@@ -143,13 +150,7 @@ def fetch_user_access(buasri_id):
 # "ดูในมุมมองกลุ่ม" ของผู้ดูแลระบบ -- อ่านอย่างเดียว ใช้ความสัมพันธ์เดิมของ K2
 # SysGroup -> SysMenuGroupAssociate -> Sysmenu (เงื่อนไข IsActive เดียวกับ fetch_user_access)
 # --------------------------------------------------------------------------
-_GROUP_MENU_SQL = """
-    WITH cms_root AS (
-        SELECT menuId
-        FROM dbo.Sysmenu
-        WHERE menu_name_eng = ?
-          AND IsActive = 1
-    )
+_GROUP_MENU_SQL = _CMS_TREE_CTE + """
     SELECT DISTINCT
         CONVERT(nvarchar(36), g.GroupId) AS GroupId,
         g.GroupName,
@@ -159,11 +160,11 @@ _GROUP_MENU_SQL = """
         ON menu_group.GroupId = g.GroupId
     INNER JOIN dbo.Sysmenu AS menu
         ON menu.menuId = menu_group.MenuId
-    CROSS JOIN cms_root
+    INNER JOIN cms_tree AS tree ON tree.menuId = menu.menuId
     WHERE g.IsActive = 1
       AND menu_group.IsActive = 1
       AND menu.IsActive = 1
-      AND menu.ParentMenu = cms_root.menuId
+      AND tree.depth > 0
       {group_filter}
     ORDER BY g.GroupName
 """

@@ -1,3 +1,13 @@
+from .access_control import is_cms_admin as can_manage_settings
+
+
+def cms_ui(request):
+    from .permissions import effective_permissions
+    session = getattr(request, 'session', {})
+    return {
+        'cms_can_manage_settings': can_manage_settings(request),
+        'cms_effective_permissions': effective_permissions(session.get('cms_permissions', {})),
+    }
 from django.conf import settings
 
 from .permissions import VIEW_AS_KEY, is_cms_admin

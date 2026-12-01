@@ -14,6 +14,8 @@ from ..permissions import (
     URL_PERMISSION_MAP,
     permission_home_url as _permission_home_url,
     store_access_in_session,
+    has_menu_permission,
+    first_allowed_url_name,
 )
 
 
@@ -36,7 +38,7 @@ def _safe_next_url(request):
         except Resolver404:
             url_name = None
         required_permission = URL_PERMISSION_MAP.get(url_name)
-        if required_permission and permissions.get(required_permission):
+        if required_permission and has_menu_permission(permissions, required_permission):
             return next_url
     return _permission_home_url(permissions)
 
@@ -133,7 +135,7 @@ def login_view(request):
 
 def no_permission_view(request):
     permissions = request.session.get('cms_permissions', {})
-    if permissions:
+    if first_allowed_url_name(permissions):
         return redirect(_permission_home_url(permissions))
 
     return render(

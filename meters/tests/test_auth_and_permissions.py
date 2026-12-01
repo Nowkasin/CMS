@@ -114,9 +114,9 @@ class PermissionMiddlewareTests(NoDbTestCase):
     def test_stale_permissions_are_refreshed_from_k2(self):
         req = self.request('/dashboard/', {'meter_management': True}, checked_at=1)
         with mock.patch.object(permission_middleware, 'fetch_user_access',
-                               return_value=access({'dashboard_view': True})):
+                               return_value=access({'dashboard_group': True, 'dashboard_view': True})):
             self.assertIsNone(self.mw.process_view(req, None, (), {}))
-        self.assertEqual(req.session['cms_permissions'], {'dashboard_view': True})
+        self.assertEqual(req.session['cms_permissions'], {'dashboard_group': True, 'dashboard_view': True})
 
     def test_revoked_user_is_logged_out(self):
         req = self.request('/meters/', {'meter_management': True}, checked_at=1)

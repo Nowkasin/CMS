@@ -66,3 +66,61 @@ class ExcelUploadForm(forms.Form):
             f.seek(0)
 
         return f
+
+
+class SpacePeriodForm(forms.Form):
+    month = forms.IntegerField(min_value=1, max_value=12)
+    year = forms.IntegerField(min_value=2443, max_value=2643)
+
+
+class SpaceFilterForm(forms.Form):
+    q = forms.CharField(label='ค้นหาพื้นที่และร้านค้า', max_length=200, required=False)
+    business = forms.ChoiceField(label='ประเภทธุรกิจ', required=False)
+    location = forms.ChoiceField(label='สถานที่ตั้ง', required=False)
+    area_status = forms.ChoiceField(label='สถานะพื้นที่ย่อย', required=False)
+
+    def __init__(self, *args, options, **kwargs):
+        super().__init__(*args, **kwargs)
+        for name, choices in options.items():
+            self.fields[name].choices = choices
+
+
+class SpacePeriodActionForm(forms.Form):
+    period = forms.DateField(input_formats=['%Y-%m-%d'])
+    action = forms.ChoiceField(choices=[('close', 'ปิดรอบ'), ('close_early', 'ปิดรอบก่อนกำหนด'), ('reopen', 'เปิดรอบ')])
+    reason = forms.CharField(max_length=500, required=False)
+
+    def clean(self):
+        values = super().clean()
+        if values.get('action') in ('reopen', 'close_early') and not values.get('reason'):
+            self.add_error('reason', 'กรุณาระบุเหตุผล')
+        return values
+
+
+class SpaceDetailsForm(forms.Form):
+    floor = forms.CharField(label='ชั้น', max_length=10)
+    products = forms.CharField(label='ขายอะไร', max_length=255)
+    business_type = forms.CharField(label='ประเภทธุรกิจ', max_length=255, widget=forms.Select)
+    shop_name = forms.CharField(label='ชื่อร้านค้า', max_length=255)
+    purpose = forms.CharField(label='วัตถุประสงค์', max_length=255, widget=forms.Select)
+
+    def set_business_types(self, names, current=''):
+        self._set_master_choices('business_type', names, current)
+
+    def set_objectives(self, names, current=''):
+        self._set_master_choices('purpose', names, current)
+
+    def _set_master_choices(self, field, names, current):
+        choices = [('', f'-- เลือก{self.fields[field].label} --')]
+        choices.extend((name, name) for name in names if name != 'ยกเลิก')
+        current = str(current or '').strip()
+        if current and current not in names and current != 'ยกเลิก':
+            choices.append((current, f'{current} (ค่าเดิม)'))
+        choices.append(('ยกเลิก', 'ยกเลิก'))
+        self.fields[field].widget.choices = choices
+
+    def as_details(self):
+        return dict(zip(
+            ('Floor_BI', 'Shop_Sell_BI', 'Business_Types_BI', 'Shop_name_BI', 'Objective_Desc_BI'),
+            (self.cleaned_data[name] for name in ('floor', 'products', 'business_type', 'shop_name', 'purpose')),
+        ))

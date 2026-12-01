@@ -60,6 +60,7 @@ TEMPLATES = [
             'context_processors': [
                 'django.template.context_processors.request',
                 'django.contrib.auth.context_processors.auth',
+                'meters.context_processors.cms_ui',
                 'meters.context_processors.cms_environment',
             ],
         },
@@ -264,3 +265,6 @@ LDAP_USERNAME_PATTERN = config(
 )
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+# รอบแรกของข้อมูลพื้นที่ ก่อนมี Snapshot; หลังปิดรอบจะเลื่อนไปเดือนถัดไปอัตโนมัติ
+SPACE_PROFILE_START_PERIOD = '202610'

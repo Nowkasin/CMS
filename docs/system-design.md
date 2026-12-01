@@ -1,0 +1,174 @@
+# การออกแบบระบบ CMS
+
+ตรวจสอบจากโค้ดใน working tree วันที่ 27 พฤศจิกายน 2569
+
+เอกสารนี้อธิบายการทำงานที่พบในโค้ด ไม่ได้ยืนยันว่าตารางหรือ Stored Procedure ทุกตัวติดตั้งแล้วในทุกสภาพแวดล้อม การจัดทำเอกสารครั้งนี้ไม่ได้เชื่อมต่อ SQL Server หรือ LDAP และไม่ได้เปลี่ยนข้อมูลหรือ Schema
+
+อ่านร่วมกับ [มาตรฐานหน้าจอ](ui-guidelines.md) และ [กฎการพัฒนา](../AGENTS.md)
+
+## 1. ขอบเขตและโครงสร้าง
+
+ระบบ Django 6 ให้บริการทะเบียนมิเตอร์น้ำ–ไฟ เลขอ่านรายเดือน นำเข้า/ส่งออก Excel ยกเลิกสัญญา ใบแจ้งหนี้ ค่าล้างจาน ข้อมูลพื้นที่และร้านค้า และรายงานพื้นที่เช่า
+
+| ส่วน | หน้าที่ | แหล่งอ้างอิง |
+| --- | --- | --- |
+| URL และ prefix | ผูกเส้นทางตาม URL_PREFIX ที่ได้จาก DJANGO_SCRIPT_NAME | [config/urls.py](../config/urls.py), [meters/urls.py](../meters/urls.py) |
+| Authentication | ตรวจ Buasri LDAP และเชื่อมตัวตนกับ K2 | [auth_backend.py](../meters/auth_backend.py) |
+| สิทธิ์ | ตรวจเมนูและดึงสิทธิ์ใหม่เป็นระยะ | [permissions.py](../meters/permissions.py), [permission_middleware.py](../meters/permission_middleware.py) |
+| Views | รับ Request ตรวจ Input เรียก Service ส่ง Context | [views](../meters/views) |
+| Services | Query และ Transaction ของข้อมูลธุรกิจผ่าน pyodbc | [services](../meters/services) |
+| Forms | ตรวจไฟล์และข้อมูลจากฟอร์ม | [forms.py](../meters/forms.py) |
+| Templates / Static | หน้าจอและพฤติกรรมฝั่งเบราว์เซอร์ | [templates](../templates/meters), [static](../static/meters) |
+| กลไกภายใน Django | ผู้ใช้ภายในและ Session ใช้ฐาน default SQLite | [settings.py](../config/settings.py) |
+
+ลำดับงานทั่วไป: เบราว์เซอร์ → Middleware ตรวจ Login/สิทธิ์ → View/Form → Service → SQL Server → Template
+
+SQL Server เป็นแหล่งข้อมูลธุรกิจ ส่วน auth_user ของ Django เป็นตัวแทนบัญชีสำหรับกลไก Login ไม่ใช่ทะเบียนบุคลากรหรือแหล่งสิทธิ์ธุรกิจ รหัสผ่านบัญชีที่สร้างจาก LDAP ถูกตั้งเป็น unusable password
+
+## 2. เมนู URL และสิทธิ์
+
+เส้นทางด้านล่างไม่รวม prefix เช่น ถ้าเครื่องใช้ /cms ให้เติม /cms ด้านหน้า ใช้ URL name และ reverse ในโค้ดเพื่อไม่ผูกกับ prefix
+
+| หน้าจอ | เส้นทางหลัก | URL name | เงื่อนไขสิทธิ์ |
+| --- | --- | --- | --- |
+| จัดการมิเตอร์ | /meters/ | meter_list | meter_management |
+| นำเข้า Excel | /upload/ → /review/ → /confirm/ → /done/ | step1–step4 | excel_upload |
+| ดาวน์โหลด Excel | /download/ | download_form | excel_download |
+| ระบบไฟฟ้า | /phases/ | phase_list | phase_management |
+| แดชบอร์ด (แม่สำหรับจัดกลุ่ม) | # | ไม่มีหน้าข้อมูล | dashboard_group |
+| แดชบอร์ด › ข้อมูลมิเตอร์ | /dashboard/meters/ | dashboard | dashboard_group + dashboard_view |
+| แดชบอร์ด › ภาพรวมพื้นที่เช่า | /dashboard/spaces/ | space_dashboard | dashboard_group + space_dashboard_view |
+| ข้อมูลพื้นที่และร้านค้า | /spaces/form-preview/ | space_profile_preview | space_profile_view |
+| รายละเอียดพื้นที่ | /spaces/details/<subarea_id>/ | space_profile_detail | space_profile_view |
+| ยกเลิกสัญญา | /termination/ | termination_search | contract_termination |
+| ใบแจ้งหนี้ | /invoice/ | invoice_search | invoice_print |
+| ค่าล้างจาน | /dishwash/ | dishwash | dishwash_fee |
+| ประวัติการใช้งาน | /log/ | activity_log | activity_log_view |
+| ตั้งค่าระบบ › จัดการรอบข้อมูล | /settings/ | system_settings | กลุ่ม Admin + system_settings |
+| คู่มือ | /help/ | help | มีสิทธิ์อย่างน้อยหนึ่งเมนู เนื้อหากรองตามสิทธิ์ |
+| ดูในมุมมองกลุ่ม | /admin/view-as/ | view_as | กลุ่ม Admin จริง |
+
+- /dashboard/ เดิมส่งต่อไป URL name dashboard พร้อม query string
+- หน้า / ส่งต่อไปเมนูแรกตาม PERMISSION_HOME_ROUTES ไม่มีหน้า Home สำหรับเลือกเมนูซ้ำ
+- เมนูย่อยใน Sidebar เป็นการจัดกลุ่มหน้าจอ ไม่ได้สร้าง ParentMenu ใน K2 อัตโนมัติ
+- สิทธิ์ภาพรวมพื้นที่เช่าแยกจากทั้งข้อมูลมิเตอร์และหน้ากรอกพื้นที่
+- เมนูลูกทั้งสองต้องมี dashboard_group ด้วย ใช้ has_menu_permission เป็นกฎร่วมใน Middleware, Sidebar, หน้าแรก, next หลัง Login และคู่มือ ไม่อนุมานสิทธิ์แม่จากสิทธิ์ลูก
+- หน้า Dashboard พื้นที่เลือกรอบผ่าน month และ year (พ.ศ.) ที่มีจริง เปลี่ยนตัวเลือกแล้วโหลดอัตโนมัติ ลิงก์ period=YYYY-MM-DD เดิมยังใช้ได้ และกราฟคำนวณปีงบประมาณจากเดือน/ปีที่เลือก
+- สคริปต์ติดตั้งเมนูแม่อยู่ที่ deploy/space-dashboard/03_dashboard_parent.sql ยังต้องรันและกำหนดกลุ่มในแต่ละ environment ก่อนใช้งานโค้ดเงื่อนไขใหม่นี้ ไม่มีการให้สิทธิ์อัตโนมัติจาก Django
+- ชื่อฟังก์ชัน is_cms_admin มีสองบริบท: ใน permissions.py ตรวจกลุ่มจริงสำหรับการจำลองสิทธิ์ ส่วน access_control.py ตรวจ Login + กลุ่ม + เมนู system_settings สำหรับการจัดการรอบ ต้องไม่ใช้แทนกันโดยไม่ตรวจเงื่อนไข
+
+## 3. Login และ Session
+
+1. AuthenticationForm ส่งบัญชีให้ BuasriLDAPBackend ตรวจรูปแบบชื่อและ bind กับ LDAP
+2. อ่าน PERSON_ID จาก v_sarabun_ess_Person ผ่าน Service จากนั้นอ่านกลุ่มและเมนู K2
+3. ไม่พบบุคลากรหรือไม่มีกลุ่มที่เปิดใช้งานจะไม่ผ่าน backend
+4. store_access_in_session เก็บตัวตน กลุ่ม เมนู และ permissions แล้วส่งไปหน้าที่ได้รับสิทธิ์
+5. Middleware ตรวจ URL ทุกครั้ง และ refresh สิทธิ์ตาม CMS_ACCESS_REFRESH_SECONDS (ค่าเริ่มต้น 600 วินาที)
+6. หากอ่านสิทธิ์ใหม่ไม่ได้ ใช้ Session เดิมชั่วคราว; หากตรวจพบว่าถูกถอนกลุ่ม จะ Logout
+
+แหล่งสิทธิ์: SysUserGroupAssiciate → SysGroup / SysMenuGroupAssociate → Sysmenu โดยหาเมนูหลักจาก key water_electric_new การอ่านสิทธิ์ใช้ CTE ร่วมกันทั้งบัญชีจริงและโหมดจำลอง รองรับ CMS ลูก และหลาน (รวมสามชั้น) โดยแต่ละเมนูยังต้องมีสิทธิ์ของตัวเอง ไม่ได้รับสิทธิ์อัตโนมัติจากเมนูแม่
+
+Session หลัก: cms_person_id, cms_display_name, cms_groups, cms_has_access, cms_menus, cms_menu_ids, cms_permissions, cms_home_url, cms_access_checked_at
+
+โหมดดูในมุมมองกลุ่มใช้ cms_view_as และ cms_view_as_real เก็บสิทธิ์จำลอง/สิทธิ์จริง แยกจากกลุ่มจริง และ Middleware ปฏิเสธการเขียนระหว่างจำลอง ยกเว้นเส้นทางควบคุมโหมดที่อนุญาตไว้
+
+## 4. แหล่งข้อมูลที่พบใน Service
+
+| งาน | ตาราง / View / Stored Procedure สำคัญที่โค้ดอ้างถึง | ลักษณะการใช้ |
+| --- | --- | --- |
+| ตัวตนและสิทธิ์ | v_sarabun_ess_Person, SysUserGroupAssiciate, SysGroup, SysMenuGroupAssociate, Sysmenu | อ่าน |
+| พื้นที่อ้างอิง | Contract_location_ms, Contract_location_area_ms, Contract_location_subarea_ms | อ่านสถานที่ อาคาร และพื้นที่ย่อย |
+| ทะเบียนและเลขอ่านมิเตอร์ | Contract_meter_ms, Contract_meter_tr, Contract_meter_reading_tr, Contract_meter_phase_ms | อ่านและบันทึกตาม Service |
+| บันทึกมิเตอร์ | sp_Contract_Meter_Save, sp_Contract_Meter_BindToContract, sp_Contract_Meter_Reading_Save | เรียกจาก meter_import.py |
+| สัญญาและงวด | Contract_hrd_tr, Contract_tr, Contract_customer_tr, Contract_Installment_tr, Contract_Installment_tr_dt, Contract_termination_tr | ใช้กับมิเตอร์ ดาวน์โหลด ใบแจ้งหนี้ และยกเลิกสัญญา |
+| ใบแจ้งหนี้ | Contract_type_price_ms, Contract_debt_ms, sp_6000_Contact_Doc_invoice, v_contact_for_pdf รวมกับงวด เลขอ่าน และค่าล้างจาน | อ่าน/จัดพิมพ์ ไม่ได้ตั้งหนี้ SAP จากหน้าพิมพ์ |
+| ค่าล้างจาน | Contract_dishwash_tr | เพิ่ม/แก้/ลบยอดที่ยังไม่ตั้งหนี้ตามเงื่อนไข |
+| พื้นที่รายเดือน | SP_Contract_Location_SubArea_Test, Contract_Location_Input, Contract_Location_Snapshot, Contract_Location_Period | อ่านและบันทึกรอบตามหัวข้อ 6 |
+| ประวัติ | Contract_activity_log, sp_Contract_Activity_Log_Add | อ่านและบันทึกเหตุการณ์ |
+
+รายการนี้เป็นแผนที่ dependency สำคัญ ไม่ใช่ Schema ครบทั้งฐาน และไม่อนุมานเนื้อหาภายใน Stored Procedure ที่ไม่มี source ใน repository
+
+## 5. Flow มิเตอร์และ Excel
+
+- Step 1 ตรวจนามสกุล .xlsx/.xlsm ขนาดและโครงสร้างไฟล์ก่อน Parse และตรวจจำนวนแถวตามค่าจำกัด
+- Step 1–3 เก็บข้อมูล staged ใน Session ยังไม่บันทึกข้อมูลธุรกิจ
+- Step 2 ตรวจรายการและปัญหา Step 3 ยืนยันก่อนเรียก commit_staged_rows
+- Service บันทึกเป็น Transaction หากผิดพลาด rollback และหน้าจอคง staged ไว้ให้แก้/ลองใหม่
+- เมื่อสำเร็จย้ายผลลัพธ์ไป committed ล้าง staged และเปิด Step 4
+- restart เป็น POST พร้อม CSRF เพื่อเริ่มกระบวนการใหม่
+- หน้า Dashboard มิเตอร์ใช้ทะเบียน/ความสัมพันธ์สัญญาและเลขอ่าน แยกจาก Dashboard พื้นที่เช่า
+
+อ้างอิง [steppage.py](../meters/views/steppage.py), [meter_import.py](../meters/services/meter_import.py), [download.py](../meters/services/download.py)
+
+## 6. Flow ข้อมูลพื้นที่รายเดือน
+
+รายละเอียดเชิงลึกอยู่ใน [space_profile.py](../meters/services/space_profile.py)
+
+| กรณี | อ่าน | บันทึก |
+| --- | --- | --- |
+| รอบใหม่ไม่มี Snapshot | SP_Contract_Location_SubArea_Test ด้วยวันสิ้นเดือน YYYYMMDD + รายละเอียดจาก Input | 5 ช่องลง Input ของ SubArea_id และ Contract_id = 0 |
+| รอบ CLOSED | Snapshot ของวันที่เลือก | อ่านอย่างเดียว |
+| รอบย้อนหลังที่เปิดแก้ | Snapshot เดิมของวันที่เลือก | UPDATE 5 ช่องเฉพาะวันและพื้นที่นั้น ไม่เขียน Input ปัจจุบัน |
+
+ห้าช่องคือ Floor_BI, Shop_Sell_BI, Business_Types_BI, Shop_name_BI, Objective_Desc_BI
+
+วัตถุประสงค์เลือกผ่าน Searchable Combobox เฉพาะงาน `space_purpose.js` โดยยังมี select จริงเป็น Form control/fallback อ่าน `dbo.Contract_objective_bi_ms.Objective_description_bi` เฉพาะ `UseOrNot = '1'` ผ่าน `meters/services/space_objectives.py` ตัดชื่อซ้ำและช่องว่าง เก็บค่าเดิมนอก Master และ “ยกเลิก” ไว้ บันทึกข้อความใน `Objective_Desc_BI` เดิม ไม่เปลี่ยน Schema ไม่ใช้ `Contract_objective_ms` ของสัญญา หน้าประวัติใช้ค่าเดิมไม่อ่าน Master และเมื่อ Master ใช้งานไม่ได้ยังแสดงค่าเดิมพร้อมคำเตือน
+
+ฟอร์มประเภทธุรกิจอ่านตัวเลือกจาก `dbo.Contract_type_contract_bi_ms.Type_contract_name_bi` เฉพาะ `UseOrNot = '1'` ผ่าน `meters/services/business_types.py` ตัดช่องว่างและชื่อซ้ำ ใช้ Custom Select กลาง โดยยังเก็บชื่อเป็นข้อความใน `Business_Types_BI` ตามเดิม ไม่เพิ่ม Foreign Key ค่าเดิมที่ไม่อยู่ใน Master และค่า “ยกเลิก” ยังเลือกได้ หากโหลด Master ไม่สำเร็จให้แสดงคำเตือนและเก็บค่าเดิมไว้ หน้าประวัติอ่านค่าเดิมโดยไม่ต้องโหลด Master
+
+Input เลือกค่ากลาง Contract_id = 0 ก่อน หากไม่มีจึงใช้รายละเอียดล่าสุดของพื้นที่เป็น fallback
+หากไม่มี Input ของพื้นที่เลย จะใช้รายละเอียด Snapshot ของรอบ CLOSED ล่าสุดก่อนวันที่เลือกเป็น fallback เพื่อให้รายละเอียดและค่า “ยกเลิก” จากเดือนก่อนยังแสดงในรอบใหม่ ไม่เขียนสำเนาเข้า Input อัตโนมัติและไม่ทับ Input ที่มีอยู่
+
+- Period มีสถานะ OPEN/CLOSED และผู้เปิด/ปิด เวลา เหตุผล และ Revision_no
+- เมื่อมีหลายรอบ OPEN ให้รอบเก่าที่สุดเป็นรอบทำงาน รอบใหม่รอก่อน
+- ปิดรอบใหม่เมื่อถึงวันสิ้นเดือนและมีข้อมูล โดยสร้าง Snapshot แล้วเพิ่มเดือนถัดไปถ้ายังไม่มี
+- ผู้ดูแลที่มี system_settings ใช้ close_early ได้เฉพาะเดือนที่เริ่มแล้วและยังไม่ถึงสิ้นเดือน บังคับเหตุผล 1–500 ตัวอักษรและยืนยัน มี log เหตุผลผ่าน request.activity_result → ActivityLogMiddleware; วันปิดจริงเก็บ Closed_at ตามเดิม ไม่เพิ่มคอลัมน์ใหม่
+- หลังปิดก่อนกำหนด รอบถัดไปถูกสร้างเป็น OPEN แต่ load_space_period ให้ pending_start/อ่านอย่างเดียวจนถึงวันที่ 1 และ _check_open ปฏิเสธการเขียนก่อนวันเริ่ม ฝั่งหน้าจอไม่ดึงข้อมูลสดหรือแสดงกราฟศูนย์ของรอบที่ยังไม่เริ่ม
+- ปิดได้แม้กรอกไม่ครบ หลังผู้ใช้ยืนยัน ไม่เติมค่าแทนช่องว่าง
+- ผู้มี space_profile_view ปิดรอบที่กำลังทำได้จากแท็บจัดทำข้อมูล มี Modal ยืนยันผลต่อทั้งเดือนและใช้ Service/Transaction เดิม เปิดย้อนหลังได้เฉพาะ Admin ที่มี system_settings
+- เปิดย้อนหลังไม่ลบ Snapshot; ปิดซ้ำไม่เพิ่ม Snapshot ซ้ำ
+- ทุกการเขียนส่วนนี้ใช้ Transaction และ application lock ร่วมกัน
+- Revision_no เป็นจำนวนเปิดย้อนหลัง ไม่ใช่สำเนารายงานทุกเวอร์ชัน เมื่อแก้ Snapshot ค่าของเดือนนั้นเปลี่ยนจริง
+- หน้านี้ไม่ได้เขียน Contract_Location_forBI
+
+ตัวกรองรายการใช้ Business_Types_BI, Memo_Location, Status_Area ร่วมกับคำค้น q ในรหัส/ชื่อพื้นที่ สัญญา ผู้เช่า สถานที่ตั้ง และรายละเอียด 5 ช่อง จากข้อมูลรอบนั้นก่อนแบ่งหน้า 20 แถว และคงค่าขณะเปลี่ยนหน้า/กลับจากรายละเอียด คำค้นไม่เกิน 200 ตัวอักษรและหลายคำต้องพบครบในรายการเดียวกัน
+แท็บจัดทำข้อมูลแสดงรายการยกเลิกเพื่อให้แก้ไขเมื่อกลับมาใช้งานในรอบที่เปิด ส่วนแท็บประวัติซ่อนและ Dashboard ไม่นับแถวที่ขายอะไร ประเภทธุรกิจ ชื่อร้านค้า และวัตถุประสงค์เป็น “ยกเลิก” ครบ 4 ช่อง โดยใช้ค่าของรอบที่เลือก การปิดรอบยังเก็บทุกพื้นที่ตามจริง
+
+## 7. Dashboard พื้นที่เช่า
+
+อ้างอิง [space_dashboard.py ของ Service](../meters/services/space_dashboard.py) และ [View](../meters/views/space_dashboard.py)
+
+- รวมตาม SubArea_id หากรหัสว่างหรือซ้ำจะปฏิเสธการสรุป ไม่เลือกแถวทิ้งโดยเงียบ
+- แยก Status_Area เป็น “เช่าอยู่”, “ว่าง” และ “อื่น / ไม่ระบุ”
+- อัตราการเช่า = เช่าอยู่ ÷ พื้นที่ทั้งหมด × 100 โดยพื้นที่ทั้งหมดรวมสถานะอื่นด้วย
+- ไม่นับรายการที่ทั้ง 4 ช่องเป็น “ยกเลิก” ก่อนรวมยอดและจัดกลุ่ม แนวโน้มอ่านค่า 4 ช่องจาก Snapshot ของแต่ละเดือน รายการที่กรอกไม่ครบยังนับตามปกติ
+- ไม่มีพื้นที่ให้อัตราเป็น None; เดือนที่ไม่มีข้อมูลไม่แสดงเป็น 0%
+- ตารางสรุปแยก Location_id, Business_Types_BI และคู่ Location_id + Area_id
+- แนวโน้มใช้ปีงบประมาณ ตุลาคม–กันยายน ของเดือนที่เลือก เช่น ต.ค. 2569–ก.ย. 2570 คือปีงบประมาณ 2570 Query ใช้ช่วงรวมวันเริ่มและไม่รวม 1 ตุลาคมปีถัดไป จัดข้อมูลด้วยคู่ปี/เดือน ใช้ Snapshot รอบ CLOSED และเติมรอบเปิดที่กำลังดู
+- ชื่อสถานที่ตั้ง/อาคารอ่าน Master ปัจจุบัน ยอดและสถานะใช้ข้อมูลของรอบ ดังนั้นชื่อในรายงานเก่าอาจเปลี่ยนได้ และหากไม่พบชื่อจะแสดงรหัสแทน
+- เป้าหมาย Occupancy 95% อยู่ใน OCCUPANCY_TARGET; Gap = อัตราการเช่า − เป้าหมาย หน่วยจุดเปอร์เซ็นต์ ไม่มีข้อมูลให้ Gap เป็น None
+- สถานะ: ต่ำกว่า 80% เร่งหาผู้เช่า (แดง), 80% ถึงต่ำกว่า 95% ติดตามใกล้ชิด (ส้ม รวมช่วง 90–95 ตามที่ผู้ใช้ยืนยัน), เท่ากับ 95% ตามเป้าหมาย (ฟ้า), มากกว่า 95% สูงกว่าเป้าหมาย (เขียว)
+- เปรียบเทียบสถานะจากจำนวนเต็มก่อนปัดอัตราที่แสดงสองตำแหน่ง ทดสอบขอบ 80%, 90%, 95% และค่าใกล้ 95% เพื่อไม่ให้การปัดเปลี่ยนสถานะ
+
+## 8. ข้อผิดพลาดและการดูแลระบบ
+
+- URL ที่ไม่มีหรือไม่มีสิทธิ์ใช้หน้า 404 กลาง ส่วนบัญชีไม่มีเมนูใช้ no_permission และ HTTP 403
+- โหมดจำลองสิทธิ์ปฏิเสธการเขียนด้วยหน้า view_as_readonly และ HTTP 403
+- Maintenance ใช้หน้า 503 แบบ Standalone และสถานะจาก meters/maintenance.py ควบคุมผ่านคำสั่ง maintenance on/off
+- Activity log มี Middleware, เหตุการณ์ใน Transaction ของงาน และสัญญาณ Login/Logout ห้ามถือว่าเพิ่ม View แล้วจะได้ log เฉพาะงานครบอัตโนมัติ
+- Static ต้อง collectstatic และตรวจ Web server map STATIC_URL ไป STATIC_ROOT การรวม Git ไม่ได้ติดตั้ง SQL หรือกำหนดสิทธิ์ K2 ให้อัตโนมัติ
+
+## 9. ช่องว่างที่ตรวจพบ
+
+รายการต่อไปนี้เป็นข้อสังเกตจากโค้ด ยังไม่ได้แก้ในงานเอกสาร:
+
+1. HELP_SECTIONS มีหัวข้อข้อมูลพื้นที่ ภาพรวมพื้นที่เช่า และการปิดรอบของผู้กรอกแล้ว แต่ยังไม่มีหัวข้อเฉพาะหน้าจัดการรอบของ Admin
+2. REGISTRY มี handler เปิด/ปิดรอบของ space_profile_preview และ system_settings โดยอ่านผลสำเร็จจาก request.activity_result แล้ว ส่วน space_profile_detail ยังไม่มี handler เฉพาะรายละเอียดการเปลี่ยน 5 ช่อง
+3. รายงานย้อนหลังยังไม่ได้เก็บชื่อ Master เป็นประวัติ และยังไม่ได้เก็บข้อมูลแยกทุก Revision
+4. เอกสาร space-profile.md เดิมมีรายละเอียดบางส่วนที่ต้องทบทวน เช่น path สคริปต์ติดตั้ง และการอ้าง View ประวัติ ไม่ใช้เป็นหลักฐานว่ามี object นั้นจริง
+
+## 10. การดูแลเอกสาร
+
+เมื่อเปลี่ยน URL สิทธิ์ แหล่งข้อมูล สูตรสรุป หรือ Workflow ให้ปรับเอกสารนี้ เมื่อเปลี่ยน Component/หน้าจอให้ปรับ ui-guidelines.md ด้วย เก็บ Secret และค่าการเชื่อมต่อจริงไว้นอกเอกสาร
+
+การตรวจโค้ดใช้ manage.py check, manage.py test meters และ git diff --check ตาม AGENTS.md ชุดทดสอบเดิมหลายชุดใช้ URL ที่ root; เมื่อทดสอบบนเครื่องที่ตั้ง prefix ต้องแยกค่าทดสอบออกจาก .env จริงหรือใช้ URLconf ของชุดทดสอบให้ตรงกัน
