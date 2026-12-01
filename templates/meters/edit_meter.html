@@ -61,6 +61,21 @@
     <input type="hidden" name="billing_month" value="{{ billing_month }}">
     <input type="hidden" name="billing_year" value="{{ billing_year }}">
 
+    {# หน่วยผิดปกติ (views/dashboard.py) -- ยังไม่ได้บันทึก ต้องติ๊กยืนยันแล้วกดบันทึกอีกครั้ง #}
+    {% if unusual_warnings %}
+    <div class="mb-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 sm:mb-6" role="alert">
+      <p class="font-semibold">ยังไม่ได้บันทึก -- หน่วยที่ใช้ดูผิดปกติ กรุณาตรวจเลขอ่านอีกครั้ง</p>
+      <ul class="mt-1 list-disc space-y-0.5 pl-5">
+        {% for w in unusual_warnings %}<li>{{ w }}</li>{% endfor %}
+      </ul>
+      <label class="mt-2 flex items-start gap-2">
+        <input type="checkbox" name="confirm_unusual" value="1" required data-confirm-field="ยืนยันหน่วยผิดปกติ"
+               class="mt-0.5 h-4 w-4 rounded border-amber-400 text-amber-600 focus:ring-amber-500">
+        <span>ตรวจแล้ว เลขอ่านถูกต้อง บันทึกตามนี้</span>
+      </label>
+    </div>
+    {% endif %}
+
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
 
       {# --- ฝั่งซ้าย: ข้อมูลสัญญา (read-only) --- #}
@@ -140,24 +155,7 @@
                        {% if not subarea.water %}disabled{% endif %}
                        class="w-full border border-gray-200 rounded-lg px-3 py-2.5 sm:py-2 text-base sm:text-sm bg-white focus:outline-none focus:ring-2 focus:ring-sky-200 focus:border-sky-400">
               </div>
-              <div class="grid grid-cols-2 gap-3">
-                <div>
-                  <label class="block text-xs font-medium text-gray-600 mb-1">เลขอ่านก่อน (รอบนี้)</label>
-                  <input type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off"
-                         name="water_reading_before" data-confirm-field="เลขอ่านก่อน (น้ำ)"
-                         value="{{ water_reading.Reading_before|default_if_none:'' }}"
-                         {% if not subarea.water %}disabled{% endif %}
-                         class="w-full border border-gray-200 rounded-lg px-3 py-2.5 sm:py-2 text-base sm:text-sm bg-white focus:outline-none focus:ring-2 focus:ring-sky-200 focus:border-sky-400">
-                </div>
-                <div>
-                  <label class="block text-xs font-medium text-gray-600 mb-1">เลขอ่านหลัง (รอบนี้)</label>
-                  <input type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off"
-                         name="water_reading_after" data-confirm-field="เลขอ่านหลัง (น้ำ)"
-                         value="{{ water_reading.Reading_after|default_if_none:'' }}"
-                         {% if not subarea.water %}disabled{% endif %}
-                         class="w-full border border-gray-200 rounded-lg px-3 py-2.5 sm:py-2 text-base sm:text-sm bg-white focus:outline-none focus:ring-2 focus:ring-sky-200 focus:border-sky-400">
-                </div>
-              </div>
+              {% include "meters/partials/reading_inputs.html" with prefix="water" label="น้ำ" inputs=water_inputs calc=water_calc meter=subarea.water ring="sky" %}
               {% if water_reading.Contract_code %}
               <p class="text-xs text-gray-400">
                 สัญญาที่ผูกกับเลขอ่านรอบนี้: {{ water_reading.Contract_code }}
@@ -208,24 +206,7 @@
                   {% endfor %}
                 </select>
               </div>
-              <div class="grid grid-cols-2 gap-3">
-                <div>
-                  <label class="block text-xs font-medium text-gray-600 mb-1">เลขอ่านก่อน (รอบนี้)</label>
-                  <input type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off"
-                         name="electric_reading_before" data-confirm-field="เลขอ่านก่อน (ไฟ)"
-                         value="{{ electric_reading.Reading_before|default_if_none:'' }}"
-                         {% if not subarea.electric %}disabled{% endif %}
-                         class="w-full border border-gray-200 rounded-lg px-3 py-2.5 sm:py-2 text-base sm:text-sm bg-white focus:outline-none focus:ring-2 focus:ring-amber-200 focus:border-amber-400">
-                </div>
-                <div>
-                  <label class="block text-xs font-medium text-gray-600 mb-1">เลขอ่านหลัง (รอบนี้)</label>
-                  <input type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off"
-                         name="electric_reading_after" data-confirm-field="เลขอ่านหลัง (ไฟ)"
-                         value="{{ electric_reading.Reading_after|default_if_none:'' }}"
-                         {% if not subarea.electric %}disabled{% endif %}
-                         class="w-full border border-gray-200 rounded-lg px-3 py-2.5 sm:py-2 text-base sm:text-sm bg-white focus:outline-none focus:ring-2 focus:ring-amber-200 focus:border-amber-400">
-                </div>
-              </div>
+              {% include "meters/partials/reading_inputs.html" with prefix="electric" label="ไฟ" inputs=electric_inputs calc=electric_calc meter=subarea.electric ring="amber" %}
               {% if electric_reading.Contract_code %}
               <p class="text-xs text-gray-400">
                 สัญญาที่ผูกกับเลขอ่านรอบนี้: {{ electric_reading.Contract_code }}

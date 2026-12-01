@@ -76,6 +76,13 @@ def meter_form(request, meter_id=None):
         if meter_type_cd == '9':
             phase_type = None
 
+        # CT/ราคาต่อหน่วย -- มิเตอร์น้ำได้ Ct_flag = 0 เสมอ (parse_ct_settings บังคับ)
+        billing = services.parse_ct_settings(
+            meter_type_cd,
+            request.POST.get('ct_flag'), request.POST.get('ct_primary'),
+            request.POST.get('ct_primary_other'), request.POST.get('unit_price'), errors,
+        )
+
         if not subarea_id:
             errors.append('กรุณาเลือกพื้นที่ย่อย (SubArea)')
         if meter_type_cd not in ('8', '9'):
@@ -102,6 +109,7 @@ def meter_form(request, meter_id=None):
                     subarea_id, int(meter_type_cd), meter_no, phase_type,
                     request.user.get_username(),
                     meter_id=meter_id, meter_remark=meter_remark, use_or_not=use_or_not,
+                    billing=billing,
                 )
                 # ส่ง Meter_id ให้ ActivityLogMiddleware -- ตอนเพิ่มใหม่ middleware จะอ่านข้อมูลจริง
                 # จาก DB (รวมเลขที่ SP Gen ให้) แทนการเดาจากช่องในฟอร์ม
@@ -123,6 +131,30 @@ def meter_form(request, meter_id=None):
         else (meter or {}).get('SubArea_id')
     )
 
+    # ค่า CT/ราคาที่จะแสดงในฟอร์ม: POST ที่ไม่ผ่าน -> คงค่าที่ผู้ใช้กรอก, ไม่งั้นอ่านจากมิเตอร์
+    if request.method == 'POST':
+        ct_flag = request.POST.get('ct_flag') == '1'
+        primary_raw = request.POST.get('ct_primary') or ''
+        primary_raw = (request.POST.get('ct_primary_other') or '') if primary_raw == 'other' else primary_raw
+        try:
+            ct_primary = int(primary_raw.replace(',', '').strip())
+        except ValueError:
+            ct_primary = None
+        unit_price_input = request.POST.get('unit_price', '').strip()
+        is_other = request.POST.get('ct_primary') == 'other'
+    else:
+        ct_flag = bool((meter or {}).get('Ct_flag'))
+        ct_primary = (meter or {}).get('Ct_primary') if ct_flag else None
+        price = (meter or {}).get('Unit_price')
+        unit_price_input = f'{price:.2f}' if price is not None else ''
+        is_other = bool(ct_primary) and ct_primary not in services.CT_PRIMARY_OPTIONS
+    ct = {
+        'ct_flag': ct_flag,
+        'ct_primary': ct_primary,
+        'is_other': is_other,
+        'multiplier': (ct_primary / services.CT_SECONDARY) if ct_flag and ct_primary else None,
+    }
+
     context = {
         'subarea_groups': services.fetch_subarea_options(selected_subarea_id or None),
         'selected_subarea_id': selected_subarea_id,
@@ -135,6 +167,12 @@ def meter_form(request, meter_id=None):
         # ไม่ hardcode ซ้ำในเทมเพลต จะได้ไม่หลุดจากกันเวลาแก้ขนาดคอลัมน์
         'max_meter_no_len': services.MAX_METER_NO_LEN,
         'max_meter_remark_len': services.MAX_METER_REMARK_LEN,
+        'ct': ct,
+        'ct_primary_options': services.CT_PRIMARY_OPTIONS,
+        'ct_secondary': services.CT_SECONDARY,
+        'unit_price_input': unit_price_input,
+        'default_price_water': services.DEFAULT_UNIT_PRICE[9],
+        'default_price_electric': services.DEFAULT_UNIT_PRICE[8],
         'errors': errors,
     }
     return render(request, 'meters/meter_form.html', context)

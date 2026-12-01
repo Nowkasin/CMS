@@ -10,6 +10,7 @@ invoice_print  -- หน้าใบแจ้งหนี้ขนาด A4 ท�
 ทั้งสองหน้าอ่านข้อมูลอย่างเดียว การพิมพ์ถูกลงประวัติที่ log_middleware (REGISTRY: invoice_print)
 """
 import datetime
+from decimal import Decimal
 import logging
 import re
 from urllib.parse import urlencode
@@ -199,6 +200,56 @@ def parse_doc_keys(values):
     return keys
 
 
+def _fmt_units(value):
+    value = Decimal(value)
+    return f'{value:,.0f}' if value == value.to_integral_value() else f'{value:,.2f}'
+
+
+def build_invoice_rows(lines):
+    """
+    แถวตารางใบแจ้งหนี้จากบรรทัดที่เรียงแล้ว (สเปก CT 2026-12-01 ข้อ 3.1)
+      - ค่าน้ำ/ค่าไฟรายมิเตอร์: ต่อท้ายชื่อรายการด้วยเลขมิเตอร์ และหมายเหตุ CT/หน่วยจริงเมื่อมี CT
+      - ประเภทเดียวกันในงวดเดียวกันที่มีตั้งแต่ 2 มิเตอร์: แถวรวม (ตัวแม่) มีลำดับและยอดรวม
+        แล้วแถวรายมิเตอร์ (ตัวลูก) เยื้องอยู่ใต้ ไม่มีลำดับ ยอดของตัวลูกไม่ถูกนับซ้ำในยอดรวมใบ
+    คืน list ของ dict: kind = line | group | child, no = ลำดับ (None สำหรับ child)
+    """
+    rows = []
+    counts = {}
+    for line in lines:
+        if line.get('Line_source') == 'M':
+            key = (line.get('Contract_type_price_id'), line.get('Period'))
+            counts[key] = counts.get(key, 0) + 1
+
+    no = 0
+    grouped = set()
+    for line in lines:
+        meter_line = line.get('Line_source') == 'M'
+        if meter_line and line.get('Meter_no'):
+            line['description'] = f"{line['description']} (มิเตอร์ {str(line['Meter_no']).strip()})"
+        multiplier = line.get('Ct_multiplier')
+        if meter_line and multiplier is not None and Decimal(multiplier) != 1 and line.get('Units_used') is not None:
+            line['note'] = f"CT ×{_fmt_units(multiplier)} · {_fmt_units(line['Units_used'])} หน่วย"
+
+        key = (line.get('Contract_type_price_id'), line.get('Period'))
+        if meter_line and counts.get(key, 0) > 1:
+            if key not in grouped:
+                grouped.add(key)
+                members = [x for x in lines if x.get('Line_source') == 'M'
+                           and (x.get('Contract_type_price_id'), x.get('Period')) == key]
+                no += 1
+                rows.append({
+                    'kind': 'group', 'no': no,
+                    'description': f"{(line.get('Contract_type_price_desc') or '').strip()} ({len(members)} มิเตอร์)",
+                    'period_label': line.get('period_label'),
+                    'Amount': sum((x.get('Amount') or 0) for x in members),
+                })
+            rows.append(dict(line, kind='child', no=None))
+        else:
+            no += 1
+            rows.append(dict(line, kind='line', no=no))
+    return rows
+
+
 def invoice_print(request):
     keys = parse_doc_keys(request.GET.getlist('doc'))
     if not keys:
@@ -226,6 +277,7 @@ def invoice_print(request):
             line['period_label'] = period_label(line.get('Period')) or line.get('Period')
             line['description'] = (line.get('Doc Header Text')
                                    or (line.get('Contract_type_price_desc') or '').strip())
+        doc['rows'] = build_invoice_rows(doc['lines'])
     # ใช้ใน log_middleware -- บันทึกเลขเอกสาร SAP ที่พิมพ์ (ใบหนึ่งมีได้หลายเลข)
     request.activity_result = {
         'invoice_docs': [d for doc in documents for d in doc['docs']],

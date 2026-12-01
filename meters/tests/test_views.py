@@ -112,6 +112,7 @@ class EditMeterTests(NoDbTestCase):
         })
         with mock.patch.object(services, 'fetch_subarea_meters', return_value=self.SUBAREA), \
                 mock.patch.object(services, 'fetch_readings_for_meters', return_value={}), \
+                mock.patch.object(services, 'fetch_reading_history', return_value={}), \
                 mock.patch.object(services, 'fetch_phase_options', return_value=[]), \
                 mock.patch.object(services, 'save_subarea_meters', side_effect=RuntimeError('db')):
             resp = dashboard_view.edit_meter(req, 'S1')

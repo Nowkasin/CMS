@@ -29,6 +29,9 @@
   .invoice-sheet .inv-grid { width: 100%; border-collapse: collapse; }
   .invoice-sheet .inv-grid td, .invoice-sheet .inv-grid th { border: 1px solid #D1D5DB; padding: 5px 8px; vertical-align: top; }
   .invoice-sheet .inv-items th { font-weight: 700; text-align: left; }
+  /* ตารางรายการชิดขึ้นกว่าส่วนหัว -- มีแถวตัวแม่/ตัวลูกรายมิเตอร์ (สเปก CT) แล้วต้องยังพอดี A4 หน้าเดียว */
+  .invoice-sheet .inv-items td, .invoice-sheet .inv-items th { padding: 3px 6px; }
+  .invoice-sheet .inv-items .line-note { font-size: 14px; line-height: 1.1; }
   .invoice-sheet .num { text-align: right; white-space: nowrap; }
   @media screen and (max-width: 860px) {
     .invoice-sheet { width: 100%; min-height: 0; padding: 18px; font-size: 16.5px; }
@@ -89,7 +92,11 @@
     </tr>
     <tr><td colspan="2">{{ h.Contract_swu_address|default:"" }}</td></tr>
     <tr><td colspan="2">รหัสผู้เช่า/Customer : {{ h.SAPVendor_Id|default:"" }}</td></tr>
-    <tr><td colspan="2">รหัสสัญญา : {{ h.Contract_code|default:"" }}</td></tr>
+    <tr>
+      <td>รหัสสัญญา : {{ h.Contract_code|default:"" }}</td>
+      {# ยอดที่ต้องชำระไว้ด้านบนด้วย (สเปก CT ข้อ 3.1) -- อยู่แถวเดิม ไม่เพิ่มความสูงหน้า A4 #}
+      <td style="font-weight:700">ยอดที่ต้องชำระ {{ doc.total|floatformat:"2g" }} บาท</td>
+    </tr>
     <tr><td colspan="2">ชื่อผู้เช่า / Name : {{ h.CompanyName|default:"" }}</td></tr>
     <tr><td colspan="2">ที่อยู่ / Address : {{ h.customer_address|default:"" }}</td></tr>
   </table>
@@ -98,25 +105,38 @@
     <thead>
       <tr>
         <th style="width:5%;text-align:center">ที่</th>
-        <th style="width:13%">Document</th>
-        <th style="width:23%">รายการ(Description)</th>
-        <th style="width:11%;white-space:nowrap">มิเตอร์ก่อน</th>
-        <th style="width:11%;white-space:nowrap">มิเตอร์หลัง</th>
-        <th style="width:21%;white-space:nowrap">ประจำเดือน(งวด)</th>
-        <th style="width:16%" class="num">จำนวนเงิน(บาท)</th>
+        <th style="width:12%">Document</th>
+        <th style="width:31%">รายการ(Description)</th>
+        <th style="width:10%;white-space:nowrap">มิเตอร์ก่อน</th>
+        <th style="width:10%;white-space:nowrap">มิเตอร์หลัง</th>
+        <th style="width:17%;white-space:nowrap">ประจำเดือน(งวด)</th>
+        <th style="width:15%" class="num">จำนวนเงิน(บาท)</th>
       </tr>
     </thead>
     <tbody>
-      {% for line in doc.lines %}
-      <tr>
-        <td style="text-align:center">{{ forloop.counter }}</td>
-        <td>{{ line.Contract_fi_doc }}</td>
+      {# rows จาก views/invoice.py build_invoice_rows: group = ตัวแม่ (ยอดรวมหลายมิเตอร์), child = รายมิเตอร์ #}
+      {% for line in doc.rows %}
+      {% if line.kind == 'group' %}
+      <tr style="font-weight:700">
+        <td style="text-align:center">{{ line.no }}</td>
+        <td></td>
         <td>{{ line.description }}</td>
-        <td>{% if line.Reading_before is not None %}{{ line.Reading_before }}{% endif %}</td>
-        <td>{% if line.Reading_after is not None %}{{ line.Reading_after }}{% endif %}</td>
+        <td></td>
+        <td></td>
         <td>{{ line.period_label|default:"" }}</td>
         <td class="num">{{ line.Amount|floatformat:"2g" }}</td>
       </tr>
+      {% else %}
+      <tr>
+        <td style="text-align:center">{{ line.no|default_if_none:"" }}</td>
+        <td>{{ line.Contract_fi_doc }}</td>
+        <td{% if line.kind == 'child' %} style="padding-left:5mm"{% endif %}>{{ line.description }}{% if line.note %}<div class="line-note">{{ line.note }}</div>{% endif %}</td>
+        <td>{% if line.Reading_before is not None %}{{ line.Reading_before }}{% endif %}</td>
+        <td>{% if line.Reading_after is not None %}{{ line.Reading_after }}{% endif %}</td>
+        <td>{% if line.kind != 'child' %}{{ line.period_label|default:"" }}{% endif %}</td>
+        <td class="num">{{ line.Amount|floatformat:"2g" }}</td>
+      </tr>
+      {% endif %}
       {% endfor %}
       <tr>
         <td></td>

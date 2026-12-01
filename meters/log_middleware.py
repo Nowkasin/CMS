@@ -111,12 +111,23 @@ METER_FIELDS = {
     'Phase_type': 'ระบบไฟฟ้า',
     'Meter_remark': 'หมายเหตุ',
     'UseOrNot': 'การใช้งาน',
+    'CT_text': 'CT',
+    'Unit_price': 'ราคาต่อหน่วย',
 }
+
+
+def _with_ct_text(meter):
+    """เพิ่มข้อความ CT ที่อ่านรู้เรื่องใน log (Ct_flag เป็น bit -- _fmt จะแปลงเป็น เปิด/ปิดใช้งาน ซึ่งผิดความหมาย)"""
+    if not meter:
+        return meter
+    if meter.get('Meter_type_cd') == 8:
+        meter['CT_text'] = (f"{meter.get('Ct_primary')}/5" if meter.get('Ct_flag') else 'ไม่มี')
+    return meter
 
 
 def _meter_form_before(request, kwargs):
     meter_id = kwargs.get('meter_id')
-    return fetch_meter_by_id(meter_id) if meter_id else None
+    return _with_ct_text(fetch_meter_by_id(meter_id)) if meter_id else None
 
 
 def _meter_form_build(request, kwargs, before, response):
@@ -141,7 +152,7 @@ def _meter_form_build(request, kwargs, before, response):
                        f'พื้นที่ย่อย {created.get("SubArea_id") or "-"}'),
         }
 
-    after = fetch_meter_by_id(meter_id)
+    after = _with_ct_text(fetch_meter_by_id(meter_id))
     if not before or not after:
         return None
     changes = _diff(before, after, METER_FIELDS)

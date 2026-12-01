@@ -189,6 +189,75 @@
     </div>
     {% endif %}
 
+    {% comment %}
+      CT และราคาต่อหน่วย (deploy/2026-12-meter-ct) -- ตัวคูณ = ปฐมภูมิ / 5
+      มิเตอร์น้ำไม่มี CT (view บังคับ Ct_flag = 0 อีกชั้น) ส่วนราคาต่อหน่วยใช้ทั้งน้ำและไฟ
+      ตัวอย่างการคิดและสรุปในกล่องยืนยันมาจาก meter_form.js -- ไม่มี JS ฟอร์มยังส่งค่าได้ครบ
+      การเปลี่ยนมีผลกับเลขอ่านที่บันทึกหลังจากนี้ ยอดรอบที่บันทึกแล้วไม่เปลี่ยน (เก็บค่าไว้ในแถวเลขอ่าน)
+    {% endcomment %}
+    {% if not meter_id or meter.Meter_type_cd == 8 %}
+    <fieldset id="ctField" {% if not meter_id and meter.Meter_type_cd != 8 %}class="hidden"{% endif %}>
+      <legend class="block text-sm font-medium text-gray-700 mb-1.5">หม้อแปลงกระแส (CT) -- เฉพาะมิเตอร์ไฟ</legend>
+      <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <label class="flex cursor-pointer items-start gap-3 rounded-lg border border-gray-200 p-3 has-[:checked]:border-brand-500 has-[:checked]:bg-brand-50">
+          <input type="radio" name="ct_flag" value="0" {% if not ct.ct_flag %}checked{% endif %}
+                 class="mt-0.5 h-4 w-4 text-brand-500 focus:ring-brand-500">
+          <span>
+            <span class="block text-sm font-semibold text-gray-900">ไม่มี CT</span>
+            <span class="block text-xs text-gray-500">เลขอ่านบนหน้าปัด = หน่วยที่ใช้จริง (ตัวคูณ 1)</span>
+          </span>
+        </label>
+        <label class="flex cursor-pointer items-start gap-3 rounded-lg border border-gray-200 p-3 has-[:checked]:border-amber-500 has-[:checked]:bg-amber-50">
+          <input type="radio" name="ct_flag" value="1" {% if ct.ct_flag %}checked{% endif %}
+                 class="mt-0.5 h-4 w-4 text-amber-500 focus:ring-amber-500">
+          <span>
+            <span class="block text-sm font-semibold text-gray-900">มี CT</span>
+            <span class="block text-xs text-gray-500">หน่วยจริง = ผลต่างหน้าปัด × ตัวคูณ</span>
+          </span>
+        </label>
+      </div>
+      <div id="ctDetail" class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 {% if not ct.ct_flag %}hidden{% endif %}">
+        <div>
+          <label for="ctPrimarySelect" class="mb-1 block text-xs font-medium text-gray-600">อัตรา CT</label>
+          <select name="ct_primary" id="ctPrimarySelect"
+                  class="w-full rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-base text-gray-700 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-200 sm:py-2 sm:text-sm">
+            {% for p in ct_primary_options %}
+              <option value="{{ p }}" {% if ct.ct_primary == p %}selected{% endif %}>{{ p }}/{{ ct_secondary }}</option>
+            {% endfor %}
+            <option value="other" {% if ct.is_other %}selected{% endif %}>อื่น ๆ (ระบุเอง)</option>
+          </select>
+          <div id="ctOtherWrap" class="mt-2 flex items-center gap-2 {% if not ct.is_other %}hidden{% endif %}">
+            <label for="ctOtherInput" class="sr-only">อัตรา CT ด้านปฐมภูมิ</label>
+            <input type="text" inputmode="numeric" name="ct_primary_other" id="ctOtherInput" autocomplete="off"
+                   value="{% if ct.is_other %}{{ ct.ct_primary|default_if_none:'' }}{% endif %}" placeholder="1000"
+                   class="w-full rounded-lg border border-gray-200 px-3 py-2.5 text-right text-base focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-200 sm:py-2 sm:text-sm">
+            <span class="shrink-0 text-sm text-gray-500">/ {{ ct_secondary }}</span>
+          </div>
+        </div>
+        <div class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-amber-800" aria-live="polite">
+          <p class="text-xs">ตัวอย่างการคิด</p>
+          <p id="ctExample" class="text-sm font-semibold"
+             data-secondary="{{ ct_secondary }}">{% if ct.ct_flag and ct.multiplier %}หน้าปัดหมุนไป 10 หน่วย = คิดเงิน {% widthratio ct.multiplier 1 10 %} หน่วย (×{{ ct.multiplier|floatformat:"-2" }}){% endif %}</p>
+        </div>
+      </div>
+    </fieldset>
+    {% endif %}
+
+    <div>
+      <label for="unitPriceInput" class="block text-sm font-medium text-gray-700 mb-1.5">ราคาต่อหน่วย (บาท)</label>
+      <input type="text" inputmode="decimal" name="unit_price" id="unitPriceInput" autocomplete="off"
+             value="{{ unit_price_input }}" data-confirm-field="ราคาต่อหน่วย (บาท)"
+             data-default-water="{{ default_price_water }}" data-default-electric="{{ default_price_electric }}"
+             placeholder="{% if meter.Meter_type_cd == 8 %}{{ default_price_electric }}{% else %}{{ default_price_water }}{% endif %}"
+             class="w-full border border-gray-200 rounded-lg px-3 py-2.5 sm:py-2 text-base sm:text-sm text-right tabular-nums focus:outline-none focus:ring-2 focus:ring-brand-200 focus:border-brand-500 sm:max-w-[200px]">
+      <p class="text-xs text-gray-400 mt-1">
+        เว้นว่าง = ใช้ราคาเริ่มต้น (น้ำ {{ default_price_water }} · ไฟ {{ default_price_electric }} บาท/หน่วย)
+        การเปลี่ยน CT หรือราคามีผลกับเลขอ่านที่บันทึกหลังจากนี้ ยอดรอบที่บันทึกแล้วไม่เปลี่ยน
+      </p>
+    </div>
+    <input type="hidden" id="ctSummary" data-confirm-field="การคิดหน่วย"
+           value="{% if ct.ct_flag %}มี CT {{ ct.ct_primary }}/{{ ct_secondary }} (×{{ ct.multiplier|floatformat:'-2' }}){% else %}ไม่มี CT (×1){% endif %}">
+
     <div>
       <label class="block text-sm font-medium text-gray-700 mb-1.5">หมายเหตุ</label>
       <textarea name="meter_remark" rows="2" data-confirm-field="หมายเหตุ"

@@ -41,21 +41,65 @@ def _safe_save_reading(meter_id, year_be, month, before_val, after_val, label, e
     return True
 
 
-def _edit_meter_context(data, year_be, month, errors):
+def _meter_calc(meter, history):
+    """
+    ข้อมูลประกอบการคิดหน่วยของมิเตอร์ 1 ตัวบนหน้าแก้ไข (CT/ราคา + รอบก่อนหน้า)
+    prev_after = เลขครั้งนี้ของรอบล่าสุดก่อนหน้า ใช้เติมช่อง "เลขอ่านก่อน" เมื่อรอบนี้ยังไม่มีแถว
+    """
+    if not meter:
+        return None
+    info = services.meter_billing_info(meter)
+    past = history.get(int(meter['Meter_id']), {})
+    last = past.get('last_period')
+    info.update({
+        'prev_after': past.get('last_after'),
+        'prev_label': f"{THAI_MONTHS[last[0] - 1]} {last[1]}" if last else None,
+        'avg_units': past.get('avg_units'),
+    })
+    return info
+
+
+def _reading_inputs(prefix, meter, readings, history, posted):
+    """
+    ค่าที่จะแสดงในช่องเลขอ่านก่อน/หลัง
+      - หน้าที่เด้งกลับจาก POST: คงค่าที่ผู้ใช้กรอก (เดิมหายไป ต้องกรอกใหม่)
+      - รอบนี้มีแถวแล้ว: ค่าจากฐานข้อมูล
+      - ยังไม่มี: เติมเลขอ่านก่อน = เลขครั้งนี้ของรอบก่อนหน้า (prefilled=True -> หน้าจอล็อกไว้ ปลดได้)
+    """
+    if not meter:
+        return {'before': '', 'after': '', 'prefilled': False}
+    if posted is not None:
+        return {'before': posted.get(f'{prefix}_reading_before', '').strip(),
+                'after': posted.get(f'{prefix}_reading_after', '').strip(),
+                'prefilled': False}
+    current = readings.get(meter['Meter_id'])
+    if current:
+        return {'before': '' if current['Reading_before'] is None else current['Reading_before'],
+                'after': '' if current['Reading_after'] is None else current['Reading_after'],
+                'prefilled': False}
+    prev = history.get(int(meter['Meter_id']), {}).get('last_after')
+    return {'before': '' if prev is None else prev, 'after': '', 'prefilled': prev is not None}
+
+
+def _edit_meter_context(data, year_be, month, errors, warnings=None, posted=None):
     """
     ประกอบ context ของหน้าแก้ไขมิเตอร์ -- แยกออกมาเป็นฟังก์ชันเพราะต้องใช้ 2 ที่
     (ตอนเรนเดอร์ปกติ และตอนเด้งกลับเพราะข้อมูลที่ส่งมาไม่ผ่านการตรวจ) ถ้าปล่อยให้ประกอบ
     ซ้ำสองชุด อีกวันแก้ที่เดียวแล้วลืมที่สองจะได้หน้าจอที่ context ไม่เหมือนกัน
     """
-    readings = services.fetch_readings_for_meters(
-        [data['water']['Meter_id'] if data['water'] else None,
-         data['electric']['Meter_id'] if data['electric'] else None],
-        year_be, month,
-    )
+    meter_ids = [data['water']['Meter_id'] if data['water'] else None,
+                 data['electric']['Meter_id'] if data['electric'] else None]
+    readings = services.fetch_readings_for_meters(meter_ids, year_be, month)
+    history = services.fetch_reading_history(meter_ids, year_be, month)
     return {
         'subarea': data,
         'water_reading': readings.get(data['water']['Meter_id']) if data['water'] else None,
         'electric_reading': readings.get(data['electric']['Meter_id']) if data['electric'] else None,
+        'water_calc': _meter_calc(data['water'], history),
+        'electric_calc': _meter_calc(data['electric'], history),
+        'water_inputs': _reading_inputs('water', data['water'], readings, history, posted),
+        'electric_inputs': _reading_inputs('electric', data['electric'], readings, history, posted),
+        'unusual_warnings': warnings or [],
         'thai_months': THAI_MONTHS,
         'billing_month': month,
         'billing_year': year_be,
@@ -171,11 +215,33 @@ def edit_meter(request, subarea_id):
             if len(reading_errors) == errors_before_this:
                 pending_readings.append((prefix, label, before_val, after_val))
 
+        # หน่วยผิดปกติ (เป็น 0 หรือสูงกว่าค่าเฉลี่ยมาก) -- เตือนแล้วให้ผู้ใช้ติ๊กยืนยันก่อนบันทึก
+        # ไม่บล็อกถาวร เพราะอาจเป็นจริง (ร้านปิด / ใช้ไฟมากในเดือนนั้น) แต่ CT ขยายความผิดพลาด
+        # จากการพิมพ์เลขผิด 1 หลักให้กลายเป็นยอดเงินหลักแสน จึงต้องให้คนดูอีกรอบ
+        unusual = []
+        if not (period_errors or reading_errors) and request.POST.get('confirm_unusual') != '1':
+            history = services.fetch_reading_history(
+                [m['Meter_id'] for m in (data['water'], data['electric']) if m], year_be, month)
+            for prefix, label, before_val, after_val in pending_readings:
+                meter = data['water'] if prefix == 'water' else data['electric']
+                if not meter or before_val is None or after_val is None:
+                    continue
+                info = services.meter_billing_info(meter)
+                calc = services.compute_reading(before_val, after_val, info['multiplier'], info['unit_price'])
+                reason = services.unusual_reason(
+                    calc['units'], history.get(int(meter['Meter_id']), {}).get('avg_units'))
+                if reason:
+                    unusual.append(f'ค่า{label}: {reason}')
+        if unusual:
+            return render(request, 'meters/edit_meter.html',
+                          _edit_meter_context(data, year_be, month, [], unusual, posted=request.POST))
+
         # period_errors ต้องบล็อกการบันทึกด้วย -- ถ้าปี/เดือนที่ส่งมาไม่ถูกต้อง ระบบจะ fallback
         # ไปรอบบิลปัจจุบัน แล้วเลขอ่านจะถูกเขียนลงรอบบิลที่ผู้ใช้ไม่ได้ตั้งใจ
         if period_errors or reading_errors:
             return render(request, 'meters/edit_meter.html',
-                          _edit_meter_context(data, year_be, month, period_errors + reading_errors))
+                          _edit_meter_context(data, year_be, month, period_errors + reading_errors,
+                                              posted=request.POST))
 
         # ---------- 2) ผ่านการตรวจหมดแล้ว จึงเขียน ----------
         # ครอบ try/except -- เดิม error จากฐานข้อมูลตรงนี้หลุดเป็นหน้า 500
@@ -199,7 +265,8 @@ def edit_meter(request, subarea_id):
                 'ยังไม่มีข้อมูลใดถูกบันทึก กรุณาลองใหม่อีกครั้ง'
             )
             return render(request, 'meters/edit_meter.html',
-                          _edit_meter_context(data, year_be, month, period_errors + reading_errors))
+                          _edit_meter_context(data, year_be, month, period_errors + reading_errors,
+                                              posted=request.POST))
 
         for prefix, label, before_val, after_val in pending_readings:
             meter_id = result_meter_ids[prefix]

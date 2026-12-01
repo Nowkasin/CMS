@@ -359,3 +359,73 @@
     form.submit();
   });
 })();
+
+// ---------------------------------------------------------------------------
+// CT และราคาต่อหน่วย (meter_form.html #ctField) -- ตัวคูณ = ปฐมภูมิ / ทุติยภูมิ (5)
+// แสดงตัวอย่างการคิดทันทีที่เลือก ให้เห็นถ้าตั้งผิด และเขียนสรุปลง #ctSummary
+// ซึ่ง confirm_submit.js เอาไปแสดงในกล่องยืนยันก่อนบันทึก
+// ไม่มี JS: ช่องอัตรา CT แสดงตามค่าจาก server และ view ตรวจซ้ำทุกค่าอยู่แล้ว
+// ---------------------------------------------------------------------------
+(function () {
+  const field = document.getElementById('ctField');
+  const summary = document.getElementById('ctSummary');
+  const priceInput = document.getElementById('unitPriceInput');
+  const typeSelect = document.getElementById('meterTypeSelect');
+  if (!field && !priceInput) return;
+
+  const detail = document.getElementById('ctDetail');
+  const primarySelect = document.getElementById('ctPrimarySelect');
+  const otherWrap = document.getElementById('ctOtherWrap');
+  const otherInput = document.getElementById('ctOtherInput');
+  const example = document.getElementById('ctExample');
+  const secondary = example ? parseInt(example.dataset.secondary || '5', 10) : 5;
+
+  const fmt = (n) => n.toLocaleString('th-TH', { maximumFractionDigits: 2 });
+  const isElectric = () => (typeSelect ? typeSelect.value === '8' : !!field);
+  const hasCt = () => {
+    const checked = field && field.querySelector('input[name="ct_flag"]:checked');
+    return !!checked && checked.value === '1';
+  };
+  const primary = () => {
+    if (!primarySelect) return null;
+    const raw = primarySelect.value === 'other' ? (otherInput ? otherInput.value : '') : primarySelect.value;
+    const n = parseInt(String(raw).replace(/,/g, ''), 10);
+    return Number.isFinite(n) ? n : null;
+  };
+
+  const sync = () => {
+    const electric = isElectric();
+    if (field) {
+      field.classList.toggle('hidden', !electric);
+      // ซ่อนแล้วต้อง disabled ด้วย ไม่งั้นค่ายังถูกส่ง (view ก็บังคับมิเตอร์น้ำ = ไม่มี CT อยู่แล้ว)
+      field.querySelectorAll('input, select').forEach((el) => { el.disabled = !electric; });
+    }
+    const ct = electric && hasCt();
+    if (detail) detail.classList.toggle('hidden', !ct);
+    if (otherWrap) otherWrap.classList.toggle('hidden', !(ct && primarySelect && primarySelect.value === 'other'));
+
+    const p = primary();
+    let text = 'ไม่มี CT (×1)';
+    if (ct) {
+      if (p && p > secondary) {
+        const mul = p / secondary;
+        if (example) example.textContent = 'หน้าปัดหมุนไป 10 หน่วย = คิดเงิน ' + fmt(10 * mul) + ' หน่วย (×' + fmt(mul) + ')';
+        text = 'มี CT ' + p + '/' + secondary + ' (×' + fmt(mul) + ')';
+      } else {
+        if (example) example.textContent = 'กรอกอัตราปฐมภูมิมากกว่า ' + secondary;
+        text = 'มี CT (ยังไม่ระบุอัตรา)';
+      }
+    }
+    if (summary) {
+      summary.value = electric ? text : 'มิเตอร์น้ำ (ไม่มี CT)';
+    }
+    if (priceInput) {
+      priceInput.placeholder = electric ? priceInput.dataset.defaultElectric : priceInput.dataset.defaultWater;
+    }
+  };
+
+  if (field) field.addEventListener('change', sync);
+  if (otherInput) otherInput.addEventListener('input', sync);
+  if (typeSelect) typeSelect.addEventListener('change', sync);
+  sync();
+})();
