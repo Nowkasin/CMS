@@ -74,3 +74,37 @@ class RoleBadgeTests(NoDbTestCase):
         self.assertNotIn('data-role-badge>', html)
         self.assertIn('data-role-badge-staff', html)
         self.assertNotIn('กลุ่มผู้ใช้:', html)
+
+
+ALL_MENUS = {k: True for k in (
+    'dashboard_group', 'dashboard_view', 'space_dashboard_view', 'excel_upload', 'dishwash_fee', 'excel_download', 'invoice_print',
+    'space_profile_view', 'contract_termination', 'meter_management', 'phase_management', 'activity_log_view')}
+
+
+class SidebarOrderTests(NoDbTestCase):
+    """ลำดับเมนูตามขั้นตอนงาน (ผู้ใช้กำหนด 2026-12-02) และกลุ่มตั้งค่าที่พับไว้"""
+
+    def labels(self, html):
+        import re
+        return re.findall(r'<span data-sidebar-label>([^<]+)</span>', html)
+
+    def test_menu_order_follows_monthly_workflow(self):
+        labels = self.labels(render_partial('sidebar', '/invoice/', ALL_MENUS))
+        expected = ['แดชบอร์ด', 'ข้อมูลมิเตอร์', 'ภาพรวมพื้นที่เช่า',
+                    'อัปโหลดไฟล์', 'ค่าล้างจาน', 'ดาวน์โหลด Excel', 'ใบแจ้งหนี้',
+                    'ข้อมูลพื้นที่และร้านค้า', 'ยกเลิกสัญญา',
+                    'ตั้งค่าและข้อมูลหลัก', 'จัดการมิเตอร์', 'จัดการระบบไฟฟ้า', 'ประวัติการใช้งาน',
+                    'คู่มือการใช้งาน']
+        self.assertEqual(labels, expected)
+
+    def test_settings_group_closed_on_daily_pages_open_inside(self):
+        closed = render_partial('sidebar', '/invoice/', ALL_MENUS)
+        self.assertRegex(closed, r'data-sidebar-group="settings" data-tour="menu-settings"\s*>')
+        opened = render_partial('sidebar', '/meters/', ALL_MENUS)
+        self.assertRegex(opened, r'data-sidebar-group="settings" data-tour="menu-settings"\s*open>')
+
+    def test_empty_groups_have_no_heading(self):
+        html = render_partial('sidebar', '/invoice/', {'invoice_print': True})
+        self.assertIn('งานประจำเดือน', html)
+        for heading in ('สัญญาและพื้นที่', 'ตั้งค่าและข้อมูลหลัก', '>ภาพรวม<'):
+            self.assertNotIn(heading, html)

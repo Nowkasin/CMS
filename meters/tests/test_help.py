@@ -76,10 +76,10 @@ class TourDefinitionTests(NoDbTestCase):
         js = open(os.path.join(settings.BASE_DIR, 'static', 'meters', 'js', 'tour.js'), encoding='utf-8').read()
         block = js.split('var TOURS = {', 1)[1].split('\n  };', 1)[0]
         pages = re.findall(r'^    (\w+): \[', block, re.M)
-        from django.urls import reverse
+        from django.urls import get_resolver
+        # เช็กแค่ว่าชื่อ URL มีอยู่จริง (data-page ของ body ใช้ url_name) ไม่ต้องรู้ kwargs ของแต่ละหน้า
+        url_names = {k for k in get_resolver().reverse_dict.keys() if isinstance(k, str)}
         for page in pages:
             with self.subTest(page=page):
-                kwargs = {'meter_id': 1} if page == 'meter_edit' else {'subarea_id': 'A1'} if page == 'edit_meter' \
-                    else {'contract_id': 1} if page == 'termination_detail' else {}
-                reverse(page, kwargs=kwargs)
+                self.assertIn(page, url_names)
         self.assertGreater(len(pages), 10)

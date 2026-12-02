@@ -109,7 +109,7 @@
 
       {# ---------- ผลกระทบ ---------- #}
       {% if phase_id %}
-      <aside class="self-start border-l-2 border-brand-500 pl-4">
+      <aside data-tour="phase-impact" class="self-start border-l-2 border-brand-500 pl-4">
         <p class="text-xs text-gray-500">มิเตอร์ที่ใช้รหัสนี้</p>
         <p class="text-3xl font-semibold leading-tight text-gray-900">{{ meters_using }}</p>
         {% if ct_count %}<p class="text-xs text-gray-500">ต่อผ่าน CT {{ ct_count }} ตัว</p>{% endif %}
