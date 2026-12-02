@@ -67,6 +67,9 @@ class MaintenanceTests(NoDbTestCase):
         self.assertIn('ปิดปรับปรุงระบบชั่วคราว', body)
         self.assertIn('ปรับปรุงฐานข้อมูล', body)
         self.assertIn('18:00 น.', body)
+        # ช่วงปิดปรับปรุงเน็ตอาจล่ม -- หน้านี้ต้องไม่โหลดอะไรจากภายนอก (เคยใช้ Tailwind CDN)
+        self.assertNotRegex(body, r'(src|href)="https?://')
+        self.assertIn('prefers-reduced-motion', body)
 
     def test_message_is_escaped(self):
         with open(self.flag, 'w', encoding='utf-8') as f:

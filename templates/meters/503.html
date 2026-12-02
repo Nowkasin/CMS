@@ -3,6 +3,12 @@
   หน้า 503 ปิดปรับปรุงระบบ -- แสดงจาก meters/maintenance.py (MaintenanceModeMiddleware)
   เป็นหน้า Standalone เหมือนหน้าล็อกอิน: ห้าม extends base.html และห้ามใช้ session/user/{% url %}
   เพราะระหว่างปรับปรุง ฐานข้อมูลอาจใช้งานไม่ได้ (middleware ทำงานก่อน Session/Auth)
+  CSS/JS อยู่ในไฟล์นี้ทั้งหมด ห้ามโหลดจาก CDN -- ช่วงปิดปรับปรุงเน็ตหรือเซิร์ฟเวอร์อาจไม่ปกติ
+  (เคยใช้ Tailwind CDN แล้วโหลดไม่ได้ หน้าจะพังทั้งหน้า) ใช้ได้แค่ไฟล์ static ในเครื่อง (ฟอนต์/รูป)
+  ภาพแบบ flat vector สีของ CMS เท่านั้น (brand / sky = น้ำ / amber-orange = ไฟ / gray = เครื่องมือ):
+  ท่อน้ำมีเกจวัดแรงดันและวาล์ว รอยต่อรั่ว ประแจใหญ่กำลังขันน็อต สายไฟจากตู้ไฟเส้นหนึ่งขาดเกิดประกายไฟ
+  การหมุน (ประแจ เข็มเกจ วาล์ว) ใช้ SVG SMIL ส่วนน้ำหยด/ประกายไฟ/กระแสไฟ/จุดลอยใช้ CSS
+  เครื่องตั้ง "ลดการเคลื่อนไหว": CSS หยุดเอง และ JS สั่ง pauseAnimations() หยุด SMIL
   context: message (ข้อความจากผู้ดูแล), until (เวลาที่คาดว่าจะเปิดระบบ) -- ว่างได้ทั้งคู่
 {% endcomment %}
 <html lang="th">
@@ -12,82 +18,266 @@
   <meta name="robots" content="noindex">
   <title>ปิดปรับปรุงระบบชั่วคราว | CMS</title>
   <link rel="icon" type="image/png" href="{% static 'meters/images/Srinakharinwirot_Logo_TH_favicon.png' %}">
-  <script src="https://cdn.tailwindcss.com"></script>
   <style>
-    @font-face {
-      font-family: 'Prompt';
-      src: url("{% static 'meters/webfonts/Prompt-Regular.ttf' %}") format('truetype');
-      font-weight: 400;
-      font-display: swap;
+    @font-face { font-family: 'Prompt'; src: url("{% static 'meters/webfonts/Prompt-Regular.ttf' %}") format('truetype'); font-weight: 400; font-display: swap; }
+    @font-face { font-family: 'Prompt'; src: url("{% static 'meters/webfonts/Prompt-SemiBold.ttf' %}") format('truetype'); font-weight: 600; font-display: swap; }
+    @font-face { font-family: 'Prompt'; src: url("{% static 'meters/webfonts/Prompt-Bold.ttf' %}") format('truetype'); font-weight: 700; font-display: swap; }
+
+    /* สีเดียวกับ base.html: brand-500 #006767, brand-600 #0C8F5E, brand-50 #ECFBF5, brand-100 #D1F5E6 */
+    *, *::before, *::after { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+           padding: 16px; background: #e5f1ef; color: #0f172a; font-family: 'Prompt', sans-serif; line-height: 1.5; }
+    main { width: 100%; max-width: 42rem; }
+    .card { overflow: hidden; border: 1px solid #e5e7eb; border-radius: 16px; background: #fff;
+            box-shadow: 0 20px 25px -5px rgb(15 23 42 / .10), 0 8px 10px -6px rgb(15 23 42 / .10); }
+    .head { background: #006767; padding: 20px; }
+    .eyebrow { margin: 0; font-size: 12px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase;
+               color: rgb(255 255 255 / .85); }
+    h1 { margin: 4px 0 0; font-size: 20px; font-weight: 700; color: #fff; }
+    .body { padding: 12px 20px 32px; text-align: center; }
+
+    .art { display: block; width: 100%; max-width: 520px; height: auto; margin: 0 auto; }
+    .status { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 4px 0 0;
+              font-size: 13px; font-weight: 600; color: #92400e; }
+    .led { width: 9px; height: 9px; border-radius: 50%; background: #f59e0b; box-shadow: 0 0 0 3px rgb(245 158 11 / .2);
+           animation: blink 1.2s steps(2, start) infinite; }
+
+    .lead { max-width: 36rem; margin: 16px auto 0; font-size: 14px; line-height: 24px; color: #374151; }
+    .note { max-width: 36rem; margin: 16px auto 0; padding: 12px 16px; border: 1px solid #fde68a; border-radius: 12px;
+            background: #fffbeb; color: #92400e; font-size: 14px; line-height: 24px; text-align: left; }
+    .until { max-width: 36rem; margin: 14px auto 0; font-size: 14px; color: #4b5563; }
+    .until strong { display: inline-block; font-weight: 600; color: #111827; }
+    .foot { max-width: 36rem; margin: 14px auto 0; font-size: 14px; line-height: 24px; color: #6b7280; }
+    .retry { margin-top: 20px; display: inline-flex; width: 100%; align-items: center; justify-content: center; gap: 8px;
+             padding: 12px 20px; border-radius: 8px; background: #006767; color: #fff; font-size: 14px; font-weight: 600;
+             text-decoration: none; transition: background-color .15s; }
+    .retry:hover { background: #0C8F5E; }
+    /* กรอบโฟกัสต้องเห็นชัดบนพื้นขาว */
+    .retry:focus-visible { outline: 2px solid #006767; outline-offset: 3px; }
+    .retry svg { width: 16px; height: 16px; }
+    .auto { margin: 10px 0 0; font-size: 12px; color: #6b7280; font-variant-numeric: tabular-nums; }
+    .auto[hidden] { display: none; }
+    @media (min-width: 640px) {
+      body { padding: 32px; }
+      .head { padding: 20px 32px; }
+      h1 { font-size: 24px; }
+      .body { padding: 16px 32px 36px; }
+      .lead { font-size: 16px; }
+      .retry { width: auto; }
     }
-    @font-face {
-      font-family: 'Prompt';
-      src: url("{% static 'meters/webfonts/Prompt-SemiBold.ttf' %}") format('truetype');
-      font-weight: 600;
-      font-display: swap;
-    }
-    @font-face {
-      font-family: 'Prompt';
-      src: url("{% static 'meters/webfonts/Prompt-Bold.ttf' %}") format('truetype');
-      font-weight: 700;
-      font-display: swap;
+
+    /* ---------- ภาพเคลื่อนไหว (CSS) ---------- */
+    .current { stroke-dasharray: 4 12; animation: current 1.1s linear infinite; }
+    .drop { opacity: 0; animation: fall 1.3s cubic-bezier(.5, 0, 1, 1) infinite; }
+    .drop.d2 { animation-delay: .43s; } .drop.d3 { animation-delay: .86s; }
+    .splash { opacity: 0; transform-box: fill-box; transform-origin: 50% 100%; animation: splash 1.3s ease-out infinite; }
+    .spark { opacity: 0; transform-box: fill-box; transform-origin: 50% 50%; animation: spark 1.5s linear infinite; }
+    .spark.s2 { animation-delay: .5s; } .spark.s3 { animation-delay: 1s; }
+    .bolt { opacity: 0; animation: bolt 1.5s steps(1, end) infinite; }
+    .float { animation: float 4s ease-in-out infinite; }
+    .float.f2 { animation-delay: -1.3s; } .float.f3 { animation-delay: -2.6s; }
+    .lamp { animation: blink 1s steps(2, start) infinite; }
+    @keyframes current { to { stroke-dashoffset: -16; } }
+    @keyframes fall { 0% { transform: translateY(0); opacity: 0; } 10% { opacity: 1; } 88% { opacity: 1; } 100% { transform: translateY(58px); opacity: 0; } }
+    @keyframes splash { 0%, 70% { opacity: 0; transform: scale(.3); } 80% { opacity: 1; } 100% { opacity: 0; transform: scale(1.2); } }
+    @keyframes spark { 0% { opacity: 0; transform: scale(.3); } 6% { opacity: 1; transform: scale(1.1); } 26% { opacity: 0; transform: scale(1.5); } 100% { opacity: 0; } }
+    @keyframes bolt { 0%, 100% { opacity: 0; } 4%, 10%, 52%, 56% { opacity: 1; } 7%, 54% { opacity: 0; } }
+    @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+    @keyframes blink { 50% { opacity: .3; } }
+    @media (prefers-reduced-motion: reduce) {
+      .current, .drop, .splash, .spark, .bolt, .float, .lamp, .led { animation: none; }
+      .drop.d1, .spark.s1, .bolt { opacity: 1; }
     }
   </style>
 </head>
-<body class="flex min-h-screen items-center justify-center bg-[#e5f1ef] p-4 text-slate-900 sm:p-8"
-      style="font-family: 'Prompt', sans-serif;">
-  <main class="w-full max-w-2xl">
-    <section class="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-xl ring-1 ring-slate-900/5"
-             aria-labelledby="maintenance-title">
-      {# สีแบรนด์ brand-500 (#006767) -- หน้านี้ไม่ได้โหลด config ของ base.html จึงใช้รหัสสีตรง #}
-      <div class="bg-[#006767] px-5 py-5 sm:px-8">
-        <p class="text-xs font-semibold uppercase tracking-[0.16em] text-white/70">Contract Management System</p>
-        <h1 id="maintenance-title" class="mt-1 text-xl font-bold text-white sm:text-2xl">
-          ปิดปรับปรุงระบบชั่วคราว
-        </h1>
+<body>
+  <main>
+    <section class="card" aria-labelledby="maintenance-title">
+      <div class="head">
+        <p class="eyebrow">Contract Management System</p>
+        <h1 id="maintenance-title">ปิดปรับปรุงระบบชั่วคราว</h1>
       </div>
 
-      <div class="px-5 py-8 text-center sm:px-8 sm:py-10">
-        <div class="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-[#ECFBF5] text-[#0A7A4F]"
-             aria-hidden="true">
-          <svg class="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
-            <path stroke-linecap="round" stroke-linejoin="round"
-                  d="M11.42 15.17 17.25 21A2.652 2.652 0 0 0 21 17.25l-5.877-5.877M11.42 15.17l2.496-3.03c.317-.384.74-.626 1.208-.766M11.42 15.17l-4.655 5.653a2.548 2.548 0 1 1-3.586-3.586l6.837-5.63m5.108-.233c.55-.164 1.163-.188 1.743-.14a4.5 4.5 0 0 0 4.486-6.336l-3.276 3.277a3.004 3.004 0 0 1-2.25-2.25l3.276-3.276a4.5 4.5 0 0 0-6.336 4.486c.091 1.076-.071 2.264-.904 2.95l-.102.085m-1.745 1.437L5.909 7.5H4.5L2.25 3.75l1.5-1.5L7.5 4.5v1.409l4.26 4.26m-1.745 1.437 1.745-1.437" />
-          </svg>
-        </div>
+      <div class="body">
+        {# ภาพตกแต่ง -- สถานะจริงอยู่ใน .status ด้านล่าง จึง aria-hidden #}
+        <svg class="art" id="scene" viewBox="0 0 480 300" aria-hidden="true" focusable="false">
+          <defs>
+            <mask id="jaw"><rect x="-40" y="-40" width="80" height="80" fill="#fff"/><path d="M-40 -11 H-6 V11 H-40 Z" fill="#000"/></mask>
+            <mask id="ring"><rect x="-30" y="-30" width="60" height="60" fill="#fff"/><circle r="7" fill="#000"/></mask>
+          </defs>
 
-        <p class="mx-auto mt-5 max-w-xl text-sm leading-6 text-gray-700 sm:text-base">
-          ระบบค่าน้ำประปา–ค่าไฟฟ้าอยู่ระหว่างการปรับปรุง จึงยังไม่สามารถใช้งานได้ในขณะนี้
-        </p>
+          {# ---------- พื้นหลัง: วงกลมแบรนด์ + จุดลอยแบบภาพเวกเตอร์ ---------- #}
+          <circle cx="240" cy="150" r="128" fill="#ECFBF5"/>
+          <circle cx="240" cy="150" r="96" fill="#D1F5E6" opacity=".55"/>
+          <g class="float"><circle cx="64" cy="64" r="6" fill="#f59e0b"/><circle cx="420" cy="250" r="5" fill="#38bdf8"/></g>
+          <g class="float f2"><circle cx="100" cy="36" r="3.5" fill="#38bdf8"/><circle cx="446" cy="58" r="7" fill="#fbbf24"/><circle cx="36" cy="232" r="4" fill="#fbbf24"/></g>
+          <g class="float f3"><circle cx="410" cy="30" r="3.5" fill="#f97316"/><circle cx="58" cy="150" r="3" fill="#0284c7"/><circle cx="460" cy="160" r="3" fill="#f97316"/></g>
+          <ellipse cx="240" cy="282" rx="170" ry="9" fill="#0f172a" opacity=".07"/>
+
+          {# ---------- สายไฟจากตู้ (เส้นตั้งฉากแบบวงจร) ---------- #}
+          <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="3">
+            <path d="M372 170 V222 H300 V262" stroke="#f59e0b"/>
+            <path d="M384 170 V240 H332 V262" stroke="#f97316"/>
+            <path d="M396 170 V214 H440 V262" stroke="#fbbf24"/>
+            <path d="M408 98 V62 H450" stroke="#f97316"/>
+            <path d="M384 98 V40 H300 V70" stroke="#f59e0b"/>
+          </g>
+          <g fill="none" stroke="#fef3c7" stroke-width="2" stroke-linecap="round">
+            <path class="current" d="M372 170 V222 H300 V262"/>
+            <path class="current" d="M396 170 V214 H440 V262"/>
+            <path class="current" d="M384 98 V40 H300 V70"/>
+          </g>
+          <g fill="#fff" stroke="#f59e0b" stroke-width="2">
+            <circle cx="300" cy="262" r="4"/><circle cx="332" cy="262" r="4"/><circle cx="440" cy="262" r="4"/>
+            <circle cx="450" cy="62" r="4"/><circle cx="300" cy="70" r="4"/>
+          </g>
+
+          {# สายที่ขาด: จากตู้ไปทางซ้าย ขาดกลางทาง มีไฟอาร์คและประกายไฟ #}
+          <path d="M360 140 H330" stroke="#f97316" stroke-width="4" stroke-linecap="round" fill="none"/>
+          <path d="M306 140 H284 V170" stroke="#f97316" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+          <g stroke="#b45309" stroke-width="1.6" stroke-linecap="round">
+            <path d="M330 140 l-6 -4 M330 140 l-7 0 M330 140 l-6 4"/><path d="M306 140 l6 -4 M306 140 l7 0 M306 140 l6 4"/>
+          </g>
+          <path class="bolt" d="M322 140 l-4 -7 l-3 10 l-4 -8 l-3 5" fill="none" stroke="#fde047" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>
+          <g stroke="#fbbf24" stroke-width="2.4" stroke-linecap="round">
+            <path class="spark s1" d="M318 126 v-8 M310 129 l-5 -6 M326 129 l5 -6"/>
+            <path class="spark s2" d="M318 154 v8 M310 151 l-5 6 M326 151 l5 6"/>
+            <path class="spark s3" d="M300 140 h-8 M336 140 h8"/>
+          </g>
+
+          {# ตู้ไฟ #}
+          <rect x="356" y="96" width="70" height="76" rx="8" fill="#d97706"/>
+          <rect x="356" y="96" width="64" height="76" rx="8" fill="#fbbf24"/>
+          <rect x="366" y="106" width="44" height="30" rx="4" fill="#fef3c7"/>
+          <rect x="372" y="112" width="32" height="7" rx="2" fill="#374151"/>
+          <rect x="372" y="123" width="20" height="7" rx="2" fill="#374151"/>
+          <circle class="lamp" cx="399" cy="126" r="3.5" fill="#f97316"/>
+          <path d="M383 142 l-6 12 h7 l-5 12 l12 -16 h-7 l5 -8 z" fill="#374151"/>
+
+          {# ---------- ท่อน้ำ (flat 2 เฉด) ---------- #}
+          {# ท่อนอนล่าง #}
+          <rect x="26" y="196" width="200" height="26" fill="#0284c7"/>
+          <rect x="26" y="196" width="200" height="8" fill="#38bdf8"/>
+          <rect x="26" y="216" width="200" height="6" fill="#0369a1"/>
+          {# ข้องอ + ท่อตั้ง #}
+          <rect x="200" y="84" width="26" height="138" fill="#0284c7"/>
+          <rect x="200" y="84" width="8" height="132" fill="#38bdf8"/>
+          <rect x="220" y="84" width="6" height="138" fill="#0369a1"/>
+          <path d="M200 196 h26 v26 h-26 z" fill="#0284c7"/>
+          {# ท่อนอนบน เข้าวาล์ว #}
+          <rect x="200" y="84" width="84" height="26" fill="#0284c7"/>
+          <rect x="208" y="84" width="76" height="8" fill="#38bdf8"/>
+          <rect x="200" y="104" width="84" height="6" fill="#0369a1"/>
+          {# ข้อต่อ #}
+          <g fill="#075985">
+            <rect x="60" y="190" width="14" height="38" rx="3"/>
+            <rect x="194" y="190" width="38" height="38" rx="6"/>
+            <rect x="194" y="78" width="38" height="38" rx="6"/>
+          </g>
+          <rect x="198" y="194" width="8" height="30" rx="2" fill="#0ea5e9" opacity=".6"/>
+          <rect x="198" y="82" width="8" height="30" rx="2" fill="#0ea5e9" opacity=".6"/>
+
+          {# วาล์ว + มือหมุน (หมุนช้าๆ) #}
+          <rect x="282" y="80" width="22" height="34" rx="4" fill="#075985"/>
+          <rect x="289" y="62" width="8" height="20" fill="#475569"/>
+          <g>
+            <animateTransform attributeName="transform" type="rotate" from="0 293 58" to="360 293 58" dur="6s" repeatCount="indefinite"/>
+            <circle cx="293" cy="58" r="16" fill="none" stroke="#006767" stroke-width="5"/>
+            <g stroke="#006767" stroke-width="3"><line x1="277" y1="58" x2="309" y2="58"/><line x1="293" y1="42" x2="293" y2="74"/></g>
+            <circle cx="293" cy="58" r="4" fill="#0A7A4F"/>
+          </g>
+
+          {# เกจวัดแรงดัน (เข็มสั่น) #}
+          <rect x="105" y="174" width="8" height="24" fill="#475569"/>
+          <circle cx="109" cy="156" r="24" fill="#475569"/>
+          <circle cx="109" cy="156" r="19" fill="#fff"/>
+          <path d="M94 164 A17 17 0 0 1 98 143" fill="none" stroke="#38bdf8" stroke-width="4"/>
+          <path d="M120 143 A17 17 0 0 1 124 164" fill="none" stroke="#f59e0b" stroke-width="4"/>
+          <g>
+            <animateTransform attributeName="transform" type="rotate" values="-60 109 156; 55 109 156; 30 109 156; 62 109 156; -60 109 156" dur="3.6s" repeatCount="indefinite"/>
+            <line x1="109" y1="156" x2="109" y2="141" stroke="#374151" stroke-width="2.5" stroke-linecap="round"/>
+          </g>
+          <circle cx="109" cy="156" r="3" fill="#374151"/>
+
+          {# รอยรั่วที่น็อตยูเนียน + น้ำหยด #}
+          <polygon points="150,193 166,193 174,209 166,225 150,225 142,209" fill="#075985"/>
+          <polygon points="152,197 164,197 169,209 164,221 152,221 147,209" fill="#0369a1"/>
+          <g fill="#38bdf8">
+            <path class="drop d1" d="M156 228 q3 5 3 8 a3 3 0 0 1 -6 0 q0 -3 3 -8z"/>
+            <path class="drop d2" d="M163 228 q3 5 3 8 a3 3 0 0 1 -6 0 q0 -3 3 -8z"/>
+            <path class="drop d3" d="M150 230 q3 5 3 8 a3 3 0 0 1 -6 0 q0 -3 3 -8z"/>
+          </g>
+          <g class="splash" fill="none" stroke="#38bdf8" stroke-width="2" stroke-linecap="round">
+            <path d="M148 284 l-6 -6 M158 282 v-8 M168 284 l6 -6"/>
+          </g>
+          <ellipse cx="158" cy="287" rx="22" ry="4" fill="#38bdf8" opacity=".45"/>
+
+          {# ---------- ประแจใหญ่ คาบน็อตแล้วโยกขัน ---------- #}
+          <g transform="translate(158 209)">
+            <g>
+              <animateTransform attributeName="transform" type="rotate" values="0 0 0; -10 0 0; 0 0 0" dur="1.6s" repeatCount="indefinite" calcMode="spline" keySplines=".45 0 .55 1; .45 0 .55 1"/>
+              <g transform="rotate(22)">
+                {# ด้าม (2 เฉด) #}
+                <rect x="16" y="-9" width="122" height="18" rx="9" fill="#64748b"/>
+                <rect x="16" y="-9" width="122" height="9" rx="4.5" fill="#94a3b8"/>
+                <rect x="40" y="-3" width="74" height="6" rx="3" fill="#475569" opacity=".6"/>
+                {# หัวปากตาย (คาบน็อต) #}
+                <circle r="24" fill="#64748b" mask="url(#jaw)"/>
+                <path d="M-24 0 A24 24 0 0 1 24 0 Z" fill="#94a3b8" mask="url(#jaw)"/>
+                {# หัวแหวน ปลายด้าม #}
+                <g transform="translate(146 0)">
+                  <circle r="17" fill="#64748b" mask="url(#ring)"/>
+                  <path d="M-17 0 A17 17 0 0 1 17 0 Z" fill="#94a3b8" mask="url(#ring)"/>
+                </g>
+              </g>
+            </g>
+          </g>
+        </svg>
+        <p class="status" role="status"><span class="led" aria-hidden="true"></span>หยุดจดมิเตอร์ชั่วคราว · กำลังซ่อมแซมระบบ</p>
+
+        <p class="lead">ระบบค่าน้ำประปา–ค่าไฟฟ้าอยู่ระหว่างการปรับปรุง จึงยังไม่สามารถใช้งานได้ในขณะนี้</p>
 
         {% if message %}
-          <div class="mx-auto mt-5 max-w-xl rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-left text-sm leading-6 text-amber-800"
-               role="status">
-            {{ message|linebreaksbr }}
-          </div>
+          <div class="note">{{ message|linebreaksbr }}</div>
         {% endif %}
 
         {% if until %}
-          <p class="mx-auto mt-4 max-w-xl text-sm text-gray-600">
-            คาดว่าจะเปิดให้ใช้งานอีกครั้ง: <span class="inline-block font-semibold text-gray-900">{{ until }}</span>
-          </p>
+          <p class="until">คาดว่าจะเปิดให้ใช้งานอีกครั้ง: <strong>{{ until }}</strong></p>
         {% endif %}
 
-        <p class="mx-auto mt-4 max-w-xl text-sm leading-6 text-gray-500">
+        <p class="foot">
           ข้อมูลที่บันทึกไว้แล้วไม่ได้รับผลกระทบ ขออภัยในความไม่สะดวก
           หากมีงานเร่งด่วนกรุณาติดต่อผู้ดูแลระบบ
         </p>
 
-        <a href="{{ request.get_full_path }}"
-           class="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#006767] px-5 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#0C8F5E] focus:outline-none focus:ring-4 focus:ring-[#D1F5E6] sm:w-auto">
-          <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <a href="{{ request.get_full_path }}" class="retry">
+          <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
             <path stroke-linecap="round" stroke-linejoin="round"
                   d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99" />
           </svg>
           ลองอีกครั้ง
         </a>
+        <p class="auto" id="autoCheck" hidden>ตรวจอีกครั้งอัตโนมัติใน <b id="cd">60</b> วินาที</p>
       </div>
     </section>
   </main>
+  <script>
+    (function () {
+      // "ลดการเคลื่อนไหว": CSS หยุดเองแล้ว ส่วนการหมุน (SMIL) ต้องสั่งหยุดที่นี่
+      if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        var scene = document.getElementById('scene');
+        if (scene && scene.pauseAnimations) { scene.pauseAnimations(); scene.setCurrentTime(0); }
+      }
+      // ตรวจระบบอีกครั้งเองทุก 60 วินาที -- ผู้ใช้ไม่ต้องกดลองใหม่ซ้ำๆ
+      var n = 60, el = document.getElementById('cd');
+      document.getElementById('autoCheck').hidden = false;
+      setInterval(function () {
+        n -= 1;
+        // ไปที่ลิงก์ GET ของปุ่ม ไม่ใช้ reload() -- ถ้าหน้านี้มาจากการส่งฟอร์ม (POST) reload จะส่งฟอร์มซ้ำ
+        if (n <= 0) { location.href = document.querySelector('.retry').href; return; }
+        el.textContent = n;
+      }, 1000);
+    })();
+  </script>
 </body>
 </html>
