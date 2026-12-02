@@ -44,7 +44,9 @@ class HelpPageTests(NoDbTestCase):
         body = help_view.help_page(make_request('/help/', perms)).content.decode()
         # prefix ของ class เคอร์เซอร์ในแต่ละภาพสาธิต (partials/help_demo.html)
         cursor_class = {'upload': 'up', 'dashboard': 'db', 'meters': 'mt', 'download': 'dl', 'termination': 'tm'}
-        for key, _perm, _title, _sum, _url, demo, _steps in help_view.HELP_SECTIONS:
+        for key, perm, _title, _sum, _url, demo, _steps in help_view.HELP_SECTIONS:
+            if perm == help_view.ADMIN_ONLY:
+                continue   # ตรวจจากกลุ่มผู้ดูแลระบบจริง -- ดู AdminHelpSectionTests
             self.assertIn(f'id="{key}"', body)
             if demo:
                 self.assertIn(f'demo-cursor {cursor_class[demo]}-cursor', body)
@@ -83,3 +85,18 @@ class TourDefinitionTests(NoDbTestCase):
             with self.subTest(page=page):
                 self.assertIn(page, url_names)
         self.assertGreater(len(pages), 10)
+
+
+class AdminHelpSectionTests(NoDbTestCase):
+    def test_permission_section_only_for_admins(self):
+        from django.test import override_settings
+        from meters.tests.test_ct import make_request
+        from meters.views import help as help_view
+        admin_id = '9B148353-6383-40D7-B3B8-F04FC8C5A4C5'
+        with override_settings(CMS_ADMIN_GROUP_IDS=[admin_id]):
+            req = make_request('get', '/help/')
+            req.session['cms_permissions'] = {'invoice_print': True}
+            req.session['cms_groups'] = [{'id': 'X', 'name': 'staff'}]
+            self.assertNotIn('สิทธิ์เมนูตามกลุ่ม', help_view.help_page(req).content.decode())
+            req.session['cms_groups'] = [{'id': admin_id, 'name': 'Admin'}]
+            self.assertIn('สิทธิ์เมนูตามกลุ่ม (ผู้ดูแลระบบ)', help_view.help_page(req).content.decode())

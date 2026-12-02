@@ -377,6 +377,18 @@ def _view_as_build(request, kwargs, before, response):
             'detail': f'เลิกดูในมุมมองกลุ่ม "{name}" กลับเป็นสิทธิ์ผู้ดูแลระบบ'}
 
 
+def _permission_build(request, kwargs, before, response):
+    """ผู้ดูแลระบบแก้สิทธิ์เมนูตามกลุ่ม -- บรรทัดละหนึ่งช่องที่เปลี่ยนจริง ไม่ลงถ้าไม่มีอะไรเปลี่ยน"""
+    changes = _result(request).get('permission_changes') or []
+    if not changes or not _is_redirect(response):
+        return None
+    lines = [f"{'ให้สิทธิ์' if c['grant'] else 'ถอนสิทธิ์'} {c['group_name']} → {c['menu_label']}" for c in changes]
+    groups = sorted({c['group_name'] for c in changes})
+    return {'action': activity.ACTION_PERMISSION_SAVE,
+            'ref_text': f"{len(changes)} จุด · {', '.join(groups)}"[:200],
+            'detail': '\n'.join(lines)}
+
+
 # --------------------------------------------------------------------------
 # POST ที่ไม่อยู่ในตารางลงทะเบียน -> ลงเป็น "การดำเนินการอื่น" (กันเมนูใหม่หลุดเงียบ)
 # --------------------------------------------------------------------------
@@ -420,6 +432,7 @@ REGISTRY = {
     'dishwash':       {'methods': ('POST',), 'before': None, 'build': _dishwash_build},
     'view_as_start':  {'methods': ('POST',), 'before': None, 'build': _view_as_build},
     'view_as_stop':   {'methods': ('POST',), 'before': None, 'build': _view_as_build},
+    'group_permissions': {'methods': ('POST',), 'before': None, 'build': _permission_build},
 }
 FALLBACK = {'methods': ('POST',), 'before': None, 'build': _fallback_build}
 

@@ -54,6 +54,7 @@ from .help import help_page
 from .invoice import invoice_search, invoice_print
 
 from .view_as import view_as, view_as_start, view_as_stop
+from .group_permissions import group_permissions
 from .dishwash import dishwash
 
 __all__ = [
@@ -70,6 +71,6 @@ __all__ = [
     'home', 'help_page',
     'invoice_search', 'invoice_print',
     'login_view', 'logout_view', 'no_permission_view',
-    'view_as', 'view_as_start', 'view_as_stop',
+    'view_as', 'view_as_start', 'view_as_stop', 'group_permissions',
     'dishwash',
 ]

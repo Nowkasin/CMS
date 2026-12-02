@@ -61,6 +61,7 @@ ACTION_DISHWASH_SAVE = 'dishwash_save'        # บันทึกค่าล�
 # --- ใหม่: ผู้ดูแลระบบดูในมุมมองกลุ่ม (จำลองสิทธิ์เมนู อ่านอย่างเดียว) ---
 ACTION_VIEW_AS_START = 'view_as_start'
 ACTION_VIEW_AS_STOP = 'view_as_stop'
+ACTION_PERMISSION_SAVE = 'permission_save'   # ผู้ดูแลระบบแก้สิทธิ์เมนูตามกลุ่ม (เขียน K2)
 
 # --- ใหม่: POST ที่ยังไม่ได้ลงทะเบียนใน middleware ---
 ACTION_OTHER = 'other_action'
@@ -89,6 +90,7 @@ ACTIVITY_ACTIONS = [
     (ACTION_TERMINATION_CLOSE_METERS, 'ปิดการตั้งหนี้มิเตอร์'),
     (ACTION_VIEW_AS_START, 'เริ่มดูในมุมมองกลุ่ม'),
     (ACTION_VIEW_AS_STOP, 'เลิกดูในมุมมองกลุ่ม'),
+    (ACTION_PERMISSION_SAVE, 'แก้สิทธิ์เมนูตามกลุ่ม'),
     (ACTION_LOGIN, 'เข้าสู่ระบบ'),
     (ACTION_LOGOUT, 'ออกจากระบบ'),
     (ACTION_LOGIN_FAILED, 'เข้าสู่ระบบไม่สำเร็จ'),

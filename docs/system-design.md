@@ -47,6 +47,7 @@ SQL Server เป็นแหล่งข้อมูลธุรกิจ ส�
 | ตั้งค่าระบบ › จัดการรอบข้อมูล | /settings/ | system_settings | กลุ่ม Admin + system_settings |
 | คู่มือ | /help/ | help | มีสิทธิ์อย่างน้อยหนึ่งเมนู เนื้อหากรองตามสิทธิ์ |
 | ดูในมุมมองกลุ่ม | /admin/view-as/ | view_as | กลุ่ม Admin จริง |
+| สิทธิ์เมนูตามกลุ่ม | /admin/permissions/ | group_permissions | กลุ่ม Admin จริง (เปิดจากป้ายผู้ดูแลระบบบนแถบบน ไม่อยู่ใน Sidebar) |
 
 - /dashboard/ เดิมส่งต่อไป URL name dashboard พร้อม query string
 - หน้า / ส่งต่อไปเมนูแรกตาม PERMISSION_HOME_ROUTES ไม่มีหน้า Home สำหรับเลือกเมนูซ้ำ
@@ -69,6 +70,8 @@ SQL Server เป็นแหล่งข้อมูลธุรกิจ ส�
 แหล่งสิทธิ์: SysUserGroupAssiciate → SysGroup / SysMenuGroupAssociate → Sysmenu โดยหาเมนูหลักจาก key water_electric_new การอ่านสิทธิ์ใช้ CTE ร่วมกันทั้งบัญชีจริงและโหมดจำลอง รองรับ CMS ลูก และหลาน (รวมสามชั้น) โดยแต่ละเมนูยังต้องมีสิทธิ์ของตัวเอง ไม่ได้รับสิทธิ์อัตโนมัติจากเมนูแม่
 
 Session หลัก: cms_person_id, cms_display_name, cms_groups, cms_has_access, cms_menus, cms_menu_ids, cms_permissions, cms_home_url, cms_access_checked_at
+
+หน้าสิทธิ์เมนูตามกลุ่มเป็นจุดเดียวที่เขียนสิทธิ์ K2 (SysMenuGroupAssociate) ผ่าน services/group_permissions.py: แก้ได้เฉพาะเมนูในต้นไม้ CMS ถอนสิทธิ์ = IsActive 0 ให้สิทธิ์เมนูใดก็เปิดเมนูหลัก water_electric_new ให้กลุ่มนั้นด้วย ถอนจนไม่เหลือเมนู CMS ก็ปิดเมนูหลักด้วย บันทึกเฉพาะช่องที่ผู้ใช้เปลี่ยนจากตอนเปิดหน้า (ไม่เขียนทับสิ่งที่ผู้ดูแลคนอื่นแก้ระหว่างนั้น) ไม่เติมสิทธิ์กลุ่มเมนูแม่ (dashboard_group) ให้อัตโนมัติ แค่ขึ้นเตือนในตาราง ลงประวัติการใช้งานเป็น permission_save (เห็นเฉพาะผู้ดูแลระบบ) และบันทึกไม่ได้ระหว่างโหมดจำลอง
 
 โหมดดูในมุมมองกลุ่มใช้ cms_view_as และ cms_view_as_real เก็บสิทธิ์จำลอง/สิทธิ์จริง แยกจากกลุ่มจริง และ Middleware ปฏิเสธการเขียนระหว่างจำลอง ยกเว้นเส้นทางควบคุมโหมดที่อนุญาตไว้
 
