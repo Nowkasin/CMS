@@ -391,8 +391,6 @@
   const typeSelect = document.getElementById('meterTypeSelect');
   const detail = document.getElementById('ctDetail');
   const primarySelect = document.getElementById('ctPrimarySelect');
-  const otherWrap = document.getElementById('ctOtherWrap');
-  const otherInput = document.getElementById('ctOtherInput');
   const ctExample = document.getElementById('ctExample');
   const ownerField = document.getElementById('ownerField');
   const lossField = document.getElementById('lossField');
@@ -413,8 +411,7 @@
   };
   const primary = () => {
     if (!primarySelect) return null;
-    const raw = primarySelect.value === 'other' ? (otherInput ? otherInput.value : '') : primarySelect.value;
-    const n = parseInt(String(raw).replace(/,/g, ''), 10);
+    const n = parseInt(primarySelect.value, 10);
     return Number.isFinite(n) ? n : null;
   };
   const lossPct = () => {
@@ -433,7 +430,6 @@
     }
     const ct = electric && hasCt();
     if (detail) detail.classList.toggle('hidden', !ct);
-    if (otherWrap) otherWrap.classList.toggle('hidden', !(ct && primarySelect && primarySelect.value === 'other'));
 
     const p = primary();
     const mul = ct && p && p > secondary ? p / secondary : 1;
@@ -486,7 +482,7 @@
   } else if (ownerField) {
     ownerField.addEventListener('change', sync);
   }
-  [lossInput, otherInput, priceInput].forEach((el) => { if (el) el.addEventListener('input', sync); });
+  [lossInput, priceInput].forEach((el) => { if (el) el.addEventListener('input', sync); });
   if (field) field.addEventListener('change', sync);
   if (typeSelect) typeSelect.addEventListener('change', sync);
   sync();
@@ -507,7 +503,6 @@
     ['phase_type', 'ระบบไฟฟ้า'],
     ['ct_flag', 'CT'],
     ['ct_primary', 'CT'],
-    ['ct_primary_other', 'CT'],
     ['owner_unit', 'หน่วยงาน'],
     ['loss_pct', 'ค่าสูญเสีย'],
     ['unit_price', 'ราคา'],

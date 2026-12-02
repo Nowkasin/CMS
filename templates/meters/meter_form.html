@@ -266,15 +266,7 @@
                     {% for p in ct_primary_options %}
                       <option value="{{ p }}" {% if ct.ct_primary == p %}selected{% endif %}>{{ p }}/{{ ct_secondary }}</option>
                     {% endfor %}
-                    <option value="other" {% if ct.is_other %}selected{% endif %}>อื่น ๆ (ระบุเอง)</option>
                   </select>
-                  <div id="ctOtherWrap" class="flex items-center gap-2 {% if not ct.is_other %}hidden{% endif %}">
-                    <label for="ctOtherInput" class="sr-only">อัตรา CT ด้านปฐมภูมิ</label>
-                    <input type="text" inputmode="numeric" name="ct_primary_other" id="ctOtherInput" autocomplete="off"
-                           value="{% if ct.is_other %}{{ ct.ct_primary|default_if_none:'' }}{% endif %}" placeholder="1000"
-                           class="w-24 rounded-lg border border-gray-200 px-3 py-2.5 text-right text-base focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-200 sm:py-2 sm:text-sm">
-                    <span class="shrink-0 text-sm text-gray-500">/ {{ ct_secondary }}</span>
-                  </div>
                   <span id="ctExample" class="text-sm font-medium text-amber-800" data-secondary="{{ ct_secondary }}">{% if ct.ct_flag and ct.multiplier %}×{{ ct.multiplier|floatformat:"-2" }}{% endif %}</span>
                 </div>
               </div>

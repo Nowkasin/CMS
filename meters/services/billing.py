@@ -122,18 +122,18 @@ def meter_billing_info(meter):
     }
 
 
-def parse_ct_settings(meter_type_cd, ct_raw, primary_raw, other_raw, price_raw, errors):
+def parse_ct_settings(meter_type_cd, ct_raw, primary_raw, price_raw, errors, allowed=None):
     """
     ตรวจค่าจากฟอร์มทะเบียนมิเตอร์ คืน (ct_flag, ct_primary, unit_price) -- error ใส่ใน errors
     มิเตอร์น้ำไม่มี CT เสมอ ไม่ว่าฟอร์มจะส่งอะไรมา
+    allowed = อัตราที่เลือกได้ (master อัตรา CT + อัตราเดิมของมิเตอร์) -- อัตราอื่นต้องเพิ่มที่เมนูอัตรา CT ก่อน
     price ว่าง = ใช้ราคาเริ่มต้นตามประเภท (เก็บ NULL)
     """
     ct_flag = 0
     ct_primary = None
     if int(meter_type_cd or 0) == ELECTRIC_TYPE and ct_raw == '1':
         ct_flag = 1
-        raw = (other_raw if primary_raw == 'other' else primary_raw) or ''
-        raw = raw.strip().replace(',', '')
+        raw = (primary_raw or '').strip().replace(',', '')
         try:
             ct_primary = int(raw)
         except ValueError:
@@ -146,6 +146,9 @@ def parse_ct_settings(meter_type_cd, ct_raw, primary_raw, other_raw, price_raw, 
                 ct_primary = None
             elif ct_primary > MAX_CT_PRIMARY:
                 errors.append(f'อัตรา CT ด้านปฐมภูมิสูงเกินไป (ไม่เกิน {MAX_CT_PRIMARY:,})')
+                ct_primary = None
+            elif allowed is not None and ct_primary not in allowed:
+                errors.append(f'อัตรา CT {ct_primary}/{CT_SECONDARY} ไม่อยู่ในรายการ -- เพิ่มอัตรานี้ที่เมนูอัตรา CT ก่อน')
                 ct_primary = None
 
     unit_price = None

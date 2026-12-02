@@ -117,11 +117,12 @@ def meter_form(request, meter_id=None):
         if meter_type_cd == '9':
             phase_type = None
 
-        # CT/ราคาต่อหน่วย -- มิเตอร์น้ำได้ Ct_flag = 0 เสมอ (parse_ct_settings บังคับ)
+        # CT/ราคาต่อหน่วย -- มิเตอร์น้ำได้ Ct_flag = 0 เสมอ อัตราต้องมาจาก master (parse_ct_settings บังคับ)
         billing = services.parse_ct_settings(
             meter_type_cd,
             request.POST.get('ct_flag'), request.POST.get('ct_primary'),
-            request.POST.get('ct_primary_other'), request.POST.get('unit_price'), errors,
+            request.POST.get('unit_price'), errors,
+            allowed=ct_primary_options((meter or {}).get('Ct_primary') if (meter or {}).get('Ct_flag') else None),
         )
         # หน่วยงาน/ค่าสูญเสีย -- มิเตอร์น้ำได้ค่าสูญเสีย 0 เสมอ (parse_loss_settings บังคับ)
         loss = services.parse_loss_settings(
@@ -179,20 +180,16 @@ def meter_form(request, meter_id=None):
     # ค่า CT/ราคาที่จะแสดงในฟอร์ม: POST ที่ไม่ผ่าน -> คงค่าที่ผู้ใช้กรอก, ไม่งั้นอ่านจากมิเตอร์
     if request.method == 'POST':
         ct_flag = request.POST.get('ct_flag') == '1'
-        primary_raw = request.POST.get('ct_primary') or ''
-        primary_raw = (request.POST.get('ct_primary_other') or '') if primary_raw == 'other' else primary_raw
         try:
-            ct_primary = int(primary_raw.replace(',', '').strip())
+            ct_primary = int((request.POST.get('ct_primary') or '').replace(',', '').strip())
         except ValueError:
             ct_primary = None
         unit_price_input = request.POST.get('unit_price', '').strip()
-        is_other = request.POST.get('ct_primary') == 'other'
     else:
         ct_flag = bool((meter or {}).get('Ct_flag'))
         ct_primary = (meter or {}).get('Ct_primary') if ct_flag else None
         price = (meter or {}).get('Unit_price')
         unit_price_input = f'{price:.2f}' if price is not None else ''
-        is_other = False
     # หน่วยงาน/ค่าสูญเสียที่จะแสดง: POST ที่ไม่ผ่าน -> ค่าที่ผู้ใช้กรอก, ไม่งั้นอ่านจากมิเตอร์
     if request.method == 'POST':
         owner_unit = (request.POST.get('owner_unit') or '').strip().upper()
@@ -209,7 +206,6 @@ def meter_form(request, meter_id=None):
     ct = {
         'ct_flag': ct_flag,
         'ct_primary': ct_primary,
-        'is_other': is_other,
         'multiplier': (ct_primary / services.CT_SECONDARY) if ct_flag and ct_primary else None,
     }
 
@@ -226,8 +222,9 @@ def meter_form(request, meter_id=None):
         'max_meter_no_len': services.MAX_METER_NO_LEN,
         'max_meter_remark_len': services.MAX_METER_REMARK_LEN,
         'ct': ct,
-        # ตัวเลือกจาก master อัตรา CT + อัตราเดิมของมิเตอร์ (ถ้าถูกปิดใช้งานแล้ว) -- ค่าที่พิมพ์เองยังใช้ "อื่น ๆ"
-        'ct_primary_options': ct_primary_options(None if is_other else ct_primary),
+        # ตัวเลือกจาก master อัตรา CT + อัตราเดิมของมิเตอร์ (ถ้าถูกปิดใช้งานแล้ว) -- ไม่มีช่องพิมพ์เอง
+        'ct_primary_options': ct_primary_options(
+            (meter or {}).get('Ct_primary') if (meter or {}).get('Ct_flag') else None),
         'ct_secondary': services.CT_SECONDARY,
         'unit_price_input': unit_price_input,
         'loss': loss,

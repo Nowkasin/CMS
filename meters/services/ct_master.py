@@ -17,7 +17,7 @@ def fetch_ct_ratios(active_only=False):
             """
             SELECT c.Ct_id, c.Ct_primary, c.UseOrNot,
                    (SELECT COUNT(*) FROM dbo.Contract_meter_ms m
-                    WHERE m.Ct_flag = 1 AND m.Ct_primary = c.Ct_primary) AS meters_using
+                    WHERE m.Ct_flag = 1 AND m.UseOrNot = 1 AND m.Ct_primary = c.Ct_primary) AS meters_using
             FROM dbo.Contract_meter_ct_ms c
             WHERE c.UseOrNot = 1 OR ? = 0
             ORDER BY c.Ct_primary

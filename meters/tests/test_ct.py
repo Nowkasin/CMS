@@ -61,28 +61,30 @@ class CalculationTests(NoDbTestCase):
 
 
 class ParseSettingsTests(NoDbTestCase):
-    def parse(self, type_cd, ct, primary='', other='', price=''):
+    def parse(self, type_cd, ct, primary='', price='', allowed=None):
         errors = []
-        return billing.parse_ct_settings(type_cd, ct, primary, other, price, errors), errors
+        return billing.parse_ct_settings(type_cd, ct, primary, price, errors, allowed=allowed), errors
 
     def test_water_never_has_ct(self):
         (flag, primary, price), errors = self.parse('9', '1', '800', price='20')
         self.assertEqual((flag, primary, price, errors), (0, None, Decimal('20.00'), []))
 
-    def test_electric_listed_and_other_ratio(self):
-        self.assertEqual(self.parse('8', '1', '800')[0], (1, 800, None))
-        self.assertEqual(self.parse('8', '1', 'other', '1,000')[0], (1, 1000, None))
+    def test_electric_ratio_must_be_in_master(self):
+        self.assertEqual(self.parse('8', '1', '800', allowed=[500, 800])[0], (1, 800, None))
+        (flag, primary, _), errors = self.parse('8', '1', '1000', allowed=[500, 800])
+        self.assertIsNone(primary)
+        self.assertIn('เพิ่มอัตรานี้ที่เมนูอัตรา CT ก่อน', errors[0])
 
     def test_no_ct_ignores_ratio(self):
         self.assertEqual(self.parse('8', '0', '800')[0], (0, None, None))
 
     def test_invalid_values(self):
         for args, text in (
-            (('8', '1', 'other', '5'), 'ต้องมากกว่า 5'),
-            (('8', '1', 'other', 'abc'), 'จำนวนเต็ม'),
-            (('8', '0', '', '', '-1'), 'ไม่ติดลบ'),
-            (('8', '0', '', '', '1.234'), 'ไม่เกิน 2 ตำแหน่ง'),
-            (('8', '0', '', '', 'x'), 'ต้องเป็นตัวเลข'),
+            (('8', '1', '5'), 'ต้องมากกว่า 5'),
+            (('8', '1', 'abc'), 'จำนวนเต็ม'),
+            (('8', '0', '', '-1'), 'ไม่ติดลบ'),
+            (('8', '0', '', '1.234'), 'ไม่เกิน 2 ตำแหน่ง'),
+            (('8', '0', '', 'x'), 'ต้องเป็นตัวเลข'),
         ):
             with self.subTest(args=args):
                 _, errors = self.parse(*args)
@@ -327,20 +329,22 @@ class MeterFormTests(NoDbTestCase):
     def test_post_passes_billing_to_service(self):
         req = make_request('post', '/meters/5/edit/', {
             'subarea_id': 'S1', 'meter_no': 'E1', 'use_or_not': 'on',
-            'ct_flag': '1', 'ct_primary': 'other', 'ct_primary_other': '1000', 'unit_price': '5.50'})
+            'ct_flag': '1', 'ct_primary': '1600', 'unit_price': '5.50'})
         resp, saver = self.call(req)
         self.assertEqual(resp.status_code, 302)
-        self.assertEqual(saver.call_args.kwargs['billing'], (1, 1000, Decimal('5.50')))
+        self.assertEqual(saver.call_args.kwargs['billing'], (1, 1600, Decimal('5.50')))
 
-    def test_invalid_ct_keeps_typed_values(self):
+    def test_ratio_outside_master_is_rejected(self):
+        # ฟอร์มไม่มีช่องพิมพ์เองแล้ว -- ค่าที่ดัดแปลงส่งมาเองต้องไม่ผ่าน
         req = make_request('post', '/meters/5/edit/', {
             'subarea_id': 'S1', 'meter_no': 'E1', 'use_or_not': 'on',
-            'ct_flag': '1', 'ct_primary': 'other', 'ct_primary_other': '3'})
+            'ct_flag': '1', 'ct_primary': '1000'})
         resp, saver = self.call(req)
         saver.assert_not_called()
         body = resp.content.decode()
-        self.assertIn('ต้องมากกว่า 5', body)
-        self.assertIn('value="3"', body)
+        self.assertIn('เพิ่มอัตรานี้ที่เมนูอัตรา CT ก่อน', body)
+        self.assertNotIn('ct_primary_other', body)
+        self.assertNotIn('อื่น ๆ (ระบุเอง)', body)
 
 
 class EditMeterReadingTests(NoDbTestCase):

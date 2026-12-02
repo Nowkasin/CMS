@@ -53,6 +53,22 @@ class PageTests(NoDbTestCase):
         toggle.assert_called_once_with(1, False, 'bob')
         self.assertEqual(req.activity_result, {'ct': 'ปิดใช้งาน 800/5'})
 
+    def test_count_ignores_disabled_meters(self):
+
+        conn, cursor = fake_connection(lambda sql, params: [])
+        cursor.description = [('Ct_id',), ('Ct_primary',), ('UseOrNot',), ('meters_using',)]
+        with mock.patch.object(service, 'get_db_connection', return_value=conn):
+            service.fetch_ct_ratios()
+        self.assertIn('m.UseOrNot = 1', cursor.executed[0][0])
+
+    def test_toggle_with_bad_id_does_nothing(self):
+        with mock.patch.object(service, 'set_ct_active') as toggle, \
+                mock.patch.object(service, 'fetch_ct_ratios', return_value=[]):
+            resp = view.ct_master(make_request('post', '/ct-ratios/', {
+                'action': 'toggle', 'ct_id': 'abc', 'active': '0'}))
+        toggle.assert_not_called()
+        self.assertEqual(resp.status_code, 302)
+
     def test_add_error_keeps_typed_value(self):
         req = make_request('post', '/ct-ratios/', {'ct_primary': '3'})
         with mock.patch.object(service, 'fetch_ct_ratios', return_value=[]):
