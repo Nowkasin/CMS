@@ -324,13 +324,13 @@
   }
 
   function build() {
-    overlay = el('div', 'fixed inset-0 z-[80]');
+    overlay = el('div', 'fixed inset-0 z-[80] print:hidden');
     overlay.setAttribute('aria-hidden', 'true');
     overlay.addEventListener('click', end);
 
     // ช่องส่องไฟ -- เงาขนาดใหญ่รอบกรอบทำให้ส่วนอื่นของจอมืดลง และเลื่อนตามขั้นแบบนุ่มนวล
     // ห้ามใช้ class ring-* ของ Tailwind ที่ตัวนี้ -- ring เขียน box-shadow ทับเงามืดรอบกรอบ
-    spot = el('div', 'pointer-events-none fixed z-[81] rounded-xl');
+    spot = el('div', 'pointer-events-none fixed z-[81] rounded-xl print:hidden');
     spot.style.border = '2px solid #006767';
     spot.style.boxShadow = '0 0 0 9999px rgba(15, 23, 42, 0.55)';
     if (!reduceMotion) spot.style.transition = 'top .35s ease, left .35s ease, width .35s ease, height .35s ease';
@@ -338,7 +338,7 @@
     if (!reduceMotion) pulse.style.animation = 'cmsTourPulse 1.6s ease-out infinite';
     spot.appendChild(pulse);
 
-    card = el('div', 'fixed z-[82] w-[min(22rem,calc(100vw-2rem))] rounded-2xl bg-white p-5 shadow-2xl ring-1 ring-gray-900/10');
+    card = el('div', 'print:hidden fixed z-[82] w-[min(22rem,calc(100vw-2rem))] rounded-2xl bg-white p-5 shadow-2xl ring-1 ring-gray-900/10');
     card.setAttribute('role', 'dialog');
     card.setAttribute('aria-modal', 'true');
     card.setAttribute('aria-labelledby', 'cmsTourTitle');
@@ -468,7 +468,7 @@
 
   function showOffer() {
     if (overlay) return;   // ทัวร์เปิดอยู่แล้ว (เช่นกดปุ่มก่อนการ์ดชวนโผล่) ไม่ต้องชวนซ้อน
-    offer = el('div', 'fixed bottom-4 left-4 z-[60] w-[min(20rem,calc(100vw-2rem))] rounded-2xl border border-brand-100 bg-white p-4 shadow-xl transition duration-300 translate-y-3 opacity-0');
+    offer = el('div', 'print:hidden fixed bottom-4 left-4 z-[60] w-[min(20rem,calc(100vw-2rem))] rounded-2xl border border-brand-100 bg-white p-4 shadow-xl transition duration-300 translate-y-3 opacity-0');
     offer.setAttribute('role', 'status');
     offer.innerHTML =
       '<div class="flex items-start gap-3">' +
