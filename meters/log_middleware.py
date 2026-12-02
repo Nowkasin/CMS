@@ -377,6 +377,13 @@ def _view_as_build(request, kwargs, before, response):
             'detail': f'เลิกดูในมุมมองกลุ่ม "{name}" กลับเป็นสิทธิ์ผู้ดูแลระบบ'}
 
 
+def _ct_master_build(request, kwargs, before, response):
+    text = _result(request).get('ct')
+    if not text or not _is_redirect(response):
+        return None
+    return {'action': activity.ACTION_CT_MASTER_SAVE, 'ref_text': text, 'detail': f'อัตรา CT: {text}'}
+
+
 def _permission_build(request, kwargs, before, response):
     """ผู้ดูแลระบบแก้สิทธิ์เมนูตามกลุ่ม -- บรรทัดละหนึ่งช่องที่เปลี่ยนจริง ไม่ลงถ้าไม่มีอะไรเปลี่ยน"""
     changes = _result(request).get('permission_changes') or []
@@ -432,6 +439,7 @@ REGISTRY = {
     'dishwash':       {'methods': ('POST',), 'before': None, 'build': _dishwash_build},
     'view_as_start':  {'methods': ('POST',), 'before': None, 'build': _view_as_build},
     'view_as_stop':   {'methods': ('POST',), 'before': None, 'build': _view_as_build},
+    'ct_master': {'methods': ('POST',), 'before': None, 'build': _ct_master_build},
     'group_permissions': {'methods': ('POST',), 'before': None, 'build': _permission_build},
 }
 FALLBACK = {'methods': ('POST',), 'before': None, 'build': _fallback_build}

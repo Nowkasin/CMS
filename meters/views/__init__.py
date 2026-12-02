@@ -48,6 +48,7 @@ from .download import download_form, download_excel
 from .meter_master import meter_list, meter_form
 
 from .phase_master import phase_list, phase_form
+from .ct_master import ct_master
 from .auth import login_view, logout_view, no_permission_view
 from .home import home
 from .help import help_page
@@ -67,7 +68,7 @@ __all__ = [
     'activity_log',
     'download_form', 'download_excel',
     'meter_list', 'meter_form',
-    'phase_list', 'phase_form',
+    'phase_list', 'phase_form', 'ct_master',
     'home', 'help_page',
     'invoice_search', 'invoice_print',
     'login_view', 'logout_view', 'no_permission_view',

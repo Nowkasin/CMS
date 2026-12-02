@@ -25,7 +25,7 @@ SECTIONS = [
     ('ภาพรวม', ['dashboard_group', 'dashboard_view', 'space_dashboard_view']),
     ('งานประจำเดือน', ['excel_upload', 'dishwash_fee', 'excel_download', 'invoice_print']),
     ('สัญญาและพื้นที่', ['space_profile_view', 'contract_termination']),
-    ('ตั้งค่าและข้อมูลหลัก', ['meter_management', 'phase_management', 'system_settings', 'activity_log_view']),
+    ('ตั้งค่าและข้อมูลหลัก', ['meter_management', 'phase_management', 'ct_management', 'system_settings', 'activity_log_view']),
 ]
 GROUP_MENU_LABELS = {'dashboard_group': 'แดชบอร์ด (กลุ่มเมนู)'}
 

@@ -9,6 +9,7 @@ from django.test import RequestFactory
 
 from meters import services
 from meters.services import billing
+from meters.services import ct_master as ct_master_service
 from meters.services import meters as meter_service
 
 from .helpers import NoDbTestCase, fake_connection
@@ -218,6 +219,13 @@ class MeterFormTests(NoDbTestCase):
 
     AREA = {'contract_code': 'C-77', 'contract_no': 77, 'customer_name': 'ผู้เช่าทดสอบ', 'Area_name': 'a'}
     HISTORY = {5: {'last_after': 18450, 'last_period': (10, 2569), 'avg_units': None}}
+
+    def setUp(self):
+        # ตัวเลือกอัตรา CT มาจาก master (deploy/2026-12-ct-master) -- ทุกเทสต์ในคลาสนี้ไม่ต่อฐานข้อมูล
+        patcher = mock.patch.object(ct_master_service, 'fetch_ct_ratios',
+                                    return_value=[{'Ct_primary': p} for p in (500, 600, 800, 1600)])
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def call(self, req, save=None, area=None):
         # area เป็น Exception = จำลองฐานข้อมูลล้มตอนดึงข้อมูลแผงขวา

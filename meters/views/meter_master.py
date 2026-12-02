@@ -6,6 +6,7 @@ from django.core.paginator import Paginator
 from django.shortcuts import render, redirect
 
 from .. import services
+from ..services.ct_master import ct_primary_options
 from ..utils import THAI_MONTHS, current_year_be
 
 logger = logging.getLogger(__name__)
@@ -191,7 +192,7 @@ def meter_form(request, meter_id=None):
         ct_primary = (meter or {}).get('Ct_primary') if ct_flag else None
         price = (meter or {}).get('Unit_price')
         unit_price_input = f'{price:.2f}' if price is not None else ''
-        is_other = bool(ct_primary) and ct_primary not in services.CT_PRIMARY_OPTIONS
+        is_other = False
     # หน่วยงาน/ค่าสูญเสียที่จะแสดง: POST ที่ไม่ผ่าน -> ค่าที่ผู้ใช้กรอก, ไม่งั้นอ่านจากมิเตอร์
     if request.method == 'POST':
         owner_unit = (request.POST.get('owner_unit') or '').strip().upper()
@@ -225,7 +226,8 @@ def meter_form(request, meter_id=None):
         'max_meter_no_len': services.MAX_METER_NO_LEN,
         'max_meter_remark_len': services.MAX_METER_REMARK_LEN,
         'ct': ct,
-        'ct_primary_options': services.CT_PRIMARY_OPTIONS,
+        # ตัวเลือกจาก master อัตรา CT + อัตราเดิมของมิเตอร์ (ถ้าถูกปิดใช้งานแล้ว) -- ค่าที่พิมพ์เองยังใช้ "อื่น ๆ"
+        'ct_primary_options': ct_primary_options(None if is_other else ct_primary),
         'ct_secondary': services.CT_SECONDARY,
         'unit_price_input': unit_price_input,
         'loss': loss,

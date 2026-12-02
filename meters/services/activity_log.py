@@ -61,6 +61,7 @@ ACTION_DISHWASH_SAVE = 'dishwash_save'        # บันทึกค่าล�
 # --- ใหม่: ผู้ดูแลระบบดูในมุมมองกลุ่ม (จำลองสิทธิ์เมนู อ่านอย่างเดียว) ---
 ACTION_VIEW_AS_START = 'view_as_start'
 ACTION_VIEW_AS_STOP = 'view_as_stop'
+ACTION_CT_MASTER_SAVE = 'ct_master_save'     # เพิ่ม/เปิด/ปิดอัตรา CT
 ACTION_PERMISSION_SAVE = 'permission_save'   # ผู้ดูแลระบบแก้สิทธิ์เมนูตามกลุ่ม (เขียน K2)
 
 # --- ใหม่: POST ที่ยังไม่ได้ลงทะเบียนใน middleware ---
@@ -85,6 +86,7 @@ ACTIVITY_ACTIONS = [
     (ACTION_PHASE_CREATE, 'เพิ่มระบบไฟฟ้า'),
     (ACTION_PHASE_UPDATE, 'แก้ไขระบบไฟฟ้า'),
     (ACTION_PHASE_TOGGLE, 'เปิด/ปิดระบบไฟฟ้า'),
+    (ACTION_CT_MASTER_SAVE, 'แก้อัตรา CT'),
     (ACTION_TERMINATION_SAVE, 'บันทึกยกเลิกสัญญา'),
     (ACTION_TERMINATION_DELETE, 'ลบรายการยกเลิก'),
     (ACTION_TERMINATION_CLOSE_METERS, 'ปิดการตั้งหนี้มิเตอร์'),
@@ -113,6 +115,7 @@ ACTION_PERMISSIONS = {
     ACTION_PHASE_CREATE: 'phase_management',
     ACTION_PHASE_UPDATE: 'phase_management',
     ACTION_PHASE_TOGGLE: 'phase_management',
+    ACTION_CT_MASTER_SAVE: 'ct_management',
     ACTION_TERMINATION_SAVE: 'contract_termination',
     ACTION_TERMINATION_DELETE: 'contract_termination',
     ACTION_TERMINATION_CLOSE_METERS: 'contract_termination',

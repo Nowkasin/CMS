@@ -62,7 +62,6 @@ from .meters import (
 )
 
 from .billing import (
-    CT_PRIMARY_OPTIONS,
     CT_SECONDARY,
     DEFAULT_UNIT_PRICE,
     apply_reading_billing,
@@ -128,7 +127,7 @@ __all__ = [
     'fetch_dashboard_stats', 'save_meter_reading',
     'fetch_meter_by_id', 'save_standalone_meter',
     'MAX_METER_NO_LEN', 'MAX_METER_REMARK_LEN',
-    'CT_PRIMARY_OPTIONS', 'CT_SECONDARY', 'DEFAULT_UNIT_PRICE', 'apply_reading_billing',
+    'CT_SECONDARY', 'DEFAULT_UNIT_PRICE', 'apply_reading_billing',
     'compute_reading', 'fetch_reading_history', 'meter_billing_info', 'parse_ct_settings',
     'parse_loss_settings', 'doc_type_of', 'OWNER_LABELS', 'OWNER_SUSTAIN', 'DEFAULT_LOSS_PCT',
     'unusual_reason',

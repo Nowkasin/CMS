@@ -78,7 +78,7 @@ class RoleBadgeTests(NoDbTestCase):
 
 ALL_MENUS = {k: True for k in (
     'dashboard_group', 'dashboard_view', 'space_dashboard_view', 'excel_upload', 'dishwash_fee', 'excel_download', 'invoice_print',
-    'space_profile_view', 'contract_termination', 'meter_management', 'phase_management', 'activity_log_view')}
+    'space_profile_view', 'contract_termination', 'meter_management', 'phase_management', 'ct_management', 'activity_log_view')}
 
 
 class SidebarOrderTests(NoDbTestCase):
@@ -93,7 +93,7 @@ class SidebarOrderTests(NoDbTestCase):
         expected = ['แดชบอร์ด', 'ข้อมูลมิเตอร์', 'ภาพรวมพื้นที่เช่า',
                     'อัปโหลดไฟล์', 'ค่าล้างจาน', 'ดาวน์โหลด Excel', 'ใบแจ้งหนี้',
                     'ข้อมูลพื้นที่และร้านค้า', 'ยกเลิกสัญญา',
-                    'ตั้งค่าและข้อมูลหลัก', 'จัดการมิเตอร์', 'จัดการระบบไฟฟ้า', 'ประวัติการใช้งาน',
+                    'ตั้งค่าและข้อมูลหลัก', 'จัดการมิเตอร์', 'จัดการระบบไฟฟ้า', 'อัตรา CT', 'ประวัติการใช้งาน',
                     'คู่มือการใช้งาน']
         self.assertEqual(labels, expected)
 

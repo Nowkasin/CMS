@@ -5,6 +5,7 @@ PERMISSION_HOME_ROUTES = (
     ('excel_upload', 'step1'),
     ('excel_download', 'download_form'),
     ('phase_management', 'phase_list'),
+    ('ct_management', 'ct_master'),
     ('dashboard_view', 'dashboard'),
     ('contract_termination', 'termination_search'),
     ('activity_log_view', 'activity_log'),
@@ -21,6 +22,7 @@ PERMISSION_LABELS = {
     'excel_upload': 'อัปโหลดไฟล์',
     'excel_download': 'ดาวน์โหลด Excel',
     'phase_management': 'จัดการระบบไฟฟ้า',
+    'ct_management': 'อัตรา CT',
     'dashboard_view': 'ข้อมูลมิเตอร์',
     'contract_termination': 'ยกเลิกสัญญา',
     'activity_log_view': 'ประวัติการใช้งาน',
@@ -63,6 +65,7 @@ URL_PERMISSION_MAP = {
     'meter_edit': 'meter_management',
 
     'phase_list': 'phase_management',
+    'ct_master': 'ct_management',
     'phase_new': 'phase_management',
     'phase_edit': 'phase_management',
 
