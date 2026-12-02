@@ -68,7 +68,10 @@ class MaintenanceTests(NoDbTestCase):
         self.assertIn('ปรับปรุงฐานข้อมูล', body)
         self.assertIn('18:00 น.', body)
         # ช่วงปิดปรับปรุงเน็ตอาจล่ม -- หน้านี้ต้องไม่โหลดอะไรจากภายนอก (เคยใช้ Tailwind CDN)
-        self.assertNotRegex(body, r'(src|href)="https?://')
+        # ลิงก์ <a> ไปช่องทางติดต่อผู้ดูแลได้ เพราะไม่ได้โหลดตอนเปิดหน้า
+        self.assertNotRegex(body, r'src="https?://')
+        self.assertNotRegex(body, r'<link[^>]+href="https?://')
+        self.assertIn('href="https://erpcore.swu.ac.th/incd/login/"', body)
         self.assertIn('prefers-reduced-motion', body)
 
     def test_message_is_escaped(self):

@@ -52,6 +52,9 @@
              padding: 12px 20px; border-radius: 8px; background: #006767; color: #fff; font-size: 14px; font-weight: 600;
              text-decoration: none; transition: background-color .15s; }
     .retry:hover { background: #0C8F5E; }
+    /* ช่องทางติดต่อผู้ดูแล (ระบบแจ้งปัญหาบน ERPCORE) -- เป็นลิงก์ ไม่ได้โหลดอะไรจากภายนอก */
+    .contact { margin-left: 4px; color: #0A7A4F; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+    .contact:focus-visible { outline: 2px solid #006767; outline-offset: 2px; border-radius: 2px; }
     /* กรอบโฟกัสต้องเห็นชัดบนพื้นขาว */
     .retry:focus-visible { outline: 2px solid #006767; outline-offset: 3px; }
     .retry svg { width: 16px; height: 16px; }
@@ -247,7 +250,7 @@
 
         <p class="foot">
           ข้อมูลที่บันทึกไว้แล้วไม่ได้รับผลกระทบ ขออภัยในความไม่สะดวก
-          หากมีงานเร่งด่วนกรุณาติดต่อผู้ดูแลระบบ
+          หากมีงานเร่งด่วน<a class="contact" href="https://erpcore.swu.ac.th/incd/login/">ติดต่อผู้ดูแลระบบ</a>
         </p>
 
         <a href="{{ request.get_full_path }}" class="retry">

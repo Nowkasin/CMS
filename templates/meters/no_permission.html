@@ -8,6 +8,22 @@
   #sidebarOpen {
     display: none !important;
   }
+  /* ภาพชุดเดียวกับหน้า 404/503: วาล์วน้ำและตู้ไฟถูกคล้องแม่กุญแจ -- "ยังเปิดใช้ไม่ได้" ไม่ใช่ "พัง"
+     CSS ล้วน หยุดเองเมื่อเครื่องตั้ง "ลดการเคลื่อนไหว" */
+  .np-lock { transform-box: fill-box; transform-origin: 50% 0%; animation: np-swing 3s ease-in-out infinite; }
+  .np-lock.l2 { animation-delay: -1.2s; }
+  .np-wheel { transform-box: fill-box; transform-origin: 50% 50%; animation: np-jiggle 4s ease-in-out infinite; }
+  .np-current { stroke-dasharray: 4 12; animation: np-current 1.2s linear infinite; }
+  .np-float { animation: np-float 4s ease-in-out infinite; }
+  .np-float.f2 { animation-delay: -1.3s; } .np-float.f3 { animation-delay: -2.6s; }
+  @keyframes np-swing { 0%, 100% { transform: rotate(-7deg); } 50% { transform: rotate(7deg); } }
+  /* มือหมุนวาล์วขยับนิดเดียวแล้วติด -- ถูกล็อกไว้ */
+  @keyframes np-jiggle { 0%, 60%, 100% { transform: rotate(0); } 66% { transform: rotate(10deg); } 72% { transform: rotate(-4deg); } 78% { transform: rotate(6deg); } 84% { transform: rotate(0); } }
+  @keyframes np-current { to { stroke-dashoffset: -16; } }
+  @keyframes np-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+  @media (prefers-reduced-motion: reduce) {
+    .np-lock, .np-wheel, .np-current, .np-float { animation: none; }
+  }
   </style>
 {% endblock %}
 {% block content %}
@@ -18,23 +34,63 @@
         <h1 id="no-permission-title"
             class="text-xl font-bold text-white sm:text-2xl">ยังไม่ได้รับสิทธิ์ใช้งานเมนู</h1>
       </div>
-      <div class="px-5 py-8 text-center sm:px-8 sm:py-10">
-        <div class="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-brand-50 text-brand-700"
-             aria-hidden="true">
-          <svg class="h-8 w-8"
-               fill="none"
-               viewBox="0 0 24 24"
-               stroke="currentColor"
-               stroke-width="1.8">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 00-9 0v3.75m-.75 0h10.5A2.25 2.25 0 0119.5 12.75v6A2.25 2.25 0 0117.25 21H6.75a2.25 2.25 0 01-2.25-2.25v-6a2.25 2.25 0 012.25-2.25z" />
-          </svg>
-        </div>
-        <p class="mx-auto mt-5 max-w-xl text-sm leading-6 text-gray-600 sm:text-base">
+      <div class="px-5 pb-8 pt-3 text-center sm:px-8 sm:pb-10 sm:pt-4">
+        {# ภาพตกแต่ง -- ข้อความจริงอยู่ด้านล่าง จึง aria-hidden #}
+        <svg class="mx-auto block h-auto w-full max-w-[520px]" viewBox="0 0 480 240" aria-hidden="true" focusable="false">
+          <circle cx="240" cy="120" r="110" fill="#ECFBF5"/>
+          <circle cx="240" cy="120" r="82" fill="#D1F5E6" opacity=".55"/>
+          <g class="np-float"><circle cx="60" cy="50" r="6" fill="#f59e0b"/><circle cx="436" cy="206" r="5" fill="#38bdf8"/></g>
+          <g class="np-float f2"><circle cx="112" cy="22" r="3.5" fill="#38bdf8"/><circle cx="450" cy="40" r="6" fill="#fbbf24"/><circle cx="32" cy="190" r="4" fill="#fbbf24"/></g>
+          <g class="np-float f3"><circle cx="404" cy="20" r="3.5" fill="#f97316"/><circle cx="64" cy="128" r="3" fill="#0284c7"/></g>
+          <ellipse cx="240" cy="226" rx="170" ry="8" fill="#0f172a" opacity=".07"/>
+
+          {# ท่อน้ำเข้าวาล์ว #}
+          <rect x="0" y="120" width="150" height="24" fill="#0284c7"/>
+          <rect x="0" y="120" width="150" height="7" fill="#38bdf8"/>
+          <rect x="0" y="138" width="150" height="6" fill="#0369a1"/>
+          <rect x="60" y="114" width="12" height="36" rx="3" fill="#075985"/>
+          <rect x="150" y="110" width="40" height="44" rx="6" fill="#075985"/>
+          <rect x="190" y="120" width="40" height="24" fill="#0284c7"/>
+          <rect x="190" y="120" width="40" height="7" fill="#38bdf8"/>
+          <rect x="166" y="86" width="8" height="26" fill="#475569"/>
+          {# มือหมุนวาล์ว + แม่กุญแจคล้อง #}
+          <g class="np-wheel">
+            <circle cx="170" cy="78" r="20" fill="none" stroke="#006767" stroke-width="6"/>
+            <g stroke="#006767" stroke-width="3.5"><line x1="150" y1="78" x2="190" y2="78"/><line x1="170" y1="58" x2="170" y2="98"/></g>
+            <circle cx="170" cy="78" r="5" fill="#0A7A4F"/>
+          </g>
+          <g class="np-lock">
+            <path d="M184 92 v-6 a8 8 0 0 1 16 0 v6" fill="none" stroke="#64748b" stroke-width="4"/>
+            <rect x="178" y="92" width="28" height="24" rx="5" fill="#f59e0b"/>
+            <rect x="178" y="92" width="28" height="8" rx="4" fill="#fbbf24"/>
+            <circle cx="192" cy="104" r="3" fill="#92400e"/><rect x="190.5" y="105" width="3" height="6" rx="1.5" fill="#92400e"/>
+          </g>
+
+          {# ตู้ไฟ ฝาปิด คล้องแม่กุญแจ + สายไฟส้ม #}
+          <path d="M480 190 C440 196 410 176 392 164" fill="none" stroke="#d97706" stroke-width="7" stroke-linecap="round"/>
+          <path d="M480 190 C440 196 410 176 392 164" fill="none" stroke="#f97316" stroke-width="4" stroke-linecap="round"/>
+          <path class="np-current" d="M478 190 C440 196 412 178 396 167" fill="none" stroke="#fef3c7" stroke-width="2" stroke-linecap="round"/>
+          <path d="M300 44 V70 M318 44 V70" stroke="#f59e0b" stroke-width="3" stroke-linecap="round"/>
+          <rect x="278" y="68" width="122" height="100" rx="10" fill="#d97706"/>
+          <rect x="278" y="68" width="114" height="100" rx="10" fill="#fbbf24"/>
+          <rect x="290" y="80" width="90" height="76" rx="6" fill="#fde68a"/>
+          <path d="M335 98 l-9 18 h10 l-7 18 l17 -23 h-10 l7 -13 z" fill="#b45309" opacity=".55"/>
+          {# ห่วงคล้องที่ฝาตู้ #}
+          <rect x="376" y="110" width="12" height="14" rx="3" fill="#64748b"/>
+          <g class="np-lock l2">
+            <path d="M376 124 v-6 a6 6 0 0 1 12 0 v6" fill="none" stroke="#64748b" stroke-width="3.5"/>
+            <rect x="370" y="124" width="24" height="21" rx="5" fill="#006767"/>
+            <rect x="370" y="124" width="24" height="7" rx="3.5" fill="#0C8F5E"/>
+            <circle cx="382" cy="135" r="2.6" fill="#ECFBF5"/><rect x="380.7" y="136" width="2.6" height="5" rx="1.3" fill="#ECFBF5"/>
+          </g>
+        </svg>
+
+        <p class="mx-auto mt-2 max-w-xl text-sm leading-6 text-gray-700 sm:text-base">
           คุณยังไม่ได้รับสิทธิ์ใช้งานเมนูในระบบ
           ค่าน้ำประปา–ค่าไฟฟ้า
         </p>
         <p class="mx-auto mt-2 max-w-xl text-sm leading-6 text-gray-500">
-          กรุณาติดต่อผู้ดูแลระบบเพื่อกำหนดกลุ่มและสิทธิ์เมนูให้กับบัญชีของคุณ
+          <a href="https://erpcore.swu.ac.th/incd/login/" class="font-semibold text-brand-700 underline underline-offset-4 hover:text-brand-600 focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500">ติดต่อผู้ดูแลระบบ</a>เพื่อขอกำหนดกลุ่มและสิทธิ์เมนูให้กับบัญชีของคุณ
         </p>
         {% comment %} <div class="mx-auto mt-6 max-w-md rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-left">
           <div class="text-xs font-medium text-gray-500">บัญชีผู้ใช้งาน</div>
@@ -45,7 +101,7 @@
         <form method="post" action="{% url 'logout' %}" class="mt-6">
           {% csrf_token %}
           <button type="submit"
-                  class="inline-flex w-full items-center justify-center rounded-lg bg-brand-500 px-5 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 sm:w-auto">
+                  class="inline-flex w-full items-center justify-center rounded-lg bg-brand-500 px-5 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-brand-600 focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 sm:w-auto">
             ออกจากระบบ
           </button>
         </form>
