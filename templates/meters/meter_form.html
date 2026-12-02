@@ -216,122 +216,98 @@
         {% endif %}
 
         {# ================= การคิดเงิน ================= #}
-        <h2 class="border-t border-gray-200 pt-4 text-sm font-semibold text-gray-900 sm:pt-5">การคิดเงิน</h2>
-
         {% comment %}
-          CT และราคาต่อหน่วย -- ตัวคูณ = ปฐมภูมิ / 5 มิเตอร์น้ำไม่มี CT (view บังคับ Ct_flag = 0)
-          ตัวอย่างการคิดและ #ctSummary มาจาก meter_form.js ไม่มี JS ฟอร์มยังส่งค่าได้ครบ
-          การเปลี่ยนมีผลกับเลขอ่านที่บันทึกหลังจากนี้ ยอดรอบที่บันทึกแล้วไม่เปลี่ยน (snapshot ในแถวเลขอ่าน)
+          หน่วยงาน / CT / ค่าสูญเสีย / ราคาต่อหน่วย -- ยอดบิลคิดจากค่าตรงนี้ (meters/services/billing.py)
+          ไม่ได้ดูว่าใครเป็นคนบันทึกเลขอ่าน มิเตอร์น้ำไม่มี CT และไม่คิดค่าสูญเสีย (view บังคับ)
+          แสดงทุกช่องไว้เสมอ ไม่พับ -- ผู้ใช้ต้องเห็นว่าตั้งค่าการคิดเงินได้ที่หน้านี้ (ผู้ใช้ตัดสิน 2026-12-02)
+          #ctField/#ctDetail/#ctExample/#ctSummary/#unitPriceInput/#ownerField/#lossField ถูกอ้างใน meter_form.js
         {% endcomment %}
+        <div class="border-t border-gray-200 pt-4 sm:pt-5">
+          <h2 class="text-sm font-semibold text-gray-900">การคิดเงิน</h2>
+          <p class="mt-0.5 text-xs text-gray-500">เปลี่ยนแล้วมีผลกับเลขอ่านที่บันทึกหลังจากนี้ ยอดที่บันทึกไปแล้วไม่เปลี่ยน</p>
+        </div>
 
-        {% comment %}
-          หน่วยงานเจ้าของมิเตอร์ -- กำหนดค่าสูญเสียเริ่มต้น (ยั่งยืน 2%) และ Document Type ในไฟล์ตั้งหนี้
-          ยอดบิลคิดจากค่าที่ตั้งตรงนี้ ไม่ได้ดูว่าใครเป็นคนบันทึกเลขอ่าน (meters/services/billing.py)
-        {% endcomment %}
-        <fieldset id="ownerField">
-          <legend class="sr-only">หน่วยงานเจ้าของมิเตอร์</legend>
-          <div class="grid grid-cols-1 gap-2 py-4 sm:grid-cols-[160px_minmax(0,1fr)] sm:gap-4">
-            <div aria-hidden="true">
-              <p class="text-sm font-medium text-gray-900">หน่วยงาน</p>
-              <p class="text-xs text-gray-500">เจ้าของมิเตอร์ / ผู้ตั้งหนี้</p>
-            </div>
-            <div>
-              <div class="inline-grid grid-cols-2 gap-1 rounded-lg bg-gray-100 p-1">
+        <div id="billingFields">
+          <fieldset id="ownerField">
+            <legend class="sr-only">หน่วยงานเจ้าของมิเตอร์</legend>
+            <div class="grid grid-cols-1 gap-2 py-4 sm:grid-cols-[160px_minmax(0,1fr)] sm:items-center sm:gap-4">
+              <p class="text-sm font-medium text-gray-900" aria-hidden="true">หน่วยงาน</p>
+              <div class="inline-grid w-fit shrink-0 grid-cols-2 gap-1 whitespace-nowrap rounded-lg bg-gray-100 p-1">
                 {% for code, label in owner_choices %}
                 <label class="cursor-pointer rounded-md px-4 py-1.5 text-center text-sm text-gray-600 has-[:checked]:bg-white has-[:checked]:font-semibold has-[:checked]:text-gray-900 has-[:checked]:shadow-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand-500">
-                  <input type="radio" name="owner_unit" value="{{ code }}" {% if loss.owner_unit == code %}checked{% endif %}
-                         class="sr-only">
-                  {{ label|cut:"ส่วนพัฒนา" }}
+                  <input type="radio" name="owner_unit" value="{{ code }}" {% if loss.owner_unit == code %}checked{% endif %} class="sr-only">
+                  {{ label }}
                 </label>
                 {% endfor %}
               </div>
-              <p class="mt-1.5 text-xs text-gray-500">ยั่งยืนคิดค่าสูญเสียไฟฟ้า {{ default_loss_sustain|floatformat:"-2" }}% และใช้ Document Type 61 ในไฟล์ตั้งหนี้ กายภาพใช้ DR</p>
             </div>
-          </div>
-        </fieldset>
+          </fieldset>
 
-        {% if not meter_id or meter.Meter_type_cd == 8 %}
-        <fieldset id="ctField" class="{% if not meter_id and meter.Meter_type_cd != 8 %}hidden{% endif %}">
-          <legend class="sr-only">หม้อแปลงกระแส (CT)</legend>
-          <div class="grid grid-cols-1 gap-2 py-4 sm:grid-cols-[160px_minmax(0,1fr)] sm:gap-4">
-            <div aria-hidden="true">
-              <p class="text-sm font-medium text-gray-900">CT</p>
-              <p class="text-xs text-gray-500">หม้อแปลงกระแส เฉพาะมิเตอร์ไฟ</p>
-            </div>
-            <div>
-              <div class="inline-grid grid-cols-2 gap-1 rounded-lg bg-gray-100 p-1">
-                <label class="cursor-pointer rounded-md px-4 py-1.5 text-center text-sm text-gray-600 has-[:checked]:bg-white has-[:checked]:font-semibold has-[:checked]:text-gray-900 has-[:checked]:shadow-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand-500">
-                  <input type="radio" name="ct_flag" value="0" {% if not ct.ct_flag %}checked{% endif %} class="sr-only">
-                  ไม่มี CT
-                </label>
-                <label class="cursor-pointer rounded-md px-4 py-1.5 text-center text-sm text-gray-600 has-[:checked]:bg-white has-[:checked]:font-semibold has-[:checked]:text-amber-800 has-[:checked]:shadow-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand-500">
-                  <input type="radio" name="ct_flag" value="1" {% if ct.ct_flag %}checked{% endif %} class="sr-only">
-                  มี CT
-                </label>
-              </div>
-              <p class="mt-1.5 text-xs text-gray-500">ไม่มี CT = เลขหน้าปัดคือหน่วยจริง  มี CT = ผลต่างหน้าปัด × ตัวคูณ</p>
-
-              <div id="ctDetail" class="mt-3 flex flex-col gap-3 sm:flex-row sm:items-start {% if not ct.ct_flag %}hidden{% endif %}">
-                <div class="sm:w-44">
-                  <label for="ctPrimarySelect" class="mb-1 block text-xs font-medium text-gray-600">อัตรา CT</label>
+          {% if not meter_id or meter.Meter_type_cd == 8 %}
+          <fieldset id="ctField" class="border-t border-gray-100 {% if not meter_id and meter.Meter_type_cd != 8 %}hidden{% endif %}">
+            <legend class="sr-only">หม้อแปลงกระแส (CT)</legend>
+            <div class="grid grid-cols-1 gap-2 py-4 sm:grid-cols-[160px_minmax(0,1fr)] sm:gap-4">
+              <p class="text-sm font-medium text-gray-900 sm:pt-1.5" aria-hidden="true">CT</p>
+              <div class="flex flex-col gap-3 sm:flex-row sm:items-start">
+                <div class="inline-grid w-fit shrink-0 grid-cols-2 gap-1 whitespace-nowrap rounded-lg bg-gray-100 p-1">
+                  <label class="cursor-pointer rounded-md px-4 py-1.5 text-center text-sm text-gray-600 has-[:checked]:bg-white has-[:checked]:font-semibold has-[:checked]:text-gray-900 has-[:checked]:shadow-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand-500">
+                    <input type="radio" name="ct_flag" value="0" {% if not ct.ct_flag %}checked{% endif %} class="sr-only">
+                    ไม่มี CT
+                  </label>
+                  <label class="cursor-pointer rounded-md px-4 py-1.5 text-center text-sm text-gray-600 has-[:checked]:bg-white has-[:checked]:font-semibold has-[:checked]:text-amber-800 has-[:checked]:shadow-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand-500">
+                    <input type="radio" name="ct_flag" value="1" {% if ct.ct_flag %}checked{% endif %} class="sr-only">
+                    มี CT
+                  </label>
+                </div>
+                <div id="ctDetail" class="flex flex-wrap items-center gap-2 {% if not ct.ct_flag %}hidden{% endif %}">
+                  <label for="ctPrimarySelect" class="sr-only">อัตรา CT</label>
                   <select name="ct_primary" id="ctPrimarySelect"
-                          class="w-full rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-base text-gray-700 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-200 sm:py-2 sm:text-sm">
+                          class="w-36 rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-base text-gray-700 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-200 sm:py-2 sm:text-sm">
                     {% for p in ct_primary_options %}
                       <option value="{{ p }}" {% if ct.ct_primary == p %}selected{% endif %}>{{ p }}/{{ ct_secondary }}</option>
                     {% endfor %}
                     <option value="other" {% if ct.is_other %}selected{% endif %}>อื่น ๆ (ระบุเอง)</option>
                   </select>
-                  <div id="ctOtherWrap" class="mt-2 flex items-center gap-2 {% if not ct.is_other %}hidden{% endif %}">
+                  <div id="ctOtherWrap" class="flex items-center gap-2 {% if not ct.is_other %}hidden{% endif %}">
                     <label for="ctOtherInput" class="sr-only">อัตรา CT ด้านปฐมภูมิ</label>
                     <input type="text" inputmode="numeric" name="ct_primary_other" id="ctOtherInput" autocomplete="off"
                            value="{% if ct.is_other %}{{ ct.ct_primary|default_if_none:'' }}{% endif %}" placeholder="1000"
-                           class="w-full rounded-lg border border-gray-200 px-3 py-2.5 text-right text-base focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-200 sm:py-2 sm:text-sm">
+                           class="w-24 rounded-lg border border-gray-200 px-3 py-2.5 text-right text-base focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-200 sm:py-2 sm:text-sm">
                     <span class="shrink-0 text-sm text-gray-500">/ {{ ct_secondary }}</span>
                   </div>
-                </div>
-                <div class="flex-1 border-l-2 border-amber-400 pl-3 sm:mt-5" aria-live="polite">
-                  <p class="text-xs text-gray-500">ตัวอย่างการคิด</p>
-                  <p id="ctExample" class="text-sm font-medium text-gray-900"
-                     data-secondary="{{ ct_secondary }}">{% if ct.ct_flag and ct.multiplier %}หน้าปัดหมุนไป 10 หน่วย = คิดเงิน {% widthratio ct.multiplier 1 10 %} หน่วย (×{{ ct.multiplier|floatformat:"-2" }}){% endif %}</p>
+                  <span id="ctExample" class="text-sm font-medium text-amber-800" data-secondary="{{ ct_secondary }}">{% if ct.ct_flag and ct.multiplier %}×{{ ct.multiplier|floatformat:"-2" }}{% endif %}</span>
                 </div>
               </div>
             </div>
-          </div>
-        </fieldset>
+          </fieldset>
 
-        {# ค่าสูญเสีย -- เฉพาะมิเตอร์ไฟ ซ่อน/ปิดพร้อม #ctField (meter_form.js) #}
-        <div id="lossField" class="grid grid-cols-1 gap-2 border-t border-gray-100 py-4 sm:grid-cols-[160px_minmax(0,1fr)] sm:gap-4 {% if not meter_id and meter.Meter_type_cd != 8 %}hidden{% endif %}">
-          <div>
+          {# ค่าสูญเสีย -- เฉพาะมิเตอร์ไฟ meter_form.js แสดงเมื่อเลือกยั่งยืน หรือมีค่าตั้งไว้แล้ว #}
+          <div id="lossField" class="grid grid-cols-1 gap-2 border-t border-gray-100 py-4 sm:grid-cols-[160px_minmax(0,1fr)] sm:items-center sm:gap-4 {% if not meter_id and meter.Meter_type_cd != 8 %}hidden{% endif %}">
             <label for="lossPctInput" class="text-sm font-medium text-gray-900">ค่าสูญเสีย</label>
-            <p class="text-xs text-gray-500">% บวกเพิ่มจากผลต่างหน้าปัด</p>
-          </div>
-          <div>
             <div class="flex items-center gap-2">
               <input type="text" inputmode="decimal" name="loss_pct" id="lossPctInput" autocomplete="off"
                      value="{{ loss.loss_input }}" data-confirm-field="ค่าสูญเสีย (%)"
-                     data-default-sus="{{ default_loss_sustain }}"
-                     placeholder="ค่าเริ่มต้นตามหน่วยงาน"
-                     class="w-full rounded-lg border border-gray-200 px-3 py-2.5 text-right text-base tabular-nums placeholder:text-gray-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-200 sm:max-w-[120px] sm:py-2 sm:text-sm">
-              <span class="text-sm text-gray-500">%</span>
+                     data-default-sus="{{ default_loss_sustain }}" placeholder="0"
+                     class="w-24 rounded-lg border border-gray-200 px-3 py-2.5 text-right text-base tabular-nums placeholder:text-gray-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-200 sm:py-2 sm:text-sm">
+              <span class="text-sm text-gray-500">% ของผลต่างหน้าปัด</span>
             </div>
-            <p id="lossExample" class="mt-1.5 text-xs text-gray-500" aria-live="polite">เว้นว่าง = ยั่งยืน {{ default_loss_sustain|floatformat:"-2" }}% กายภาพ 0%</p>
           </div>
-        </div>
-        {% endif %}
+          {% endif %}
 
-        <div class="grid grid-cols-1 gap-2 border-t border-gray-100 py-4 sm:grid-cols-[160px_minmax(0,1fr)] sm:gap-4">
-          <div>
+          <div class="grid grid-cols-1 gap-2 border-t border-gray-100 py-4 sm:grid-cols-[160px_minmax(0,1fr)] sm:items-center sm:gap-4">
             <label for="unitPriceInput" class="text-sm font-medium text-gray-900">ราคาต่อหน่วย</label>
-            <p class="text-xs text-gray-500">บาท เว้นว่าง = ค่าเริ่มต้น</p>
+            <div class="flex items-center gap-2">
+              <input type="text" inputmode="decimal" name="unit_price" id="unitPriceInput" autocomplete="off"
+                     value="{{ unit_price_input }}" data-confirm-field="ราคาต่อหน่วย (บาท)"
+                     data-default-water="{{ default_price_water }}" data-default-electric="{{ default_price_electric }}"
+                     placeholder="ค่าเริ่มต้น {% if meter.Meter_type_cd == 8 %}{{ default_price_electric }}{% else %}{{ default_price_water }}{% endif %}"
+                     class="w-36 rounded-lg border border-gray-200 px-3 py-2.5 text-right text-base tabular-nums placeholder:text-gray-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-200 sm:py-2 sm:text-sm">
+              <span class="text-sm text-gray-500">บาท</span>
+            </div>
           </div>
-          <div>
-            <input type="text" inputmode="decimal" name="unit_price" id="unitPriceInput" autocomplete="off"
-                   value="{{ unit_price_input }}" data-confirm-field="ราคาต่อหน่วย (บาท)"
-                   data-default-water="{{ default_price_water }}" data-default-electric="{{ default_price_electric }}"
-                   placeholder="ค่าเริ่มต้น {% if meter.Meter_type_cd == 8 %}{{ default_price_electric }}{% else %}{{ default_price_water }}{% endif %}"
-                   class="w-full rounded-lg border border-gray-200 px-3 py-2.5 text-right text-base tabular-nums placeholder:text-gray-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-200 sm:max-w-[200px] sm:py-2 sm:text-sm">
-            <p class="mt-1.5 text-xs text-gray-500">ค่าเริ่มต้น น้ำ {{ default_price_water }} ไฟ {{ default_price_electric }} บาท/หน่วย การเปลี่ยน CT หรือราคามีผลกับเลขอ่านที่บันทึกหลังจากนี้ ยอดรอบที่บันทึกแล้วไม่เปลี่ยน</p>
-          </div>
+
+          {# ตัวอย่างการคิดรวมทุกค่า (meter_form.js) -- ไม่มี JS ไม่แสดง #}
+          <p id="billingExample" class="hidden border-t border-gray-100 py-3 text-sm text-gray-600" aria-live="polite"></p>
         </div>
         <input type="hidden" id="ctSummary" data-confirm-field="การคิดหน่วย"
                value="{% if ct.ct_flag %}มี CT {{ ct.ct_primary }}/{{ ct_secondary }} (×{{ ct.multiplier|floatformat:'-2' }}){% else %}ไม่มี CT (×1){% endif %}">

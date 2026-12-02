@@ -376,36 +376,52 @@
 })();
 
 // ---------------------------------------------------------------------------
-// CT และราคาต่อหน่วย (meter_form.html #ctField) -- ตัวคูณ = ปฐมภูมิ / ทุติยภูมิ (5)
-// แสดงตัวอย่างการคิดทันทีที่เลือก ให้เห็นถ้าตั้งผิด และเขียนสรุปลง #ctSummary
-// ซึ่ง confirm_submit.js เอาไปแสดงในกล่องยืนยันก่อนบันทึก
-// ไม่มี JS: ช่องอัตรา CT แสดงตามค่าจาก server และ view ตรวจซ้ำทุกค่าอยู่แล้ว
+// การคิดเงิน (meter_form.html #billingFields): หน่วยงาน / CT / ค่าสูญเสีย / ราคาต่อหน่วย
+//  - ค่าสูญเสียแสดงเฉพาะมิเตอร์ไฟที่เป็นยั่งยืน หรือมีค่าตั้งไว้แล้ว เลือกยั่งยืนแล้วช่องว่าง -> เติม 2
+//    (server ใช้กติกาเดียวกันตอนช่องว่าง: billing.parse_loss_settings)
+//  - ตัวอย่างการคิดรวมทุกค่าใน #billingExample และสรุป CT ลง #ctSummary ให้กล่องยืนยัน (confirm_submit.js)
+// ไม่มี JS: ทุกช่องแสดงไว้ และ view ตรวจซ้ำทุกค่าอยู่แล้ว
 // ---------------------------------------------------------------------------
 (function () {
+  const fields = document.getElementById('billingFields');
+  if (!fields) return;
   const field = document.getElementById('ctField');
   const summary = document.getElementById('ctSummary');
   const priceInput = document.getElementById('unitPriceInput');
   const typeSelect = document.getElementById('meterTypeSelect');
-  if (!field && !priceInput) return;
-
   const detail = document.getElementById('ctDetail');
   const primarySelect = document.getElementById('ctPrimarySelect');
   const otherWrap = document.getElementById('ctOtherWrap');
   const otherInput = document.getElementById('ctOtherInput');
-  const example = document.getElementById('ctExample');
-  const secondary = example ? parseInt(example.dataset.secondary || '5', 10) : 5;
+  const ctExample = document.getElementById('ctExample');
+  const ownerField = document.getElementById('ownerField');
+  const lossField = document.getElementById('lossField');
+  const lossInput = document.getElementById('lossPctInput');
+  const example = document.getElementById('billingExample');
+  const secondary = ctExample ? parseInt(ctExample.dataset.secondary || '5', 10) : 5;
 
   const fmt = (n) => n.toLocaleString('th-TH', { maximumFractionDigits: 2 });
+  const money = (n) => n.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const isElectric = () => (typeSelect ? typeSelect.value === '8' : !!field);
   const hasCt = () => {
     const checked = field && field.querySelector('input[name="ct_flag"]:checked');
     return !!checked && checked.value === '1';
+  };
+  const owner = () => {
+    const checked = ownerField && ownerField.querySelector('input[name="owner_unit"]:checked');
+    return checked ? checked.value : 'PHY';
   };
   const primary = () => {
     if (!primarySelect) return null;
     const raw = primarySelect.value === 'other' ? (otherInput ? otherInput.value : '') : primarySelect.value;
     const n = parseInt(String(raw).replace(/,/g, ''), 10);
     return Number.isFinite(n) ? n : null;
+  };
+  const lossPct = () => {
+    if (!lossInput) return 0;
+    const raw = lossInput.value.trim();
+    if (raw === '') return owner() === 'SUS' ? parseFloat(lossInput.dataset.defaultSus) : 0;
+    return parseFloat(raw);
   };
 
   const sync = () => {
@@ -420,53 +436,45 @@
     if (otherWrap) otherWrap.classList.toggle('hidden', !(ct && primarySelect && primarySelect.value === 'other'));
 
     const p = primary();
+    const mul = ct && p && p > secondary ? p / secondary : 1;
     let text = 'ไม่มี CT (×1)';
     if (ct) {
-      if (p && p > secondary) {
-        const mul = p / secondary;
-        if (example) example.textContent = 'หน้าปัดหมุนไป 10 หน่วย = คิดเงิน ' + fmt(10 * mul) + ' หน่วย (×' + fmt(mul) + ')';
+      if (mul !== 1) {
+        if (ctExample) ctExample.textContent = '×' + fmt(mul);
         text = 'มี CT ' + p + '/' + secondary + ' (×' + fmt(mul) + ')';
       } else {
-        if (example) example.textContent = 'กรอกอัตราปฐมภูมิมากกว่า ' + secondary;
+        if (ctExample) ctExample.textContent = 'ต้องมากกว่า ' + secondary;
         text = 'มี CT (ยังไม่ระบุอัตรา)';
       }
     }
-    if (summary) {
-      summary.value = electric ? text : 'มิเตอร์น้ำ (ไม่มี CT)';
-    }
-    if (priceInput) {
-      priceInput.placeholder = 'ค่าเริ่มต้น ' + (electric ? priceInput.dataset.defaultElectric : priceInput.dataset.defaultWater);
-    }
-    syncLoss(electric, ct && p && p > secondary ? p / secondary : 1);
-  };
+    if (summary) summary.value = electric ? text : 'มิเตอร์น้ำ (ไม่มี CT)';
 
-  // ---------- หน่วยงาน / ค่าสูญเสีย (#ownerField, #lossField) ----------
-  // เลือกยั่งยืนแล้วช่องค่าสูญเสียว่าง -> เติมค่าเริ่มต้น (2) ให้เห็น / กลับเป็นกายภาพ -> ล้างค่าที่เติมไว้
-  // server ใช้กติกาเดียวกันตอนช่องว่าง (billing.parse_loss_settings) ไม่มี JS จึงยังได้ค่าถูก
-  const ownerField = document.getElementById('ownerField');
-  const lossField = document.getElementById('lossField');
-  const lossInput = document.getElementById('lossPctInput');
-  const lossExample = document.getElementById('lossExample');
-  const owner = () => {
-    const checked = ownerField && ownerField.querySelector('input[name="owner_unit"]:checked');
-    return checked ? checked.value : 'PHY';
-  };
-  function syncLoss(electric, mul) {
-    if (!lossField) return;
-    lossField.classList.toggle('hidden', !electric);
-    if (lossInput) lossInput.disabled = !electric;
-    if (!lossExample || !lossInput) return;
-    const raw = lossInput.value.trim();
-    const pct = raw === '' ? (owner() === 'SUS' ? parseFloat(lossInput.dataset.defaultSus) : 0) : parseFloat(raw);
-    if (!Number.isFinite(pct)) {
-      lossExample.textContent = 'กรอกเป็นตัวเลข เช่น 2';
+    // ค่าสูญเสีย: กายภาพที่ไม่ได้ตั้งค่าไว้ ไม่ต้องเห็นช่องนี้
+    const rawLoss = lossInput ? lossInput.value.trim() : '';
+    const showLoss = electric && (owner() === 'SUS' || (rawLoss !== '' && parseFloat(rawLoss) !== 0));
+    if (lossField) lossField.classList.toggle('hidden', !showLoss);
+    if (lossInput) lossInput.disabled = !showLoss;
+
+    const defaultPrice = parseFloat(electric ? priceInput.dataset.defaultElectric : priceInput.dataset.defaultWater);
+    if (priceInput) priceInput.placeholder = 'ค่าเริ่มต้น ' + fmt(defaultPrice);
+
+    if (!example) return;
+    const pct = showLoss ? lossPct() : 0;
+    const price = priceInput && priceInput.value.trim() !== '' ? parseFloat(priceInput.value.replace(/,/g, '')) : defaultPrice;
+    if (!Number.isFinite(pct) || !Number.isFinite(price) || (ct && mul === 1)) {
+      example.classList.add('hidden');
       return;
     }
-    const units = Math.round((100 + pct) * mul * 100) / 100;
-    lossExample.textContent = pct
-      ? 'หน้าปัดหมุนไป 100 หน่วย = คิดเงิน ' + fmt(units) + ' หน่วย (สูญเสีย ' + fmt(pct) + '%' + (mul !== 1 ? ' แล้ว ×' + fmt(mul) : '') + ')'
-      : 'ไม่คิดค่าสูญเสีย';
-  }
+    // ปัดหน่วยสูญเสียก่อนคูณ CT เหมือน billing.compute_reading
+    const loss = Math.round(100 * pct) / 100;
+    const units = Math.round((100 + loss) * mul * 100) / 100;
+    const steps = ['หน้าปัดหมุนไป 100'];
+    if (pct) steps.push('+ สูญเสีย ' + fmt(pct) + '%');
+    if (mul !== 1) steps.push('× ' + fmt(mul));
+    example.textContent = 'ตัวอย่าง: ' + steps.join(' ') + ' = ' + fmt(units) + ' หน่วย × ' + money(price) + ' = ' + money(units * price) + ' บาท';
+    example.classList.remove('hidden');
+  };
+
   if (ownerField && lossInput) {
     ownerField.addEventListener('change', () => {
       const def = lossInput.dataset.defaultSus;
@@ -475,11 +483,11 @@
       if (owner() === 'PHY' && v !== '' && parseFloat(v) === parseFloat(def)) lossInput.value = '';
       sync();
     });
+  } else if (ownerField) {
+    ownerField.addEventListener('change', sync);
   }
-  if (lossInput) lossInput.addEventListener('input', sync);
-
+  [lossInput, otherInput, priceInput].forEach((el) => { if (el) el.addEventListener('input', sync); });
   if (field) field.addEventListener('change', sync);
-  if (otherInput) otherInput.addEventListener('input', sync);
   if (typeSelect) typeSelect.addEventListener('change', sync);
   sync();
 })();

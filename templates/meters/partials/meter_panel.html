@@ -45,7 +45,7 @@
         </svg>
         <span class="font-medium">ข้อมูลเครื่อง</span>
         <span class="ml-auto truncate text-xs text-gray-500">
-          {% if meter %}Meter_id #{{ meter.Meter_id }}{% if prefix == "electric" and meter.Phase_type %}, {{ meter.Phase_type }}{% endif %}{% endif %}
+          {% if prefix == "electric" and meter.Phase_type %}{{ meter.Phase_type }}{% endif %}
         </span>
       </summary>
       <div class="space-y-3 px-4 pb-4 sm:px-5">

@@ -19,7 +19,7 @@
     <h1 class="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-gray-900">
       <span class="sr-only">แก้ไขมิเตอร์</span>
       <span class="font-mono text-3xl font-semibold tracking-tight sm:text-4xl">{{ subarea.SubArea_id }}</span>
-      <span class="text-base font-normal text-gray-600">{{ subarea.Area_name|default:"—" }} · {{ subarea.SubArea_name|default:"—" }}</span>
+      <span class="text-base font-normal text-gray-600">{{ place_label }}</span>
     </h1>
   </header>
 
@@ -82,7 +82,8 @@
       {% if period_saved %}
         รอบนี้บันทึกเลขอ่านไว้แล้ว แก้แล้วกดบันทึกจะเขียนทับของเดิม
       {% elif prev_period_label %}
-        รอบนี้ยังไม่มีเลขอ่าน เลขก่อนดึงจากเลขหลังรอบ {{ prev_period_label }}
+        {# รอบที่ดึงเลขก่อนมาบอกไว้ใต้ช่องเลขก่อนของแต่ละแผงแล้ว ไม่ต้องซ้ำตรงนี้ #}
+        รอบนี้ยังไม่มีเลขอ่าน
       {% else %}
         รอบนี้ยังไม่มีเลขอ่าน และไม่พบเลขของรอบก่อนหน้า กรอกเลขก่อนเอง
       {% endif %}

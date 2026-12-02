@@ -81,6 +81,20 @@ def _reading_inputs(prefix, meter, readings, history, posted):
     return {'before': '' if prev is None else prev, 'after': '', 'prefilled': prev is not None}
 
 
+def _place_label(area_name, subarea_name):
+    """
+    ชื่อพื้นที่บนหัวหน้า -- ชื่อพื้นที่ย่อยมักมีชื่ออาคารอยู่แล้ว เช่น
+    Area "ภายในโรงอาหารโภชนาคารสีเขียว ชั้น 1" / SubArea "โรงอาหารโภชนาคารสีเขียว ชั้น 1 (ล็อคที่ 11)"
+    ต่อกันตรงๆ ชื่อเดียวกันขึ้นสองรอบ จึงแสดงเฉพาะพื้นที่ย่อยเมื่อมีชื่ออาคารอยู่ในนั้นแล้ว
+    """
+    area = (area_name or '').strip()
+    sub = (subarea_name or '').strip()
+    core = area.removeprefix('ภายใน').strip()
+    if sub and (not area or (core and core in sub)):
+        return sub
+    return ' · '.join(x for x in (area, sub) if x) or '—'
+
+
 def _edit_meter_context(data, year_be, month, errors, warnings=None, posted=None):
     """
     ประกอบ context ของหน้าแก้ไขมิเตอร์ -- แยกออกมาเป็นฟังก์ชันเพราะต้องใช้ 2 ที่
@@ -95,6 +109,7 @@ def _edit_meter_context(data, year_be, month, errors, warnings=None, posted=None
     electric_calc = _meter_calc(data['electric'], history)
     return {
         'subarea': data,
+        'place_label': _place_label(data.get('Area_name'), data.get('SubArea_name')),
         # หมายเหตุใต้แถบรอบบิล: รอบนี้มีแถวเลขอ่านแล้ว (บันทึกซ้ำ = เขียนทับ) หรือยัง
         # ถ้ายัง บอกว่าเลขก่อนดึงมาจากรอบไหน (เอาของมิเตอร์ตัวแรกที่มีประวัติ)
         'period_saved': any(readings.get(mid) for mid in meter_ids if mid),

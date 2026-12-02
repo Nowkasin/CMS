@@ -266,6 +266,11 @@ class MeterFormTests(NoDbTestCase):
         self.assertIn('name="owner_unit" value="SUS" checked', body)
         self.assertIn('value="1.50"', body)
         self.assertIn('id="lossField"', body)
+        # ส่วนการคิดเงินแสดงทุกช่องไว้เสมอ ไม่พับ
+        self.assertIn('<div id="billingFields">', body)
+        self.assertNotIn('billingEditBtn', body)
+        self.assertNotIn('Document Type', body)
+
 
     def test_bad_loss_blocks_save(self):
         req = make_request('post', '/meters/5/edit/', {
@@ -373,7 +378,9 @@ class EditMeterReadingTests(NoDbTestCase):
         self.assertIn('href="?year=2569&amp;month=12"', body)
         self.assertEqual(body.count('aria-current="page"'), 1)
         self.assertIn('รอบบิล พฤศจิกายน 2569', body)
-        self.assertIn('รอบนี้ยังไม่มีเลขอ่าน เลขก่อนดึงจากเลขหลังรอบ ตุลาคม 2569', body)
+        self.assertIn('รอบนี้ยังไม่มีเลขอ่าน', body)
+        self.assertIn('ดึงจากเลขหลังรอบ ตุลาคม 2569', body)     # บอกครั้งเดียวใต้ช่องเลขก่อน
+        self.assertNotIn('เลขก่อนดึงจากเลขหลังรอบ', body)
         # ชื่อช่อง/ID ที่ view, edit_meter.js และ tour.js ใช้
         for needle in ('id="waterEnable"', 'id="electricEnable"', 'id="waterFields"', 'id="electricFields"',
                        'name="water_enable"', 'name="electric_enable"', 'name="electric_meter_no"',
@@ -411,6 +418,18 @@ class EditMeterReadingTests(NoDbTestCase):
         resp, save_meters, save_reading = self.call(self.post(confirm_unusual='1'))
         self.assertEqual(resp.status_code, 302)
         save_reading.assert_called_once()
+
+
+class PlaceLabelTests(NoDbTestCase):
+    def test_drops_area_already_in_subarea_name(self):
+        self.assertEqual(dashboard_view._place_label('ภายในโรงอาหารโภชนาคารสีเขียว ชั้น 1',
+                                                     'โรงอาหารโภชนาคารสีเขียว ชั้น 1 (ล็อคที่ 11)'),
+                         'โรงอาหารโภชนาคารสีเขียว ชั้น 1 (ล็อคที่ 11)')
+
+    def test_keeps_both_when_different(self):
+        self.assertEqual(dashboard_view._place_label('อาคารนวัตกรรม', 'ร้านกาแฟ'), 'อาคารนวัตกรรม · ร้านกาแฟ')
+        self.assertEqual(dashboard_view._place_label(None, None), '—')
+        self.assertEqual(dashboard_view._place_label('อาคาร A', None), 'อาคาร A')
 
 
 class InvoiceRowTests(NoDbTestCase):

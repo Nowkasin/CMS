@@ -75,6 +75,10 @@ def _meter_side_info(meter):
     return info
 
 
+# ชื่อสั้นบนปุ่มเลือก (ชื่อเต็มอยู่ใน services.OWNER_LABELS ใช้ใน log/ป้าย)
+OWNER_SHORT = [('PHY', 'กายภาพ'), ('SUS', 'ยั่งยืน')]
+
+
 def meter_form(request, meter_id=None):
     """
     ฟอร์มเพิ่ม/แก้ไขมิเตอร์ตัวเดียว -- meter_id=None คือหน้าเพิ่มใหม่, มีค่าคือหน้าแก้ไข
@@ -225,7 +229,7 @@ def meter_form(request, meter_id=None):
         'ct_secondary': services.CT_SECONDARY,
         'unit_price_input': unit_price_input,
         'loss': loss,
-        'owner_choices': list(services.OWNER_LABELS.items()),
+        'owner_choices': OWNER_SHORT,
         'default_loss_sustain': services.DEFAULT_LOSS_PCT[services.OWNER_SUSTAIN],
         'default_price_water': services.DEFAULT_UNIT_PRICE[9],
         'default_price_electric': services.DEFAULT_UNIT_PRICE[8],
