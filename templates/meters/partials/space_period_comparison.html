@@ -1,0 +1,60 @@
+<section id="period-comparison" class="min-w-0 overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm" aria-labelledby="comparison-title">
+  <header class="px-5 pb-5 pt-6 sm:px-7 sm:pt-7">
+    <div class="flex flex-wrap items-center justify-between gap-4">
+      <h2 id="comparison-title" class="text-lg font-semibold text-gray-900">เปลี่ยนแปลงจากรอบก่อน</h2>
+      {% if comparison_previous_label %}<p class="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border border-brand-100 bg-brand-50 px-3 py-2 text-xs text-brand-700"><svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4m8-4v4M3 11h18"/></svg><span>รอบปิดล่าสุด <strong>{{ period_label }}</strong></span><span>เทียบกับ</span><strong>{{ comparison_previous_label }}</strong><span class="rounded-md border border-brand-100 bg-white px-2 py-1">ปิดรอบแล้วทั้งคู่</span></p>{% endif %}
+    </div>
+    {% if comparison_error %}<p role="alert" class="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{{ comparison_error }}</p>{% endif %}
+  </header>
+  {% if comparison %}
+  <div class="grid grid-cols-1 gap-4 px-5 pb-6 sm:grid-cols-2 sm:px-7 xl:grid-cols-4" aria-label="กรองตามการเปลี่ยนแปลง">
+    {% for card in comparison_cards %}<a href="{{ card.url }}" {% if card.active %}aria-current="true"{% endif %} class="flex min-h-32 flex-col justify-between rounded-xl border border-t-4 bg-gradient-to-br to-white p-5 shadow-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 {{ card.style }} {% if card.active %}ring-2 {{ card.active_style }}{% else %}hover:shadow-md{% endif %}">
+      <div class="flex items-center justify-between gap-3"><span class="text-sm font-medium">{{ card.label }}</span><span class="rounded-lg bg-white/80 p-2"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ card.icon }}"/></svg></span></div>
+      <div class="mt-4 flex flex-wrap items-end justify-between gap-2"><span class="text-3xl font-semibold tabular-nums">{{ card.count }} <span class="text-xs font-normal">รายการ</span></span>{% if card.active %}<span class="rounded-full bg-white px-2 py-1 text-xs font-medium">กำลังแสดง</span>{% endif %}</div>
+    </a>{% endfor %}
+  </div>
+  {% if comparison %}<p class="border-t border-gray-100 px-5 py-4 text-xs leading-relaxed text-gray-500 sm:px-7">เทียบด้วยรหัสพื้นที่ย่อยจากรายงานรอบปิด รายการที่เป็นยกเลิกครบ 4 ช่องไม่อยู่ในรายงาน จึงอาจปรากฏเป็นรายการเพิ่มหรือไม่พบในรอบล่าสุด โดยไม่ได้หมายถึงการเพิ่มหรือลบข้อมูลจริง</p>{% endif %}
+  {% elif comparison_previous_label %}
+  <a href="{% url 'space_period_comparison' %}" class="mx-5 mb-6 inline-flex rounded-lg border border-brand-100 bg-brand-50 px-4 py-2.5 text-sm font-semibold text-brand-700 hover:bg-brand-100 sm:mx-7">ลองเปรียบเทียบอีกครั้ง</a>
+  {% else %}<p class="px-5 pb-6 text-sm text-gray-500 sm:px-7">ยังไม่มีรอบก่อนสำหรับเปรียบเทียบ</p>{% endif %}
+</section>
+{% if comparison %}
+<section class="rounded-xl border border-gray-200 bg-white p-5 shadow-sm sm:p-6" aria-labelledby="comparison-search-label">
+  <form method="get" class="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-end">
+    <input type="hidden" name="kind" value="{{ selected_kind }}">
+    <div class="min-w-0 flex-1">
+      <label id="comparison-search-label" for="comparison-search" class="mb-1.5 block text-sm font-medium text-gray-700">ค้นหาพื้นที่</label>
+      <input type="search" id="comparison-search" name="q" maxlength="200" value="{{ search_query }}" placeholder="ค้นหารหัสพื้นที่ หรือชื่อพื้นที่ย่อย…" class="min-h-11 w-full rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm text-gray-700 placeholder:text-gray-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100">
+    </div>
+    <button type="submit" class="min-h-11 shrink-0 rounded-lg bg-brand-500 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-100">ค้นหา</button>
+  </form>
+</section>
+<section class="min-w-0 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm" aria-label="รายการเปรียบเทียบรอบ">
+  <div class="overflow-x-auto"><table class="w-full min-w-[750px] text-left text-sm">
+    <colgroup><col class="w-28"><col><col class="w-52"><col class="w-28"></colgroup>
+    <thead class="border-b border-gray-200 bg-gray-50 text-xs font-semibold text-gray-500"><tr><th scope="col" class="px-5 py-3 font-semibold">รหัสพื้นที่</th><th scope="col" class="px-5 py-3 font-semibold">พื้นที่ย่อย</th><th scope="col" class="px-5 py-3 text-right font-semibold">การเปลี่ยนแปลง</th><th scope="col" class="px-5 py-3 text-right font-semibold">รายละเอียด</th></tr></thead>
+    <tbody class="divide-y divide-gray-100">
+    {% for item in comparison_page %}<tr>
+      <th scope="row" class="px-5 py-4 align-middle font-medium text-gray-900">{{ item.code }}</th>
+      <td class="px-5 py-3 align-middle text-gray-700">{{ item.name|default:'—' }}</td>
+      <td class="px-5 py-3 text-right align-middle"><span class="inline-flex whitespace-nowrap rounded-full px-2 py-1 text-xs {% if item.kind == 'added' %}bg-brand-50 text-brand-700{% elif item.kind == 'removed' %}bg-rose-50 text-rose-700{% elif item.kind == 'unchanged' %}bg-gray-100 text-gray-600{% else %}bg-amber-50 text-amber-800{% endif %}">{% if item.kind == 'added' %}เพิ่มในรอบล่าสุด{% elif item.kind == 'removed' %}ไม่พบในรอบล่าสุด{% elif item.kind == 'unchanged' %}ไม่เปลี่ยนแปลง{% else %}ข้อมูลเปลี่ยนแปลง{% endif %}</span></td>
+      <td class="px-5 py-3 text-right align-middle">
+        {% if item.fields %}
+        <button type="button" data-comparison-open data-code="{{ item.code }}" data-name="{{ item.name|default:'—' }}" title="ดูการเปลี่ยนแปลง ({{ item.fields|length }} ช่อง)" aria-label="ดูการเปลี่ยนแปลงพื้นที่ {{ item.code }} ({{ item.fields|length }} ช่อง)" class="hidden h-11 w-11 rounded-lg border border-gray-200 bg-white text-gray-500 transition-colors hover:bg-brand-50 hover:text-brand-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500" aria-haspopup="dialog" aria-controls="comparison-dialog"><svg class="mx-auto h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button>
+        <details data-comparison-fallback><summary class="cursor-pointer font-medium text-brand-500">ดูค่าเดิม → ค่าใหม่ ({{ item.fields|length }} ช่อง)</summary>
+          <div data-comparison-fields class="mt-3 overflow-x-auto"><table class="w-full min-w-[480px] table-fixed text-left text-sm">
+            <thead class="border-b border-gray-200 bg-gray-50 text-xs font-semibold text-gray-500"><tr><th scope="col" class="w-1/4 px-5 py-3 font-semibold">รายการ</th><th scope="col" class="px-5 py-3 font-semibold">รอบก่อน<span class="mt-1 block text-xs font-normal">{{ comparison_previous_label }}</span></th><th scope="col" class="px-5 py-3 font-semibold">รอบล่าสุด<span class="mt-1 block text-xs font-normal">{{ period_label }}</span></th></tr></thead>
+            <tbody class="divide-y divide-gray-100">{% for field in item.fields %}<tr><th scope="row" class="break-words px-5 py-3 align-top font-medium text-gray-700">{{ field.label }}</th><td class="break-words px-5 py-3 align-top text-gray-700">{{ field.old|default:'—' }}</td><td class="break-words px-5 py-3 align-top text-gray-900">{{ field.new|default:'—' }}</td></tr>{% endfor %}</tbody>
+          </table></div>
+        </details>{% else %}<span class="text-gray-500" title="ไม่มีข้อมูลที่เปลี่ยนแปลง" aria-label="ไม่มีข้อมูลที่เปลี่ยนแปลง">—</span>{% endif %}
+      </td>
+    </tr>{% empty %}<tr><td colspan="4" class="px-5 py-6 text-center text-gray-500">{% if search_query or selected_kind != 'all' %}ไม่พบรายการตรงกับตัวกรอง{% else %}ไม่พบการเปลี่ยนแปลงจากรอบก่อน{% endif %}</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+  {% if comparison_page.has_other_pages %}<nav class="flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 px-5 py-4 text-sm sm:px-7" aria-label="หน้ารายการเปลี่ยนแปลง">
+    {% if comparison_page.has_previous %}<a class="font-medium text-brand-500 hover:underline" href="?{{ comparison_query }}&amp;diff_page={{ comparison_page.previous_page_number }}#period-comparison">ก่อนหน้า</a>{% endif %}
+    <span class="text-gray-500">หน้า {{ comparison_page.number }} / {{ comparison_page.paginator.num_pages }}</span>
+    {% if comparison_page.has_next %}<a class="font-medium text-brand-500 hover:underline" href="?{{ comparison_query }}&amp;diff_page={{ comparison_page.next_page_number }}#period-comparison">ถัดไป</a>{% endif %}
+  </nav>{% endif %}
+</section>
+{% endif %}

@@ -28,8 +28,9 @@ class CancelledSpaceVisibilityTests(SimpleTestCase):
             request = RequestFactory().get('/', {'tab': tab, 'period': day.isoformat()})
             request.user = MagicMock(username='editor')
             request.session = {'cms_permissions': {'space_profile_view': True}}
-            with patch('meters.views.space_profile.get_period_navigation', return_value=(day, [day])), patch('meters.views.space_profile.load_space_period', return_value={'rows': [cancelled, visible], 'closed': tab == 'history', 'editable': tab == 'work'}):
+            with patch('meters.views.space_profile.get_period_navigation', return_value=(day, [day])), patch('meters.views.space_profile.load_space_period', return_value={'rows': [cancelled, visible] if tab == 'work' else [visible], 'closed': tab == 'history', 'editable': tab == 'work'}) as load:
                 response = space_profile_preview(request)
+            load.assert_called_once_with(day, report=tab == 'history')
             self.assertContains(response, 'VISIBLE')
             if tab == 'work':
                 self.assertContains(response, 'HIDDEN')

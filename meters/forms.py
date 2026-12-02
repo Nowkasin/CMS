@@ -97,6 +97,11 @@ class SpacePeriodActionForm(forms.Form):
         return values
 
 
+class SpaceComparisonFilterForm(forms.Form):
+    q = forms.CharField(max_length=200, required=False)
+    kind = forms.ChoiceField(required=False, choices=[(name, name) for name in ('all', 'added', 'changed', 'removed', 'unchanged')])
+
+
 class SpaceDetailsForm(forms.Form):
     floor = forms.CharField(label='ชั้น', max_length=10)
     products = forms.CharField(label='ขายอะไร', max_length=255)

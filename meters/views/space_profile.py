@@ -10,7 +10,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 
 from .dashboard import THAI_MONTHS
-from ..services.space_profile import load_space_period, save_space_details, close_space_period, get_period_navigation, SpaceProfileError, space_filter_options, filter_space_rows, visible_space_rows
+from ..services.space_profile import load_space_period, save_space_details, close_space_period, get_period_navigation, SpaceProfileError, space_filter_options, filter_space_rows
 from ..forms import SpacePeriodForm, SpaceDetailsForm, SpaceFilterForm, SpacePeriodActionForm
 from ..services.business_types import fetch_business_types
 from ..services.space_objectives import fetch_space_objectives
@@ -108,7 +108,7 @@ def space_profile_preview(request, subarea_id=None):
                 raise SpaceProfileError('กรุณาจัดทำรอบปัจจุบันให้เสร็จก่อนเริ่มเดือนถัดไป')
             if tab == 'history' and target_date not in closed_dates:
                 raise SpaceProfileError('ไม่พบรอบที่ปิดแล้ว')
-            period = load_space_period(target_date)
+            period = load_space_period(target_date, report=tab == 'history')
             rows, closed, editable = period['rows'], period['closed'], period['editable']
             period_open = editable
             reopened = period.get('reopened', False)
@@ -128,7 +128,7 @@ def space_profile_preview(request, subarea_id=None):
         ))
     selected_id = subarea_id or ''
     selected_space = next((row for row in rows if str(row['SubArea_id']) == selected_id), None)
-    display_rows = rows if tab == 'work' else visible_space_rows(rows)
+    display_rows = rows
     filter_form = SpaceFilterForm(filter_params, options=space_filter_options(display_rows))
     filters_valid = filter_form.is_valid()
     filtered_rows = filter_space_rows(display_rows, filter_form.cleaned_data) if filters_valid else []

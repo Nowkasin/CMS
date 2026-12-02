@@ -171,12 +171,23 @@ def _snapshot_rows(cursor, target_date):
     return _rows(cursor)
 
 
-def load_space_period(target_date):
+def load_space_period(target_date, *, report=False):
     conn = get_db_connection()
     try:
         conn.timeout = 30
         cursor = conn.cursor()
         status = _period_status(cursor, target_date)
+        if report and status != 'CLOSED':
+            raise SpaceProfileError('รอบนี้ยังไม่ปิดหรือเปิดกลับมาแก้ไข กรุณาโหลดรายงานใหม่')
+        if report and status == 'CLOSED':
+            cursor.execute('SELECT * FROM dbo.v_Contract_Location_forBI_history WHERE Snapshot_date = ?', target_date)
+            rows = _rows(cursor)
+            if not rows:
+                # รอบที่ยกเลิกทุกพื้นที่ยังเป็นประวัติที่ถูกต้อง แม้ View ไม่มีแถว
+                cursor.execute('SELECT TOP (1) 1 FROM dbo.Contract_Location_Snapshot WHERE Snapshot_date = ?', target_date)
+                if not cursor.fetchone():
+                    raise SpaceProfileError('รอบปิดแล้วแต่ไม่พบข้อมูลประวัติ กรุณาติดต่อผู้ดูแล')
+            return {'rows': rows, 'closed': True, 'editable': False}
         rows = _snapshot_rows(cursor, target_date)
         if status == 'OPEN' and target_date.replace(day=1) > timezone.localdate():
             return {'rows': rows, 'closed': False, 'editable': False, 'pending_start': True}
@@ -333,6 +344,14 @@ def _close_space_period(target_date, user, allow_early=False):
         conn.close()
 
 
+def reopenable_space_period(latest_date):
+    """อิงรอบล่าสุดในระบบ ไม่เลื่อนขอบเขตย้อนหลังตามรอบที่กำลังแก้ไข"""
+    if latest_date is None:
+        return None
+    year, month = (latest_date.year - 1, 12) if latest_date.month == 1 else (latest_date.year, latest_date.month - 1)
+    return date(year, month, calendar.monthrange(year, month)[1])
+
+
 def reopen_space_period(target_date, reason, user):
     reason = (reason or '').strip()
     if not reason or len(reason) > 500:
@@ -344,6 +363,10 @@ def reopen_space_period(target_date, reason, user):
         _lock(cursor)
         if _period_status(cursor, target_date) != 'CLOSED':
             raise SpaceProfileError('รอบนี้เปิดอยู่แล้ว กรุณาโหลดรายการใหม่')
+        cursor.execute('SELECT MAX(Period_date) FROM dbo.Contract_Location_Period WITH (UPDLOCK, HOLDLOCK)')
+        latest_date = cursor.fetchone()[0]
+        if target_date != reopenable_space_period(latest_date):
+            raise SpaceProfileError('เปิดย้อนหลังได้เฉพาะเดือนก่อนรอบล่าสุดของระบบ 1 เดือนเท่านั้น')
         if not _snapshot_rows(cursor, target_date):
             raise SpaceProfileError('ไม่พบข้อมูลประวัติของเดือนนี้')
         cursor.execute('''UPDATE dbo.Contract_Location_Period
