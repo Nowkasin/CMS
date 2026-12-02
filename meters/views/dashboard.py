@@ -236,7 +236,8 @@ def edit_meter(request, subarea_id):
                 if not meter or before_val is None or after_val is None:
                     continue
                 info = services.meter_billing_info(meter)
-                calc = services.compute_reading(before_val, after_val, info['multiplier'], info['unit_price'])
+                calc = services.compute_reading(before_val, after_val, info['multiplier'], info['unit_price'],
+                                               info['loss_pct'])
                 reason = services.unusual_reason(
                     calc['units'], history.get(int(meter['Meter_id']), {}).get('avg_units'))
                 if reason:

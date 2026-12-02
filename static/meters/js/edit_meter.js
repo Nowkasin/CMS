@@ -57,6 +57,7 @@
     const result = out.querySelector('[data-calc-result]');
     const warnEl = out.querySelector('[data-calc-warn]');
     const mul = parseFloat(box.dataset.multiplier) || 1;
+    const lossPct = parseFloat(box.dataset.lossPct) || 0;
     const price = parseFloat(box.dataset.unitPrice);
     const avg = parseFloat(box.dataset.avgUnits);
     const state = { label: box.dataset.label || '', units: null, amount: null, backwards: false, enabled: () => !after.disabled };
@@ -90,10 +91,17 @@
           'ตรวจว่าสลับช่องหรือพิมพ์ผิด ถ้ามิเตอร์ถูกเปลี่ยนใหม่ ให้กด "แก้เลขก่อน"');
       } else {
         const dial = a - b;
-        const units = Math.round(dial * mul * 100) / 100;
+        // ปัดหน่วยสูญเสียเป็น 2 ตำแหน่งก่อนคูณ CT เหมือน billing.compute_reading
+        const loss = Math.round(dial * lossPct) / 100;
+        const units = Math.round((dial + loss) * mul * 100) / 100;
         state.units = units;
-        // ไม่มี CT ผลต่าง = หน่วย อยู่แล้ว ไม่ต้องโชว์สูตร
-        const f = mul !== 1 ? 'ผลต่าง ' + num(dial) + ' × ' + num(mul) + ' =' : 'ใช้ไป';
+        // ไม่มี CT/ค่าสูญเสีย ผลต่าง = หน่วย อยู่แล้ว ไม่ต้องโชว์สูตร
+        let f = 'ใช้ไป';
+        if (lossPct) {
+          f = 'ผลต่าง ' + num(dial) + ' + สูญเสีย ' + num(lossPct) + '% ' + num(loss) + (mul !== 1 ? ' แล้ว × ' + num(mul) : '') + ' =';
+        } else if (mul !== 1) {
+          f = 'ผลต่าง ' + num(dial) + ' × ' + num(mul) + ' =';
+        }
         let r = num(units) + ' หน่วย';
         if (Number.isFinite(price)) {
           state.amount = Math.round(units * price * 100) / 100;

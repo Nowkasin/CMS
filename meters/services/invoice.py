@@ -49,7 +49,8 @@ WITH lines AS (
            CAST(i.Contract_debt_to_SAP AS nvarchar(2)) AS Contract_debt_to_SAP,
            CAST(i.Contract_meeting_adj AS nvarchar(200)) AS Contract_meeting_adj,
            CAST(i.Contract_Installment_seq AS int) AS Line_seq, 'I' AS Line_source,
-           CAST(NULL AS decimal(18, 2)) AS Units_used, CAST(NULL AS decimal(10, 2)) AS Ct_multiplier
+           CAST(NULL AS decimal(18, 2)) AS Units_used, CAST(NULL AS decimal(10, 2)) AS Ct_multiplier,
+           CAST(NULL AS decimal(5, 2)) AS Loss_pct
     FROM dbo.Contract_Installment_tr i
     INNER JOIN dbo.Contract_type_price_ms tp ON tp.Contract_type_price_id = i.Contract_type_price_id
     INNER JOIN dbo.Contract_debt_ms d ON d.Contract_debt_cd = i.Contract_debt_cd
@@ -84,7 +85,7 @@ WITH lines AS (
            CONCAT(rd.Billing_year_be - 543, RIGHT('0' + CAST(rd.Billing_month AS varchar(2)), 2)),
            rd.Amount, ms.Meter_no, rd.Reading_before, rd.Reading_after,
            rd.Contract_debt_to_SAP, NULL, rd.Reading_id, 'M',
-           rd.Units_used, rd.Ct_multiplier
+           rd.Units_used, rd.Ct_multiplier, rd.Loss_pct
     FROM dbo.Contract_meter_reading_tr rd
     INNER JOIN dbo.Contract_meter_ms ms ON ms.Meter_id = rd.Meter_id
     CROSS APPLY (SELECT CASE ms.Meter_type_cd WHEN 9 THEN N'8' WHEN 8 THEN N'9' END AS Price_type) ut
@@ -97,7 +98,7 @@ WITH lines AS (
            CONCAT(dw.Billing_year_be - 543, RIGHT('0' + CAST(dw.Billing_month AS varchar(2)), 2)),
            dw.Amount, NULL, NULL, NULL,
            dw.Contract_debt_to_SAP, NULL, dw.Dishwash_id, 'D',
-           NULL, NULL
+           NULL, NULL, NULL
     FROM dbo.Contract_dishwash_tr dw
     INNER JOIN dbo.Contract_type_price_ms tp ON tp.Contract_type_price_id = N'{DISHWASH_PRICE_TYPE}'
     WHERE dw.Contract_fi_doc IS NOT NULL

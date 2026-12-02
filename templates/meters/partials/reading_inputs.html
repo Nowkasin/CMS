@@ -8,6 +8,7 @@
 {% endcomment %}
 <div data-reading-calc data-prefix="{{ prefix }}" data-label="{{ label }}"
      data-multiplier="{{ calc.multiplier|default:'1'|stringformat:'s' }}"
+     data-loss-pct="{{ calc.loss_pct|default:'0'|stringformat:'s' }}"
      data-unit-price="{{ calc.unit_price|default_if_none:''|stringformat:'s' }}"
      data-avg-units="{{ calc.avg_units|default_if_none:''|stringformat:'s' }}">
   <div class="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-end gap-2 sm:gap-3">

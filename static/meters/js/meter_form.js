@@ -437,7 +437,46 @@
     if (priceInput) {
       priceInput.placeholder = 'ค่าเริ่มต้น ' + (electric ? priceInput.dataset.defaultElectric : priceInput.dataset.defaultWater);
     }
+    syncLoss(electric, ct && p && p > secondary ? p / secondary : 1);
   };
+
+  // ---------- หน่วยงาน / ค่าสูญเสีย (#ownerField, #lossField) ----------
+  // เลือกยั่งยืนแล้วช่องค่าสูญเสียว่าง -> เติมค่าเริ่มต้น (2) ให้เห็น / กลับเป็นกายภาพ -> ล้างค่าที่เติมไว้
+  // server ใช้กติกาเดียวกันตอนช่องว่าง (billing.parse_loss_settings) ไม่มี JS จึงยังได้ค่าถูก
+  const ownerField = document.getElementById('ownerField');
+  const lossField = document.getElementById('lossField');
+  const lossInput = document.getElementById('lossPctInput');
+  const lossExample = document.getElementById('lossExample');
+  const owner = () => {
+    const checked = ownerField && ownerField.querySelector('input[name="owner_unit"]:checked');
+    return checked ? checked.value : 'PHY';
+  };
+  function syncLoss(electric, mul) {
+    if (!lossField) return;
+    lossField.classList.toggle('hidden', !electric);
+    if (lossInput) lossInput.disabled = !electric;
+    if (!lossExample || !lossInput) return;
+    const raw = lossInput.value.trim();
+    const pct = raw === '' ? (owner() === 'SUS' ? parseFloat(lossInput.dataset.defaultSus) : 0) : parseFloat(raw);
+    if (!Number.isFinite(pct)) {
+      lossExample.textContent = 'กรอกเป็นตัวเลข เช่น 2';
+      return;
+    }
+    const units = Math.round((100 + pct) * mul * 100) / 100;
+    lossExample.textContent = pct
+      ? 'หน้าปัดหมุนไป 100 หน่วย = คิดเงิน ' + fmt(units) + ' หน่วย (สูญเสีย ' + fmt(pct) + '%' + (mul !== 1 ? ' แล้ว ×' + fmt(mul) : '') + ')'
+      : 'ไม่คิดค่าสูญเสีย';
+  }
+  if (ownerField && lossInput) {
+    ownerField.addEventListener('change', () => {
+      const def = lossInput.dataset.defaultSus;
+      const v = lossInput.value.trim();
+      if (owner() === 'SUS' && (v === '' || parseFloat(v) === 0)) lossInput.value = def;
+      if (owner() === 'PHY' && v !== '' && parseFloat(v) === parseFloat(def)) lossInput.value = '';
+      sync();
+    });
+  }
+  if (lossInput) lossInput.addEventListener('input', sync);
 
   if (field) field.addEventListener('change', sync);
   if (otherInput) otherInput.addEventListener('input', sync);
@@ -461,6 +500,8 @@
     ['ct_flag', 'CT'],
     ['ct_primary', 'CT'],
     ['ct_primary_other', 'CT'],
+    ['owner_unit', 'หน่วยงาน'],
+    ['loss_pct', 'ค่าสูญเสีย'],
     ['unit_price', 'ราคา'],
     ['meter_remark', 'หมายเหตุ'],
   ];

@@ -33,6 +33,7 @@ POST ที่ไม่อยู่ในทั้งตารางลงทะ
 import logging
 
 from .services import activity_log as activity
+from .services.billing import OWNER_LABELS, owner_unit_of
 from .services import (
     fetch_meter_by_id,
     fetch_phase_type_by_id,
@@ -113,6 +114,8 @@ METER_FIELDS = {
     'UseOrNot': 'การใช้งาน',
     'CT_text': 'CT',
     'Unit_price': 'ราคาต่อหน่วย',
+    'Owner_text': 'หน่วยงาน',
+    'Loss_pct': 'ค่าสูญเสีย (%)',
 }
 
 
@@ -122,6 +125,8 @@ def _with_ct_text(meter):
         return meter
     if meter.get('Meter_type_cd') == 8:
         meter['CT_text'] = (f"{meter.get('Ct_primary')}/5" if meter.get('Ct_flag') else 'ไม่มี')
+    # Owner_unit เก็บเป็นรหัส (PHY/SUS) -- แปลงเป็นชื่อหน่วยงานให้อ่านใน log ได้
+    meter['Owner_text'] = OWNER_LABELS.get(owner_unit_of(meter.get('Owner_unit')))
     return meter
 
 

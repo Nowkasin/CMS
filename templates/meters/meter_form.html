@@ -223,6 +223,33 @@
           ตัวอย่างการคิดและ #ctSummary มาจาก meter_form.js ไม่มี JS ฟอร์มยังส่งค่าได้ครบ
           การเปลี่ยนมีผลกับเลขอ่านที่บันทึกหลังจากนี้ ยอดรอบที่บันทึกแล้วไม่เปลี่ยน (snapshot ในแถวเลขอ่าน)
         {% endcomment %}
+
+        {% comment %}
+          หน่วยงานเจ้าของมิเตอร์ -- กำหนดค่าสูญเสียเริ่มต้น (ยั่งยืน 2%) และ Document Type ในไฟล์ตั้งหนี้
+          ยอดบิลคิดจากค่าที่ตั้งตรงนี้ ไม่ได้ดูว่าใครเป็นคนบันทึกเลขอ่าน (meters/services/billing.py)
+        {% endcomment %}
+        <fieldset id="ownerField">
+          <legend class="sr-only">หน่วยงานเจ้าของมิเตอร์</legend>
+          <div class="grid grid-cols-1 gap-2 py-4 sm:grid-cols-[160px_minmax(0,1fr)] sm:gap-4">
+            <div aria-hidden="true">
+              <p class="text-sm font-medium text-gray-900">หน่วยงาน</p>
+              <p class="text-xs text-gray-500">เจ้าของมิเตอร์ / ผู้ตั้งหนี้</p>
+            </div>
+            <div>
+              <div class="inline-grid grid-cols-2 gap-1 rounded-lg bg-gray-100 p-1">
+                {% for code, label in owner_choices %}
+                <label class="cursor-pointer rounded-md px-4 py-1.5 text-center text-sm text-gray-600 has-[:checked]:bg-white has-[:checked]:font-semibold has-[:checked]:text-gray-900 has-[:checked]:shadow-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand-500">
+                  <input type="radio" name="owner_unit" value="{{ code }}" {% if loss.owner_unit == code %}checked{% endif %}
+                         class="sr-only">
+                  {{ label|cut:"ส่วนพัฒนา" }}
+                </label>
+                {% endfor %}
+              </div>
+              <p class="mt-1.5 text-xs text-gray-500">ยั่งยืนคิดค่าสูญเสียไฟฟ้า {{ default_loss_sustain|floatformat:"-2" }}% และใช้ Document Type 61 ในไฟล์ตั้งหนี้ กายภาพใช้ DR</p>
+            </div>
+          </div>
+        </fieldset>
+
         {% if not meter_id or meter.Meter_type_cd == 8 %}
         <fieldset id="ctField" class="{% if not meter_id and meter.Meter_type_cd != 8 %}hidden{% endif %}">
           <legend class="sr-only">หม้อแปลงกระแส (CT)</legend>
@@ -271,6 +298,25 @@
             </div>
           </div>
         </fieldset>
+
+        {# ค่าสูญเสีย -- เฉพาะมิเตอร์ไฟ ซ่อน/ปิดพร้อม #ctField (meter_form.js) #}
+        <div id="lossField" class="grid grid-cols-1 gap-2 border-t border-gray-100 py-4 sm:grid-cols-[160px_minmax(0,1fr)] sm:gap-4 {% if not meter_id and meter.Meter_type_cd != 8 %}hidden{% endif %}">
+          <div>
+            <label for="lossPctInput" class="text-sm font-medium text-gray-900">ค่าสูญเสีย</label>
+            <p class="text-xs text-gray-500">% บวกเพิ่มจากผลต่างหน้าปัด</p>
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <input type="text" inputmode="decimal" name="loss_pct" id="lossPctInput" autocomplete="off"
+                     value="{{ loss.loss_input }}" data-confirm-field="ค่าสูญเสีย (%)"
+                     data-default-sus="{{ default_loss_sustain }}"
+                     placeholder="ค่าเริ่มต้นตามหน่วยงาน"
+                     class="w-full rounded-lg border border-gray-200 px-3 py-2.5 text-right text-base tabular-nums placeholder:text-gray-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-200 sm:max-w-[120px] sm:py-2 sm:text-sm">
+              <span class="text-sm text-gray-500">%</span>
+            </div>
+            <p id="lossExample" class="mt-1.5 text-xs text-gray-500" aria-live="polite">เว้นว่าง = ยั่งยืน {{ default_loss_sustain|floatformat:"-2" }}% กายภาพ 0%</p>
+          </div>
+        </div>
         {% endif %}
 
         <div class="grid grid-cols-1 gap-2 border-t border-gray-100 py-4 sm:grid-cols-[160px_minmax(0,1fr)] sm:gap-4">

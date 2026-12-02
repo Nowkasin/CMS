@@ -34,7 +34,8 @@ class CalculationTests(NoDbTestCase):
 
     def test_compute_with_and_without_ct(self):
         ct = billing.compute_reading(12450, 12512, Decimal('160'), Decimal('6'))
-        self.assertEqual(ct, {'dial_diff': 62, 'units': Decimal('9920.00'), 'amount': Decimal('59520.00')})
+        self.assertEqual(ct, {'dial_diff': 62, 'loss_units': Decimal('0.00'),
+                              'units': Decimal('9920.00'), 'amount': Decimal('59520.00')})
         plain = billing.compute_reading(100, 150, Decimal('1'), Decimal('20'))
         self.assertEqual(plain['units'], Decimal('50.00'))
         self.assertEqual(plain['amount'], Decimal('1000.00'))
@@ -91,7 +92,7 @@ class ApplyBillingTests(NoDbTestCase):
     def test_updates_reading_from_meter_ct(self):
         def handler(sql, params):
             if 'SELECT rd.Reading_before' in sql:
-                return (12450, 12512, None, 8, True, 800, None)
+                return (12450, 12512, None, 8, True, 800, None, None)
             return None
         _, cursor = fake_connection(handler)
         result = billing.apply_reading_billing(cursor, 77)
@@ -100,10 +101,10 @@ class ApplyBillingTests(NoDbTestCase):
         self.assertIn('UPDATE dbo.Contract_meter_reading_tr', sql)
         self.assertIn('Contract_fi_doc IS NULL', sql)
         self.assertEqual(params, (62, Decimal('160.00'), Decimal('9920.00'), Decimal('6.00'),
-                                  Decimal('59520.00'), 77))
+                                  Decimal('59520.00'), Decimal('0.00'), Decimal('0.00'), 77))
 
     def test_posted_row_is_not_recalculated(self):
-        _, cursor = fake_connection(lambda sql, params: (1, 2, '2100000001', 8, True, 800, None))
+        _, cursor = fake_connection(lambda sql, params: (1, 2, '2100000001', 8, True, 800, None, Decimal('2')))
         self.assertIsNone(billing.apply_reading_billing(cursor, 77))
         self.assertEqual(len(cursor.executed), 1)
 
@@ -112,7 +113,7 @@ class ApplyBillingTests(NoDbTestCase):
             if 'sp_Contract_Meter_Reading_Save' in sql:
                 return (77,)
             if 'SELECT rd.Reading_before' in sql:
-                return (100, 150, None, 9, False, None, None)
+                return (100, 150, None, 9, False, None, None, None)
             return None
         conn, cursor = fake_connection(handler)
         with mock.patch.object(meter_service, 'get_db_connection', return_value=conn):
@@ -134,6 +135,80 @@ class ApplyBillingTests(NoDbTestCase):
         sql, params = cursor.executed[-1]
         self.assertIn('SET Ct_flag = ?, Ct_primary = ?, Unit_price = ?', sql)
         self.assertEqual(params, (1, 800, Decimal('6.00'), 'bob', 5))
+
+
+class LossTests(NoDbTestCase):
+    """ค่าสูญเสียของส่วนพัฒนาความยั่งยืน -- ตัวอย่างจากไฟล์ "การคิดหน่วยที่ใช้ไป.xlsx" ชีตแรก"""
+
+    def test_examples_from_sustainability_sheet(self):
+        # บริษัท ไทยอิงเกอร์: 1290-1176 = 114, สูญเสีย 2.28, CT 250/5 = 50, 10 บาท
+        r = billing.compute_reading(1176, 1290, billing.ct_multiplier(1, 250), Decimal('10'), Decimal('2'))
+        self.assertEqual((r['loss_units'], r['units'], r['amount']),
+                         (Decimal('2.28'), Decimal('5814.00'), Decimal('58140.00')))
+        # วิมลจันทร์: ไม่มี CT แต่ยังคิด 2%
+        r = billing.compute_reading(1508, 1646, Decimal('1'), Decimal('6'), Decimal('2'))
+        self.assertEqual((r['units'], r['amount']), (Decimal('140.76'), Decimal('844.56')))
+
+    def test_physical_unit_unchanged(self):
+        r = billing.compute_reading(18368, 18450, Decimal('1'), Decimal('6'), Decimal('0'))
+        self.assertEqual((r['units'], r['amount']), (Decimal('82.00'), Decimal('492.00')))
+
+    def test_parse_defaults_by_owner(self):
+        errors = []
+        self.assertEqual(billing.parse_loss_settings(8, 'SUS', '', errors), ('SUS', Decimal('2.00')))
+        self.assertEqual(billing.parse_loss_settings(8, 'PHY', '', errors), ('PHY', Decimal('0.00')))
+        self.assertEqual(billing.parse_loss_settings(8, '', '', errors), ('PHY', Decimal('0.00')))
+        self.assertEqual(billing.parse_loss_settings(8, 'SUS', '1.5', errors), ('SUS', Decimal('1.50')))
+        # มิเตอร์น้ำไม่คิดค่าสูญเสียเสมอ แม้ส่งค่ามา
+        self.assertEqual(billing.parse_loss_settings(9, 'SUS', '5', errors), ('SUS', Decimal('0.00')))
+        self.assertEqual(errors, [])
+
+    def test_parse_rejects_bad_values(self):
+        for raw in ('abc', '-1', '0.005', '25'):
+            errors = []
+            billing.parse_loss_settings(8, 'SUS', raw, errors)
+            self.assertEqual(len(errors), 1, raw)
+        errors = []
+        billing.parse_loss_settings(8, 'XYZ', '', errors)
+        self.assertIn('หน่วยงาน', errors[0])
+
+    def test_apply_snapshots_loss(self):
+        def handler(sql, params):
+            if 'SELECT rd.Reading_before' in sql:
+                return (1176, 1290, None, 8, True, 250, Decimal('10'), Decimal('2'))
+            return None
+        _, cursor = fake_connection(handler)
+        result = billing.apply_reading_billing(cursor, 9)
+        self.assertEqual(result['units'], Decimal('5814.00'))
+        sql, params = cursor.executed[1]
+        self.assertIn('Loss_pct = ?, Loss_units = ?', sql)
+        self.assertEqual(params[-3:], (Decimal('2.00'), Decimal('2.28'), 9))
+
+    def test_water_meter_never_gets_loss(self):
+        self.assertEqual(billing.effective_loss_pct(9, Decimal('2')), Decimal('0.00'))
+        info = billing.meter_billing_info({'Meter_type_cd': 9, 'Owner_unit': 'SUS', 'Loss_pct': Decimal('2')})
+        self.assertEqual(info['loss_pct'], Decimal('0.00'))
+        self.assertEqual(info['owner_label'], 'ส่วนพัฒนาความยั่งยืน')
+
+    def test_doc_type(self):
+        self.assertEqual(billing.doc_type_of('SUS'), '61')
+        self.assertEqual(billing.doc_type_of(None), 'DR')
+        self.assertEqual(billing.doc_type_of('PHY'), 'DR')
+
+    def test_standalone_meter_saves_owner_and_loss(self):
+        def handler(sql, params):
+            if 'Contract_location_subarea_ms' in sql:
+                return ('L1', 'A1')
+            if 'sp_Contract_Meter_Save' in sql:
+                return (5,)
+            return None
+        conn, cursor = fake_connection(handler)
+        with mock.patch.object(meter_service, 'get_db_connection', return_value=conn):
+            meter_service.save_standalone_meter('S1', 8, 'E1', None, 'bob', meter_id=5,
+                                                billing=(0, None, None), loss=('SUS', Decimal('2.00')))
+        sql, params = cursor.executed[-1]
+        self.assertIn('SET Owner_unit = ?, Loss_pct = ?', sql)
+        self.assertEqual(params, ('SUS', Decimal('2.00'), 5))
 
 
 class MeterFormTests(NoDbTestCase):
@@ -171,6 +246,35 @@ class MeterFormTests(NoDbTestCase):
         self.assertIn('<div id="subareaPicker" class="hidden">', body)
         self.assertIn('id="openDisableBtn"', body)
         self.assertIn('id="meterDirty"', body)
+
+    def test_post_sustain_without_loss_gets_default_two_percent(self):
+        req = make_request('post', '/meters/5/edit/', {
+            'subarea_id': 'S1', 'meter_no': 'E1', 'use_or_not': 'on', 'ct_flag': '0',
+            'owner_unit': 'SUS', 'loss_pct': ''})
+        resp, saver = self.call(req)
+        self.assertEqual(resp.status_code, 302)
+        self.assertEqual(saver.call_args.kwargs['loss'], ('SUS', Decimal('2.00')))
+
+    def test_edit_form_shows_owner_and_loss(self):
+        meter = dict(self.METER, Owner_unit='SUS', Loss_pct=Decimal('1.5'))
+        with mock.patch.object(services, 'fetch_meter_by_id', return_value=meter), \
+                mock.patch.object(services, 'fetch_subarea_options', return_value=[]), \
+                mock.patch.object(services, 'fetch_phase_options', return_value=[]), \
+                mock.patch.object(services, 'fetch_subarea_meters', return_value=self.AREA), \
+                mock.patch.object(services, 'fetch_reading_history', return_value=self.HISTORY):
+            body = meter_view.meter_form(make_request('get', '/meters/5/edit/'), 5).content.decode()
+        self.assertIn('name="owner_unit" value="SUS" checked', body)
+        self.assertIn('value="1.50"', body)
+        self.assertIn('id="lossField"', body)
+
+    def test_bad_loss_blocks_save(self):
+        req = make_request('post', '/meters/5/edit/', {
+            'subarea_id': 'S1', 'meter_no': 'E1', 'use_or_not': 'on', 'ct_flag': '0',
+            'owner_unit': 'SUS', 'loss_pct': '0.02x'})
+        resp, saver = self.call(req)
+        self.assertEqual(resp.status_code, 200)
+        saver.assert_not_called()
+        self.assertIn('ค่าสูญเสียต้องเป็นตัวเลข', resp.content.decode())
 
     def test_reading_link_needs_dashboard_permission(self):
         body = self.call(make_request('get', '/meters/5/edit/'))[0].content.decode()
@@ -340,6 +444,17 @@ class InvoiceRowTests(NoDbTestCase):
         self.assertEqual(rows[2]['description'], 'ค่าไฟฟ้า (มิเตอร์ E1)')
         self.assertEqual(rows[2]['note'], 'CT ×160 · 9,920 หน่วย')
         self.assertNotIn('note', rows[3])
+
+    def test_loss_note_with_and_without_ct(self):
+        rows = invoice_view.build_invoice_rows([
+            self.line(Meter_no='E1', Units_used=Decimal('5814'), Ct_multiplier=Decimal('50'),
+                      Loss_pct=Decimal('2')),
+        ])
+        self.assertEqual(rows[0]['note'], 'สูญเสีย 2% · CT ×50 · 5,814 หน่วย')
+        rows = invoice_view.build_invoice_rows([
+            self.line(Meter_no='E1', Units_used=Decimal('140.76'), Loss_pct=Decimal('2')),
+        ])
+        self.assertEqual(rows[0]['note'], 'สูญเสีย 2% · 140.76 หน่วย')
 
 
 class K2MeterLookupTests(NoDbTestCase):

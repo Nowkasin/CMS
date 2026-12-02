@@ -70,6 +70,11 @@ from .billing import (
     fetch_reading_history,
     meter_billing_info,
     parse_ct_settings,
+    parse_loss_settings,
+    doc_type_of,
+    OWNER_LABELS,
+    OWNER_SUSTAIN,
+    DEFAULT_LOSS_PCT,
     unusual_reason,
 )
 
@@ -125,6 +130,7 @@ __all__ = [
     'MAX_METER_NO_LEN', 'MAX_METER_REMARK_LEN',
     'CT_PRIMARY_OPTIONS', 'CT_SECONDARY', 'DEFAULT_UNIT_PRICE', 'apply_reading_billing',
     'compute_reading', 'fetch_reading_history', 'meter_billing_info', 'parse_ct_settings',
+    'parse_loss_settings', 'doc_type_of', 'OWNER_LABELS', 'OWNER_SUSTAIN', 'DEFAULT_LOSS_PCT',
     'unusual_reason',
     'build_subareas_workbook',
     'BLOCKED_CONTRACT_STATUSES',

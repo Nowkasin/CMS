@@ -3,9 +3,13 @@
 คิดหน่วยและยอดเงินค่าน้ำ/ค่าไฟจากเลขอ่านมิเตอร์ (สเปกผู้ใช้ 2026-12-01)
 
   ผลต่างหน้าปัด = เลขครั้งนี้ - เลขครั้งก่อน
+  หน่วยสูญเสีย  = ผลต่างหน้าปัด x Loss_pct / 100   (ส่วนพัฒนาความยั่งยืน 2% -- สเปก 2026-12-02)
   ตัวคูณ        = Ct_primary / 5 ถ้ามี CT (ทุติยภูมิ 5 A เสมอ) ไม่มี CT = 1
-  หน่วยจริง     = ผลต่างหน้าปัด x ตัวคูณ
+  หน่วยจริง     = (ผลต่างหน้าปัด + หน่วยสูญเสีย) x ตัวคูณ
   ยอดเงิน       = หน่วยจริง x ราคาต่อหน่วย
+
+ค่าสูญเสียผูกกับมิเตอร์ (Owner_unit / Loss_pct) ไม่ได้ดูจากสิทธิ์ของผู้ที่บันทึก -- ยอดบิลต้องไม่เปลี่ยน
+ตามว่าใครเป็นคนกดบันทึก (deploy/2026-12-meter-loss)
 
 ค่าที่ใช้คิด (ตัวคูณ/ราคา) ถูกเก็บลงแถวเลขอ่าน ณ ตอนบันทึก (deploy/2026-12-meter-ct)
 แก้ CT หรือราคาที่ทะเบียนมิเตอร์ภายหลัง ยอดรอบที่บันทึกไปแล้วจึงไม่เปลี่ยน จนกว่าจะบันทึกรอบนั้นซ้ำ
@@ -24,6 +28,16 @@ ELECTRIC_TYPE = 8
 # ราคาเริ่มต้นเมื่อมิเตอร์ยังไม่ได้กำหนด Unit_price (สเปก: น้ำ 20, ไฟ 6 บาท/หน่วย)
 DEFAULT_UNIT_PRICE = {WATER_TYPE: Decimal('20.00'), ELECTRIC_TYPE: Decimal('6.00')}
 
+# หน่วยงานเจ้าของมิเตอร์ -- ว่าง = กายภาพ (พฤติกรรมเดิมก่อนมีคอลัมน์นี้)
+OWNER_PHYSICAL = 'PHY'
+OWNER_SUSTAIN = 'SUS'
+OWNER_LABELS = {OWNER_PHYSICAL: 'ส่วนพัฒนากายภาพ', OWNER_SUSTAIN: 'ส่วนพัฒนาความยั่งยืน'}
+# Document Type ในไฟล์ตั้งหนี้ (หัวคอลัมน์ไฟล์ดาวน์โหลด: กายภาพ = DR, ยั่งยืน = 61)
+OWNER_DOC_TYPE = {OWNER_PHYSICAL: 'DR', OWNER_SUSTAIN: '61'}
+# ค่าสูญเสียเริ่มต้นเมื่อเลือกหน่วยงานแล้วไม่ได้กรอก (สเปก: ยั่งยืน 2%) -- แก้รายมิเตอร์ได้
+DEFAULT_LOSS_PCT = {OWNER_PHYSICAL: Decimal('0.00'), OWNER_SUSTAIN: Decimal('2.00')}
+MAX_LOSS_PCT = Decimal('20')
+
 CT_SECONDARY = 5
 CT_PRIMARY_OPTIONS = (500, 600, 800, 1600)
 MAX_CT_PRIMARY = 100000
@@ -34,6 +48,16 @@ UNUSUAL_FACTOR = 2
 AVERAGE_PERIODS = 3
 
 _CENT = Decimal('0.01')
+
+
+def owner_unit_of(value):
+    """Owner_unit จาก DB -> รหัสที่รู้จัก (ว่าง/ค่าแปลก = กายภาพ)"""
+    value = (value or '').strip().upper()
+    return value if value in OWNER_LABELS else OWNER_PHYSICAL
+
+
+def doc_type_of(owner_unit):
+    return OWNER_DOC_TYPE[owner_unit_of(owner_unit)]
 
 
 def ct_multiplier(ct_flag, ct_primary):
@@ -49,22 +73,32 @@ def effective_unit_price(meter_type_cd, unit_price):
     return DEFAULT_UNIT_PRICE.get(int(meter_type_cd or 0))
 
 
-def compute_reading(reading_before, reading_after, multiplier, unit_price):
+def compute_reading(reading_before, reading_after, multiplier, unit_price, loss_pct=None):
     """
-    คืน dict dial_diff / units / amount -- ค่าเป็น None เมื่อคิดไม่ได้
+    คืน dict dial_diff / loss_units / units / amount -- ค่าเป็น None เมื่อคิดไม่ได้
     (เลขไม่ครบ หรือเลขครั้งนี้น้อยกว่าครั้งก่อน ซึ่งหน้าจอบล็อกไว้แล้ว แต่กันข้อมูลเก่าไว้อีกชั้น)
+    ปัดหน่วยสูญเสียเป็น 2 ตำแหน่งก่อนคูณ CT ให้ตรงกับไฟล์ Excel ของยั่งยืน (114 x 2% = 2.28)
     """
-    empty = {'dial_diff': None, 'units': None, 'amount': None}
+    empty = {'dial_diff': None, 'loss_units': None, 'units': None, 'amount': None}
     if reading_before is None or reading_after is None:
         return empty
     dial = int(reading_after) - int(reading_before)
     if dial < 0:
         return dict(empty, dial_diff=dial)
-    units = (Decimal(dial) * Decimal(multiplier)).quantize(_CENT)
+    pct = Decimal(loss_pct or 0)
+    loss_units = (Decimal(dial) * pct / 100).quantize(_CENT, rounding=ROUND_HALF_UP)
+    units = ((Decimal(dial) + loss_units) * Decimal(multiplier)).quantize(_CENT, rounding=ROUND_HALF_UP)
     amount = None
     if unit_price is not None:
         amount = (units * Decimal(unit_price)).quantize(_CENT, rounding=ROUND_HALF_UP)
-    return {'dial_diff': dial, 'units': units, 'amount': amount}
+    return {'dial_diff': dial, 'loss_units': loss_units, 'units': units, 'amount': amount}
+
+
+def effective_loss_pct(meter_type_cd, loss_pct):
+    """ค่าสูญเสียที่ใช้คิดจริง -- คิดเฉพาะมิเตอร์ไฟ ว่าง = 0"""
+    if int(meter_type_cd or 0) != ELECTRIC_TYPE or loss_pct is None:
+        return Decimal('0.00')
+    return Decimal(loss_pct).quantize(_CENT)
 
 
 def meter_billing_info(meter):
@@ -76,9 +110,13 @@ def meter_billing_info(meter):
         return None
     flag = bool(meter.get('Ct_flag'))
     primary = meter.get('Ct_primary') if flag else None
+    owner = owner_unit_of(meter.get('Owner_unit'))
     return {
         'ct_flag': flag,
         'ct_primary': primary,
+        'owner_unit': owner,
+        'owner_label': OWNER_LABELS[owner],
+        'loss_pct': effective_loss_pct(meter.get('Meter_type_cd'), meter.get('Loss_pct')),
         'multiplier': ct_multiplier(flag, primary),
         'unit_price': effective_unit_price(meter.get('Meter_type_cd'), meter.get('Unit_price')),
         'unit_price_is_default': meter.get('Unit_price') is None,
@@ -133,8 +171,42 @@ def parse_ct_settings(meter_type_cd, ct_raw, primary_raw, other_raw, price_raw, 
     return ct_flag, ct_primary, unit_price
 
 
-def save_meter_billing_settings(cursor, meter_id, ct_flag, ct_primary, unit_price, user_id):
-    """เขียน CT/ราคาของมิเตอร์บน cursor ที่ส่งมา (ไม่ commit) -- ใช้หลัง sp_Contract_Meter_Save"""
+def parse_loss_settings(meter_type_cd, owner_raw, loss_raw, errors):
+    """
+    ตรวจหน่วยงาน/ค่าสูญเสียจากฟอร์มทะเบียนมิเตอร์ คืน (owner_unit, loss_pct) -- error ใส่ใน errors
+    ค่าสูญเสียว่าง = ค่าเริ่มต้นของหน่วยงาน (ยั่งยืน 2%, กายภาพ 0) -- มิเตอร์น้ำไม่คิดค่าสูญเสียเสมอ
+    """
+    owner_raw = (owner_raw or '').strip().upper()
+    if owner_raw and owner_raw not in OWNER_LABELS:
+        errors.append('หน่วยงานเจ้าของมิเตอร์ไม่ถูกต้อง')
+    owner = owner_raw if owner_raw in OWNER_LABELS else OWNER_PHYSICAL
+    if int(meter_type_cd or 0) != ELECTRIC_TYPE:
+        return owner, Decimal('0.00')
+    loss_raw = (loss_raw or '').strip().replace('%', '').replace(',', '')
+    if not loss_raw:
+        return owner, DEFAULT_LOSS_PCT[owner]
+    try:
+        loss = Decimal(loss_raw)
+    except InvalidOperation:
+        errors.append('ค่าสูญเสียต้องเป็นตัวเลข เช่น 2 (หมายถึง 2%)')
+        return owner, None
+    if not loss.is_finite() or loss < 0:
+        errors.append('ค่าสูญเสียต้องไม่ติดลบ')
+        return owner, None
+    if loss.as_tuple().exponent < -2:
+        errors.append('ค่าสูญเสียมีทศนิยมได้ไม่เกิน 2 ตำแหน่ง')
+        return owner, None
+    if loss > MAX_LOSS_PCT:
+        errors.append(f'ค่าสูญเสียสูงเกินไป (ไม่เกิน {MAX_LOSS_PCT}%) -- กรอกเป็นเปอร์เซ็นต์ เช่น 2 ไม่ใช่ 0.02')
+        return owner, None
+    return owner, loss.quantize(_CENT)
+
+
+def save_meter_billing_settings(cursor, meter_id, ct_flag, ct_primary, unit_price, user_id, loss=None):
+    """
+    เขียน CT/ราคาของมิเตอร์บน cursor ที่ส่งมา (ไม่ commit) -- ใช้หลัง sp_Contract_Meter_Save
+    loss = (owner_unit, loss_pct) จาก parse_loss_settings -- None = ไม่แตะค่าเดิม
+    """
     cursor.execute(
         """
         UPDATE dbo.Contract_meter_ms
@@ -143,6 +215,12 @@ def save_meter_billing_settings(cursor, meter_id, ct_flag, ct_primary, unit_pric
         """,
         1 if ct_flag else 0, ct_primary if ct_flag else None, unit_price, user_id, int(meter_id),
     )
+    if loss is not None:
+        owner, loss_pct = loss
+        cursor.execute(
+            "UPDATE dbo.Contract_meter_ms SET Owner_unit = ?, Loss_pct = ? WHERE Meter_id = ?",
+            owner_unit_of(owner), loss_pct, int(meter_id),
+        )
 
 
 def apply_reading_billing(cursor, reading_id):
@@ -156,7 +234,7 @@ def apply_reading_billing(cursor, reading_id):
     cursor.execute(
         """
         SELECT rd.Reading_before, rd.Reading_after, rd.Contract_fi_doc,
-               ms.Meter_type_cd, ms.Ct_flag, ms.Ct_primary, ms.Unit_price
+               ms.Meter_type_cd, ms.Ct_flag, ms.Ct_primary, ms.Unit_price, ms.Loss_pct
         FROM dbo.Contract_meter_reading_tr rd
         INNER JOIN dbo.Contract_meter_ms ms ON ms.Meter_id = rd.Meter_id
         WHERE rd.Reading_id = ?
@@ -166,21 +244,24 @@ def apply_reading_billing(cursor, reading_id):
     row = cursor.fetchone()
     if not row:
         return None
-    before, after, fi_doc, type_cd, ct_flag, ct_primary, unit_price = row
+    before, after, fi_doc, type_cd, ct_flag, ct_primary, unit_price, loss_raw = row
     if fi_doc:
         return None
     multiplier = ct_multiplier(ct_flag, ct_primary)
     price = effective_unit_price(type_cd, unit_price)
-    result = compute_reading(before, after, multiplier, price)
+    loss_pct = effective_loss_pct(type_cd, loss_raw)
+    result = compute_reading(before, after, multiplier, price, loss_pct)
     cursor.execute(
         """
         UPDATE dbo.Contract_meter_reading_tr
-        SET Dial_diff = ?, Ct_multiplier = ?, Units_used = ?, Unit_price = ?, Amount = ?
+        SET Dial_diff = ?, Ct_multiplier = ?, Units_used = ?, Unit_price = ?, Amount = ?,
+            Loss_pct = ?, Loss_units = ?
         WHERE Reading_id = ? AND Contract_fi_doc IS NULL
         """,
-        result['dial_diff'], multiplier, result['units'], price, result['amount'], int(reading_id),
+        result['dial_diff'], multiplier, result['units'], price, result['amount'],
+        loss_pct, result['loss_units'], int(reading_id),
     )
-    return dict(result, multiplier=multiplier, unit_price=price)
+    return dict(result, multiplier=multiplier, unit_price=price, loss_pct=loss_pct)
 
 
 def fetch_reading_history(meter_ids, billing_year_be, billing_month, periods=AVERAGE_PERIODS):

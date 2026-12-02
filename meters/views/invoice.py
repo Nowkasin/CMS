@@ -235,8 +235,18 @@ def build_invoice_rows(lines):
         if meter_line and line.get('Meter_no'):
             line['description'] = f"{line['description']} (มิเตอร์ {str(line['Meter_no']).strip()})"
         multiplier = line.get('Ct_multiplier')
-        if meter_line and multiplier is not None and Decimal(multiplier) != 1 and line.get('Units_used') is not None:
-            line['note'] = f"CT ×{_fmt_units(multiplier)} · {_fmt_units(line['Units_used'])} หน่วย"
+        loss_pct = line.get('Loss_pct')
+        has_ct = multiplier is not None and Decimal(multiplier) != 1
+        has_loss = loss_pct is not None and Decimal(loss_pct) != 0
+        # บอกผู้เช่าว่าหน่วยที่คิดเงินมาจากอะไร เมื่อไม่เท่ากับผลต่างเลขก่อน/หลังตรงๆ
+        if meter_line and (has_ct or has_loss) and line.get('Units_used') is not None:
+            parts = []
+            if has_loss:
+                parts.append(f"สูญเสีย {_fmt_units(loss_pct)}%")
+            if has_ct:
+                parts.append(f"CT ×{_fmt_units(multiplier)}")
+            parts.append(f"{_fmt_units(line['Units_used'])} หน่วย")
+            line['note'] = ' · '.join(parts)
 
         key = (line.get('Contract_type_price_id'), line.get('Period'))
         if meter_line and counts.get(key, 0) > 1:

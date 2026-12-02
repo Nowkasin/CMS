@@ -69,6 +69,8 @@ def fetch_contracts_for_download(meter_type_cd, billing_year_be, billing_month):
                 m.Meter_id,
                 m.Meter_no,
                 m.Phase_type,
+                -- หน่วยงานเจ้าของมิเตอร์ -> Document Type (กายภาพ DR / ยั่งยืน 61) ใน views/download.py
+                m.Owner_unit,
                 -- เลขอ่านจากตารางใหม่ (Contract_meter_reading_tr) -- เลือกใช้ใน Python ด้านล่าง
                 rd.Meter_id AS Reading_meter_id,
                 rd.Reading_before AS New_read_before,

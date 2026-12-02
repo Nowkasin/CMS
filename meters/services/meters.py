@@ -258,7 +258,7 @@ def fetch_subarea_meters(subarea_id):
             # เรียงตาม Meter_id -> ได้ตัวที่ลงทะเบียนไว้ก่อน (เก่าสุด) อย่างคงที่ทุกครั้ง
             """
             SELECT Meter_id, Meter_type_cd, Meter_no, Meter_no_status, Phase_type,
-                   Ct_flag, Ct_primary, Unit_price
+                   Ct_flag, Ct_primary, Unit_price, Owner_unit, Loss_pct
             FROM dbo.Contract_meter_ms
             WHERE SubArea_id = ? AND UseOrNot = 1
             ORDER BY Meter_type_cd, Meter_id
@@ -423,7 +423,7 @@ def fetch_meters(type_filter=None, search=None, status_filter='active'):
             SELECT
                 m.Meter_id, m.SubArea_id, m.Meter_type_cd,
                 m.Meter_no, m.Meter_no_status, m.Phase_type, m.UseOrNot,
-                m.Ct_flag, m.Ct_primary,
+                m.Ct_flag, m.Ct_primary, m.Owner_unit, m.Loss_pct,
                 m.Location_id, m.Area_id,
                 l.Location_name, a.Area_name, s.SubArea_name,
                 bc.bound_contracts
@@ -556,7 +556,7 @@ def fetch_meter_by_id(meter_id):
             """
             SELECT m.Meter_id, m.Location_id, m.Area_id, m.SubArea_id, m.Meter_type_cd,
                    m.Meter_no, m.Meter_no_status, m.Phase_type, m.Meter_remark, m.UseOrNot,
-                   m.Ct_flag, m.Ct_primary, m.Unit_price,
+                   m.Ct_flag, m.Ct_primary, m.Unit_price, m.Owner_unit, m.Loss_pct,
                    s.SubArea_name
             FROM dbo.Contract_meter_ms m
             LEFT JOIN dbo.Contract_location_subarea_ms s ON s.SubArea_id = m.SubArea_id
@@ -583,9 +583,10 @@ MAX_PHASE_TYPE_LEN_METER = 10   # Phase_type   varchar(10)
 
 
 def save_standalone_meter(subarea_id, meter_type_cd, meter_no, phase_type, user_id, meter_id=None,meter_remark=None, use_or_not=1,
-                          billing=None):
+                          billing=None, loss=None):
     """
     billing = (ct_flag, ct_primary, unit_price) จาก parse_ct_settings -- None = ไม่แตะค่า CT/ราคาเดิม
+    loss = (owner_unit, loss_pct) จาก parse_loss_settings -- None = ไม่แตะหน่วยงาน/ค่าสูญเสียเดิม
     เขียนหลัง sp_Contract_Meter_Save ในทรานแซกชันเดียวกัน (SP ไม่รู้จักคอลัมน์ใหม่)
     """
     for value, limit, label in (
@@ -620,7 +621,7 @@ def save_standalone_meter(subarea_id, meter_type_cd, meter_no, phase_type, user_
             meter_remark=meter_remark, use_or_not=use_or_not,
         )
         if billing is not None and result_meter_id:
-            save_meter_billing_settings(cursor, result_meter_id, *billing, user_id)
+            save_meter_billing_settings(cursor, result_meter_id, *billing, user_id, loss=loss)
         conn.commit()
         return result_meter_id
     finally:

@@ -118,6 +118,10 @@ def meter_form(request, meter_id=None):
             request.POST.get('ct_flag'), request.POST.get('ct_primary'),
             request.POST.get('ct_primary_other'), request.POST.get('unit_price'), errors,
         )
+        # หน่วยงาน/ค่าสูญเสีย -- มิเตอร์น้ำได้ค่าสูญเสีย 0 เสมอ (parse_loss_settings บังคับ)
+        loss = services.parse_loss_settings(
+            meter_type_cd, request.POST.get('owner_unit'), request.POST.get('loss_pct'), errors,
+        )
 
         if not subarea_id:
             errors.append('กรุณาเลือกพื้นที่ย่อย (SubArea)')
@@ -145,7 +149,7 @@ def meter_form(request, meter_id=None):
                     subarea_id, int(meter_type_cd), meter_no, phase_type,
                     request.user.get_username(),
                     meter_id=meter_id, meter_remark=meter_remark, use_or_not=use_or_not,
-                    billing=billing,
+                    billing=billing, loss=loss,
                 )
                 # ส่ง Meter_id ให้ ActivityLogMiddleware -- ตอนเพิ่มใหม่ middleware จะอ่านข้อมูลจริง
                 # จาก DB (รวมเลขที่ SP Gen ให้) แทนการเดาจากช่องในฟอร์ม
@@ -184,6 +188,19 @@ def meter_form(request, meter_id=None):
         price = (meter or {}).get('Unit_price')
         unit_price_input = f'{price:.2f}' if price is not None else ''
         is_other = bool(ct_primary) and ct_primary not in services.CT_PRIMARY_OPTIONS
+    # หน่วยงาน/ค่าสูญเสียที่จะแสดง: POST ที่ไม่ผ่าน -> ค่าที่ผู้ใช้กรอก, ไม่งั้นอ่านจากมิเตอร์
+    if request.method == 'POST':
+        owner_unit = (request.POST.get('owner_unit') or '').strip().upper()
+        loss_input = request.POST.get('loss_pct', '').strip()
+    else:
+        owner_unit = (meter or {}).get('Owner_unit')
+        loss_value = (meter or {}).get('Loss_pct')
+        loss_input = f'{loss_value:.2f}' if loss_value is not None else ''
+    loss = {
+        'owner_unit': owner_unit if owner_unit in services.OWNER_LABELS else 'PHY',
+        'loss_input': loss_input,
+    }
+
     ct = {
         'ct_flag': ct_flag,
         'ct_primary': ct_primary,
@@ -207,6 +224,9 @@ def meter_form(request, meter_id=None):
         'ct_primary_options': services.CT_PRIMARY_OPTIONS,
         'ct_secondary': services.CT_SECONDARY,
         'unit_price_input': unit_price_input,
+        'loss': loss,
+        'owner_choices': list(services.OWNER_LABELS.items()),
+        'default_loss_sustain': services.DEFAULT_LOSS_PCT[services.OWNER_SUSTAIN],
         'default_price_water': services.DEFAULT_UNIT_PRICE[9],
         'default_price_electric': services.DEFAULT_UNIT_PRICE[8],
         'errors': errors,

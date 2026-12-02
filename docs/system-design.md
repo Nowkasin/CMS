@@ -97,6 +97,8 @@ Session หลัก: cms_person_id, cms_display_name, cms_groups, cms_has_acces
 - เมื่อสำเร็จย้ายผลลัพธ์ไป committed ล้าง staged และเปิด Step 4
 - restart เป็น POST พร้อม CSRF เพื่อเริ่มกระบวนการใหม่
 - หน้า Dashboard มิเตอร์ใช้ทะเบียน/ความสัมพันธ์สัญญาและเลขอ่าน แยกจาก Dashboard พื้นที่เช่า
+- การคิดหน่วยและยอดเงินอยู่ที่ billing.py ที่เดียว: หน่วยจริง = (ผลต่างหน้าปัด + ค่าสูญเสีย) × ตัวคูณ CT ค่าสูญเสียและ CT ตั้งที่ทะเบียนมิเตอร์ (Owner_unit, Loss_pct, Ct_flag, Ct_primary) ไม่ได้ดูจากสิทธิ์ของผู้บันทึก และเก็บสำเนาค่าที่ใช้ลงแถวเลขอ่านทุกครั้ง แถวที่ตั้งหนี้ SAP แล้วไม่ถูกคิดใหม่ (deploy/2026-12-meter-ct, deploy/2026-12-meter-loss)
+- หน่วยงานเจ้าของมิเตอร์กำหนด Document Type ในไฟล์ดาวน์โหลด: กายภาพ = DR ยั่งยืน = 61
 
 อ้างอิง [steppage.py](../meters/views/steppage.py), [meter_import.py](../meters/services/meter_import.py), [download.py](../meters/services/download.py)
 
