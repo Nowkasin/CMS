@@ -183,7 +183,7 @@ Dashboard ใช้หัวหน้าไล่สี brand พร้อมข
 
 ## 9. Component ที่มีแล้วกับสิ่งที่ยังไม่รวมศูนย์
 
-วัตถุประสงค์ในหน้ารายละเอียดพื้นที่ใช้ Searchable Combobox เฉพาะงาน `space_purpose.js` เนื่องจาก Master มีรายการยาว เก็บ select จริงไว้เป็น fallback และส่งค่า ใช้แป้นลูกศร/Enter เลือก Escape ปิด รายการลอยเหนือ Card และมีข้อความเมื่อค้นไม่พบ ช่องค้นหาต้องเลือกค่าจากรายการหรือค่าเดิมก่อนบันทึก
+วัตถุประสงค์และประเภทธุรกิจในหน้ารายละเอียดพื้นที่ใช้ Searchable Combobox เฉพาะงาน `space_purpose.js` (เพิ่ม `data-space-combobox="ชื่อช่อง"` ที่ select) เนื่องจาก Master มีรายการยาว เก็บ select จริงไว้เป็น fallback และส่งค่า ใช้แป้นลูกศร/Enter เลือก Escape ปิด รายการลอยเหนือ Card และมีข้อความเมื่อค้นไม่พบ ช่องค้นหาต้องเลือกค่าจากรายการหรือค่าเดิมก่อนบันทึก
 
 มี Partial/Script กลางสำหรับ Top Nav, Sidebar, Stepper, Dropdown, ยืนยัน Form, Sidebar collapse และทัวร์ ส่วน Card, Badge, ปุ่ม และ Table จำนวนมากยังเขียน Tailwind class อยู่ในแต่ละ Template เอกสารนี้กำหนดรูปแบบร่วม ไม่ได้หมายความว่ามี Component file สำหรับทุกชนิดแล้ว
 

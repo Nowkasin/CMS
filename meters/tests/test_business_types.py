@@ -62,7 +62,7 @@ class BusinessTypesTests(SimpleTestCase):
     def test_edit_dropdown_selects_trimmed_legacy_value_and_master_options(self):
         response, lookup = self.render_detail()
         lookup.assert_called_once()
-        self.assertContains(response, 'data-custom-select-label="ประเภทธุรกิจ"')
+        self.assertContains(response, 'data-space-combobox="ประเภทธุรกิจ"')
         self.assertContains(response, '<option value="legacy" selected>legacy (ค่าเดิม)</option>', html=True)
         self.assertContains(response, '<option value="retail">retail</option>', html=True)
 

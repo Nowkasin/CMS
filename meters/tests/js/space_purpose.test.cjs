@@ -16,9 +16,9 @@ function element() {
     scrollIntoView() {}, focus() {},
   };
 }
-function setup(disabled = false) {
+function setup(disabled = false, name = 'วัตถุประสงค์') {
   const select = Object.assign(element(), {
-    id: 'space-purpose', required: true, selectedIndex: 1, className: 'test',
+    id: 'space-purpose', dataset: { spaceCombobox: name }, required: true, selectedIndex: 1, className: 'test',
     options: [{ value: '', textContent: '-- เลือก --' }, { value: 'old', textContent: 'old (ค่าเดิม)' },
       { value: 'food', textContent: 'อาหารหลัก' }, { value: 'ยกเลิก', textContent: 'ยกเลิก' }],
     matches: () => disabled,
@@ -27,7 +27,8 @@ function setup(disabled = false) {
   });
   const label = {};
   const document = {
-    querySelector: selector => selector.startsWith('select') ? select : label,
+    querySelector: () => label,
+    querySelectorAll: () => [select],
     createElement: element, body: element(),
   };
   vm.runInNewContext(fs.readFileSync(path.resolve(__dirname, '../../../static/meters/js/space_purpose.js'), 'utf8'), {
@@ -64,4 +65,9 @@ const readonly = setup(true);
 assert.equal(readonly.input.disabled, true);
 readonly.input.listeners.focus();
 assert.equal(readonly.list.children.length, 0);
-console.log('Objective combobox search, keyboard, selection, invalid and readonly passed');
+const business = setup(false, 'ประเภทธุรกิจ');
+assert.equal(business.input.placeholder, 'ค้นหาและเลือกประเภทธุรกิจ');
+business.input.value = 'ไม่อยู่ในรายการ';
+business.input.listeners.input();
+assert.equal(business.list.children[0].textContent, 'ไม่พบประเภทธุรกิจที่ค้นหา');
+console.log('Objective/business combobox search, keyboard, selection, invalid and readonly passed');
