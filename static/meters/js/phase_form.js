@@ -3,12 +3,10 @@
 //   - ขณะพิมพ์: ตรวจรหัสว่าง/ยาวเกิน/ซ้ำ (ไม่สนช่องว่าง ตัวพิมพ์เล็กใหญ่) และเตือนผลกระทบต่อมิเตอร์
 //     ตรวจซ้ำที่นี่เป็นแค่ตัวช่วย service ตรวจอีกชั้นตอนบันทึกเสมอ
 //   - หัวหน้า ตัวอย่างชื่อที่แสดง และแถบ "แก้อะไรไปแล้ว" อัปเดตตามที่พิมพ์
-//   - ปุ่มเปิด/ปิดใช้งาน: เปิด = ตั้ง hidden field แล้ว submit ทันที, ปิด = ยืนยันผ่าน modal ก่อน
-//     ค่าใน hidden field ต้องเป็น 'on' / '' ตรงกับที่ view อ่าน (request.POST.get('use_or_not') == 'on')
+//   - ปุ่มเปิด/ปิดใช้งานอยู่ที่ use_or_not.js (ใช้ร่วมกับหน้าจัดการมิเตอร์)
 (function () {
   const form = document.getElementById('phaseForm');
-  const hiddenField = document.getElementById('useOrNotField');
-  if (!form || !hiddenField) return;
+  if (!form) return;
 
   const codeInput = document.getElementById('phaseTypeInput');
   const descInput = document.getElementById('phaseDescInput');
@@ -105,54 +103,4 @@
     }
   }, true);
   render();
-
-  const enableBtn = document.getElementById('enableBtn');
-  if (enableBtn) {
-    enableBtn.addEventListener('click', function () {
-      hiddenField.value = 'on';
-      form.submit();
-    });
-  }
-
-  const openBtn = document.getElementById('openDisableBtn');
-  if (!openBtn) return;
-
-  const modal = document.getElementById('confirmModal');
-  const backdrop = document.getElementById('confirmBackdrop');
-  const box = document.getElementById('confirmBox');
-  const btnNo = document.getElementById('confirmNo');
-  const btnYes = document.getElementById('confirmYes');
-
-  function openModal() {
-    modal.classList.remove('hidden');
-    modal.classList.add('flex');
-    btnNo.focus();
-    requestAnimationFrame(() => {
-      backdrop.classList.remove('opacity-0');
-      backdrop.classList.add('opacity-100');
-      box.classList.remove('opacity-0', 'scale-90');
-      box.classList.add('opacity-100', 'scale-100');
-    });
-  }
-
-  function closeModal() {
-    backdrop.classList.remove('opacity-100');
-    backdrop.classList.add('opacity-0');
-    box.classList.remove('opacity-100', 'scale-100');
-    box.classList.add('opacity-0', 'scale-90');
-    setTimeout(() => {
-      modal.classList.add('hidden');
-      modal.classList.remove('flex');
-    }, 200);
-  }
-
-  openBtn.addEventListener('click', openModal);
-  btnNo.addEventListener('click', closeModal);
-  backdrop.addEventListener('click', closeModal);
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !modal.classList.contains('hidden')) closeModal(); });
-  btnYes.addEventListener('click', () => {
-    hiddenField.value = '';
-    closeModal();
-    form.submit();
-  });
 })();
