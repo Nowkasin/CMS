@@ -33,6 +33,7 @@ POST ที่ไม่อยู่ในทั้งตารางลงทะ
 import logging
 
 from .services import activity_log as activity
+from .services.billing import OWNER_LABELS, owner_unit_of
 from .services import (
     fetch_meter_by_id,
     fetch_phase_type_by_id,
@@ -111,12 +112,27 @@ METER_FIELDS = {
     'Phase_type': 'ระบบไฟฟ้า',
     'Meter_remark': 'หมายเหตุ',
     'UseOrNot': 'การใช้งาน',
+    'CT_text': 'CT',
+    'Unit_price': 'ราคาต่อหน่วย',
+    'Owner_text': 'หน่วยงาน',
+    'Loss_pct': 'ค่าสูญเสีย (%)',
 }
+
+
+def _with_ct_text(meter):
+    """เพิ่มข้อความ CT ที่อ่านรู้เรื่องใน log (Ct_flag เป็น bit -- _fmt จะแปลงเป็น เปิด/ปิดใช้งาน ซึ่งผิดความหมาย)"""
+    if not meter:
+        return meter
+    if meter.get('Meter_type_cd') == 8:
+        meter['CT_text'] = (f"{meter.get('Ct_primary')}/5" if meter.get('Ct_flag') else 'ไม่มี')
+    # Owner_unit เก็บเป็นรหัส (PHY/SUS) -- แปลงเป็นชื่อหน่วยงานให้อ่านใน log ได้
+    meter['Owner_text'] = OWNER_LABELS.get(owner_unit_of(meter.get('Owner_unit')))
+    return meter
 
 
 def _meter_form_before(request, kwargs):
     meter_id = kwargs.get('meter_id')
-    return fetch_meter_by_id(meter_id) if meter_id else None
+    return _with_ct_text(fetch_meter_by_id(meter_id)) if meter_id else None
 
 
 def _meter_form_build(request, kwargs, before, response):
@@ -141,7 +157,7 @@ def _meter_form_build(request, kwargs, before, response):
                        f'พื้นที่ย่อย {created.get("SubArea_id") or "-"}'),
         }
 
-    after = fetch_meter_by_id(meter_id)
+    after = _with_ct_text(fetch_meter_by_id(meter_id))
     if not before or not after:
         return None
     changes = _diff(before, after, METER_FIELDS)
@@ -361,6 +377,25 @@ def _view_as_build(request, kwargs, before, response):
             'detail': f'เลิกดูในมุมมองกลุ่ม "{name}" กลับเป็นสิทธิ์ผู้ดูแลระบบ'}
 
 
+def _ct_master_build(request, kwargs, before, response):
+    text = _result(request).get('ct')
+    if not text or not _is_redirect(response):
+        return None
+    return {'action': activity.ACTION_CT_MASTER_SAVE, 'ref_text': text, 'detail': f'อัตรา CT: {text}'}
+
+
+def _permission_build(request, kwargs, before, response):
+    """ผู้ดูแลระบบแก้สิทธิ์เมนูตามกลุ่ม -- บรรทัดละหนึ่งช่องที่เปลี่ยนจริง ไม่ลงถ้าไม่มีอะไรเปลี่ยน"""
+    changes = _result(request).get('permission_changes') or []
+    if not changes or not _is_redirect(response):
+        return None
+    lines = [f"{'ให้สิทธิ์' if c['grant'] else 'ถอนสิทธิ์'} {c['group_name']} → {c['menu_label']}" for c in changes]
+    groups = sorted({c['group_name'] for c in changes})
+    return {'action': activity.ACTION_PERMISSION_SAVE,
+            'ref_text': f"{len(changes)} จุด · {', '.join(groups)}"[:200],
+            'detail': '\n'.join(lines)}
+
+
 # --------------------------------------------------------------------------
 # POST ที่ไม่อยู่ในตารางลงทะเบียน -> ลงเป็น "การดำเนินการอื่น" (กันเมนูใหม่หลุดเงียบ)
 # --------------------------------------------------------------------------
@@ -404,6 +439,8 @@ REGISTRY = {
     'dishwash':       {'methods': ('POST',), 'before': None, 'build': _dishwash_build},
     'view_as_start':  {'methods': ('POST',), 'before': None, 'build': _view_as_build},
     'view_as_stop':   {'methods': ('POST',), 'before': None, 'build': _view_as_build},
+    'ct_master': {'methods': ('POST',), 'before': None, 'build': _ct_master_build},
+    'group_permissions': {'methods': ('POST',), 'before': None, 'build': _permission_build},
 }
 FALLBACK = {'methods': ('POST',), 'before': None, 'build': _fallback_build}
 

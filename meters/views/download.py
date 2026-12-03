@@ -1,6 +1,7 @@
 # meters/views/download.py
 import datetime
 import io
+from decimal import Decimal
 from urllib.parse import quote
 
 from django.http import HttpResponse
@@ -9,7 +10,7 @@ from openpyxl import Workbook
 from openpyxl.styles import Font
 
 from .. import services
-from ..utils import THAI_MONTHS, current_year_be, period_label, safe_int, thai_date, year_options
+from ..utils import THAI_MONTHS, THAI_MONTHS_SHORT, current_year_be, period_label, safe_int, thai_date, year_options
 
 
 WATER_HEADERS = [
@@ -79,10 +80,34 @@ def _merge_water_electric(water_rows, electric_rows):
             })
             entry[kind] = r
 
+    for entry in combined.values():
+        entry['issues'] = _row_issues(entry)
+        # ยอดรวมน้ำ+ไฟของแถว (มุมขวาบนของการ์ดมือถือ) -- None เมื่อข้อมูลยังไม่ครบ จะได้ไม่โชว์ยอดครึ่งเดียว
+        amounts = [entry[k]['Contract_Installment_amt'] for k in ('water', 'electric') if entry[k]]
+        entry['row_total'] = None if entry['issues'] else sum(amounts, Decimal('0'))
+
     return sorted(
         combined.values(),
         key=lambda x: (x['Contract_code'] or '', x['SubArea_id'] or '', x['slot']),
     )
+
+
+def _row_issues(entry):
+    """
+    สิ่งที่ยังขาดของแถวรวมน้ำ+ไฟ -- หน้าจอติดป้ายเตือนและใช้กรอง "ยังไม่ครบ"
+    ไม่ได้ห้ามดาวน์โหลด (ผู้ใช้อาจตั้งใจส่งออกไปกรอกต่อใน Excel) แต่กันการติ๊กส่งไปตั้งหนี้โดยไม่รู้ตัว
+    เทียบ `is None` เพราะเลขอ่าน 0 หรือยอด 0 เป็นค่าที่ถูกต้องได้
+    """
+    issues = []
+    for kind, label in (('water', 'น้ำ'), ('electric', 'ไฟ')):
+        r = entry.get(kind)
+        if r is None:
+            continue
+        if r.get('Contract_read_number_before') is None or r.get('Contract_read_number_after') is None:
+            issues.append(f'{label}ยังไม่มีเลขอ่าน')
+        elif r.get('Contract_Installment_amt') is None:
+            issues.append(f'{label}ยังไม่มียอดเงิน')
+    return issues
 
 
 def _dedupe_meter_rows(rows):
@@ -160,7 +185,7 @@ def _write_water_sheet(ws, rows):
             r['Status_contract_Desc'], 1, 'ค่าน้ำประปา', r['_seq'], r['Meter_no'],
             r['Contract_read_number_after'], r['Contract_read_number_before'],
             r['Contract_effective_date'], r['Contract_Installment_amt'],
-            None, None, 'DR', r['Contract_duedate'], None, None, None,
+            None, None, services.doc_type_of(r.get('Owner_unit')), r['Contract_duedate'], None, None, None,
         ])
 
 
@@ -177,71 +202,91 @@ def _write_electric_sheet(ws, rows):
             r['Contract_area_desc'], r['Status_contract_Desc'], 1, 'ค่าไฟฟ้า', r['_seq'],
             r['Meter_no'], r['Phase_type'], r['Contract_read_number_after'],
             r['Contract_read_number_before'], r['Contract_effective_date'],
-            r['Contract_Installment_amt'], None, None, 'DR', r['Contract_duedate'],
+            r['Contract_Installment_amt'], None, None, services.doc_type_of(r.get('Owner_unit')),
+            r['Contract_duedate'],
             None, None, None,
         ])
 
 
-def download_form(request):
+def _render_form(request, month, year_be, period_errors, load_rows):
     """
-    หน้าเลือกเดือน-ปี + ค้นหา -- GET ธรรมดา (ไม่มี month/year) โชว์แค่ฟอร์มเปล่า
-    ถ้ามี ?month=&year= (กดปุ่ม "ค้นหา") จะ query ข้อมูลจริงมาโชว์เป็นตารางเดียวที่รวมน้ำ+ไฟ
-    ต่อสัญญา/พื้นที่ย่อยในหน้าเดียวกันเลย (เหมือนการ์ดรวมใน edit_meter.html) พร้อม checkbox
-    ให้ติ๊กเลือกก่อนค่อยกดดาวน์โหลด Excel จริง (submit ไป download_excel แยกต่างหาก)
+    แสดงหน้าเลือกรายการ -- load_rows=False เมื่อรอบบิลที่ส่งมาไม่ถูกต้อง ไม่ query ข้อมูลเลย
+    เพราะไม่ควรโชว์ตารางของรอบบิลอื่นให้ผู้ใช้ติ๊กแล้วดาวน์โหลดไป ทั้งที่เขาคิดว่าเป็นรอบที่ตัวเองเลือก
     """
+    # ปุ่ม ‹ › ข้ามปีให้เอง (ม.ค. กด ‹ ไป ธ.ค. ปีก่อน) -- งานส่วนใหญ่ดูเดือนนี้กับเดือนก่อน
+    prev_year, prev_month = (year_be - 1, 12) if month == 1 else (year_be, month - 1)
+    next_year, next_month = (year_be + 1, 1) if month == 12 else (year_be, month + 1)
     context = {
         'thai_months': THAI_MONTHS,
-        'billing_month': datetime.date.today().month,
-        'billing_year': current_year_be(),
+        'month_choices': [(i + 1, short, THAI_MONTHS[i]) for i, short in enumerate(THAI_MONTHS_SHORT)],
+        'billing_month': month,
+        'billing_month_name': THAI_MONTHS[month - 1],
+        'billing_month_short': THAI_MONTHS_SHORT[month - 1],
+        'prev_period': {'year': prev_year, 'month': prev_month,
+                        'label': f'{THAI_MONTHS[prev_month - 1]} {prev_year}'},
+        'next_period': {'year': next_year, 'month': next_month,
+                        'label': f'{THAI_MONTHS[next_month - 1]} {next_year}'},
+        'billing_year': year_be,
         'year_options': year_options(),
         'searched': False,
+        'period_errors': period_errors,
     }
-
-    if 'month' in request.GET or 'year' in request.GET:
-        # เดิมสร้าง errors = [] ส่งเข้า _safe_int แล้วไม่เคยใส่ใน context
-        # ส่ง ?year=abc เข้ามาจะ fallback เป็นปีปัจจุบันแบบเงียบ ผู้ใช้ได้ข้อมูลของรอบบิล
-        # ที่ไม่ได้ขอโดยไม่รู้ตัว -- ตอนนี้ตรวจช่วงด้วยและส่งข้อความไปแสดงบนหน้าจอ
-        # (เทียบ `is None` ไม่ใช้ `or` เพราะ 0 เป็น falsy จะถูกกลืนเป็น fallback เงียบๆ)
-        period_errors = []
-        year_be = safe_int(request.GET.get('year'), 'ปี', period_errors,
-                            min_value=2400, max_value=2700)
-        if year_be is None:
-            year_be = current_year_be()
-        month = safe_int(request.GET.get('month'), 'เดือน', period_errors,
-                          min_value=1, max_value=12)
-        if month is None:
-            month = datetime.date.today().month
-
+    if load_rows:
+        rows = _merge_water_electric(_prepare_rows(9, year_be, month), _prepare_rows(8, year_be, month))
+        incomplete = sum(1 for r in rows if r['issues'])
+        grace = sum(1 for r in rows if r['in_grace'])
+        # (key, ป้าย, จำนวนเริ่มต้น, โทนสีตอนกด) -- key ต้องตรงกับ matches() ใน download_form.js
+        # ตัวเลขถูก JS นับใหม่ตามคำค้น "เลือกแล้ว" ไว้ตรวจทวนแถวที่ติ๊กก่อนกดดาวน์โหลด
+        chips = [('all', 'ทั้งหมด', len(rows), 'brand'),
+                 ('complete', 'ข้อมูลครบ', len(rows) - incomplete, 'brand'),
+                 ('incomplete', 'ยังไม่ครบ', incomplete, 'amber')]
+        if grace:
+            chips.append(('grace', 'ช่วงผ่อนผัน', grace, 'amber'))
+        chips.append(('selected', 'เลือกแล้ว', 0, 'brand'))
         context.update({
-            'billing_month': month,
-            'billing_year': year_be,
-            'period_errors': period_errors,
+            'filter_chips': chips,
+            'searched': True,
+            'combined_rows': rows,
+            'complete_count': len(rows) - incomplete,
+            'incomplete_count': incomplete,
+            'grace_count': sum(1 for r in rows if r['in_grace']),
         })
-
-        # ถ้ารอบบิลที่ส่งมาไม่ถูกต้อง ไม่ query ข้อมูลเลย -- ไม่ควรโชว์ตารางของรอบบิลอื่น
-        # ให้ผู้ใช้ติ๊กเลือกแล้วดาวน์โหลดไป ทั้งที่เขาคิดว่าเป็นรอบบิลที่ตัวเองกรอก
-        if not period_errors:
-            water_rows = _prepare_rows(9, year_be, month)
-            electric_rows = _prepare_rows(8, year_be, month)
-
-            context.update({
-                'searched': True,
-                'combined_rows': _merge_water_electric(water_rows, electric_rows),
-            })
-
     return render(request, 'meters/download_form.html', context)
 
 
+def download_form(request):
+    """
+    หน้าเลือกรอบบิล + ติ๊กรายการ -- เปิดหน้ามาจะโหลดรอบบิลเดือนปัจจุบันทันที (เดิมต้องกด "ค้นหา" ก่อน)
+    ?month=&year= มาจากแถบเดือน/ปีบนหน้า ตารางรวมน้ำ+ไฟต่อสัญญา/พื้นที่ย่อยเป็นแถวเดียว
+    พร้อม checkbox ให้ติ๊กก่อนกดดาวน์โหลด (submit ไป download_excel แยกต่างหาก)
+    """
+    # ส่ง ?year=abc มาต้องแจ้ง ไม่ fallback เงียบๆ เป็นปีปัจจุบัน (ผู้ใช้จะได้ข้อมูลของรอบบิลที่ไม่ได้ขอ)
+    # เทียบ `is None` ไม่ใช้ `or` เพราะ 0 เป็น falsy จะถูกกลืนเป็น fallback เงียบๆ
+    period_errors = []
+    year_be = safe_int(request.GET.get('year'), 'ปี', period_errors, min_value=2400, max_value=2700)
+    month = safe_int(request.GET.get('month'), 'เดือน', period_errors, min_value=1, max_value=12)
+    return _render_form(
+        request,
+        month if month is not None else datetime.date.today().month,
+        year_be if year_be is not None else current_year_be(),
+        period_errors,
+        load_rows=not period_errors,
+    )
+
+
 def _form_with_errors(request, month, year_be, errors):
-    """กลับไปหน้าเลือกพร้อมข้อความ แทนที่จะส่งไฟล์เปล่า/ไฟล์ของรอบบิลที่ผู้ใช้ไม่ได้ขอ"""
-    return render(request, 'meters/download_form.html', {
-        'thai_months': THAI_MONTHS,
-        'billing_month': month if month is not None else datetime.date.today().month,
-        'billing_year': year_be if year_be is not None else current_year_be(),
-        'year_options': year_options(),
-        'searched': False,
-        'period_errors': errors,
-    })
+    """
+    กลับไปหน้าเลือกพร้อมข้อความ แทนที่จะส่งไฟล์เปล่า/ไฟล์ของรอบบิลที่ผู้ใช้ไม่ได้ขอ
+    ถ้ารอบบิลถูกต้อง (เช่น แค่ไม่ได้ติ๊กอะไรมา) แสดงตารางของรอบนั้นต่อเลย ผู้ใช้ไม่ต้องเลือกเดือนใหม่
+    """
+    period_ok = month is not None and year_be is not None
+    return _render_form(
+        request,
+        month if month is not None else datetime.date.today().month,
+        year_be if year_be is not None else current_year_be(),
+        errors,
+        load_rows=period_ok,
+    )
 
 
 def download_excel(request):
@@ -282,7 +327,7 @@ def download_excel(request):
     if not water_rows and not electric_rows:
         return _form_with_errors(
             request, month, year_be,
-            ['ไม่พบรายการที่เลือกในรอบบิลนี้ -- ข้อมูลอาจเปลี่ยนไปแล้ว กรุณากดค้นหาใหม่แล้วเลือกอีกครั้ง'],
+            ['ไม่พบรายการที่เลือกในรอบบิลนี้ -- ข้อมูลอาจเปลี่ยนไปแล้ว ตารางด้านล่างเป็นข้อมูลล่าสุด กรุณาเลือกอีกครั้ง'],
         )
 
     wb = Workbook()

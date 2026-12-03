@@ -5,6 +5,7 @@ PERMISSION_HOME_ROUTES = (
     ('excel_upload', 'step1'),
     ('excel_download', 'download_form'),
     ('phase_management', 'phase_list'),
+    ('ct_management', 'ct_master'),
     ('dashboard_view', 'dashboard'),
     ('contract_termination', 'termination_search'),
     ('activity_log_view', 'activity_log'),
@@ -21,6 +22,7 @@ PERMISSION_LABELS = {
     'excel_upload': 'อัปโหลดไฟล์',
     'excel_download': 'ดาวน์โหลด Excel',
     'phase_management': 'จัดการระบบไฟฟ้า',
+    'ct_management': 'อัตรา CT',
     'dashboard_view': 'ข้อมูลมิเตอร์',
     'contract_termination': 'ยกเลิกสัญญา',
     'activity_log_view': 'ประวัติการใช้งาน',
@@ -63,6 +65,7 @@ URL_PERMISSION_MAP = {
     'meter_edit': 'meter_management',
 
     'phase_list': 'phase_management',
+    'ct_master': 'ct_management',
     'phase_new': 'phase_management',
     'phase_edit': 'phase_management',
 
@@ -142,7 +145,7 @@ def store_access_in_session(session, access):
 VIEW_AS_KEY = 'cms_view_as'            # {'id', 'name', 'permissions'} ของกลุ่มที่จำลอง
 VIEW_AS_REAL_KEY = 'cms_view_as_real'  # {'permissions', 'home_url'} ของจริงก่อนจำลอง
 # หน้าเฉพาะผู้ดูแลระบบ -- ตรวจจากกลุ่มจริง ไม่ใช่สิทธิ์เมนู (จึงเปิดได้แม้กำลังจำลองกลุ่มอื่น)
-ADMIN_URL_NAMES = frozenset({'view_as', 'view_as_start', 'view_as_stop'})
+ADMIN_URL_NAMES = frozenset({'view_as', 'view_as_start', 'view_as_stop', 'group_permissions'})
 VIEW_AS_ALLOWED_POST = frozenset({'view_as_start', 'view_as_stop', 'logout'})
 
 

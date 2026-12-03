@@ -11,6 +11,7 @@
   - Contract_Installment_tr ที่มีเลข SAP แล้ว ทุกประเภทรวมเงินประกัน (7) ตามแบบร่าง
     ประเภททั่วไปต้องมีแถวใน Contract_price_tr (เงื่อนไขเดียวกับ view v_contract_price_tr ที่ K2 ใช้)
     ยกเว้นค่าน้ำ/ค่าไฟ (8/9) ที่คิดตามมิเตอร์และไม่มีราคาตั้งไว้ในสัญญา
+    งวดค่าน้ำ/ค่าไฟหาเลขมิเตอร์จากทะเบียน Contract_meter_ms (ผ่านการผูกสัญญา หรือพื้นที่ย่อย) เมื่อพบตัวเดียว
   - Contract_meter_reading_tr ที่มีเลข SAP แล้ว -- ค่าน้ำ/ค่าไฟรายมิเตอร์ พร้อมเลขมิเตอร์ก่อน/หลัง
     (หนึ่งบรรทัดต่อมิเตอร์ งวด = เดือนที่จดมิเตอร์)
   - Contract_dishwash_tr ที่มีเลข SAP แล้ว -- ค่าล้างจานรายเดือน (ประเภท 11) หนึ่งบรรทัดต่อรอบบิล
@@ -42,14 +43,37 @@ WITH lines AS (
            CAST(i.Contract_Installment_month_year AS nvarchar(10)) AS Period,
            CASE WHEN LEFT(i.Contract_debt_cd, 1) = '1'
                 THEN i.Contract_Installment_amt ELSE -i.Contract_Installment_amt END AS Amount,
-           CAST(NULL AS varchar(50)) AS Meter_no,
+           CAST(CASE WHEN mb.cnt = 1 THEN mb.no
+                     WHEN mb.cnt = 0 AND msa.cnt = 1 THEN msa.no END AS varchar(50)) AS Meter_no,
            CAST(NULL AS int) AS Reading_before, CAST(NULL AS int) AS Reading_after,
            CAST(i.Contract_debt_to_SAP AS nvarchar(2)) AS Contract_debt_to_SAP,
            CAST(i.Contract_meeting_adj AS nvarchar(200)) AS Contract_meeting_adj,
-           CAST(i.Contract_Installment_seq AS int) AS Line_seq, 'I' AS Line_source
+           CAST(i.Contract_Installment_seq AS int) AS Line_seq, 'I' AS Line_source,
+           CAST(NULL AS decimal(18, 2)) AS Units_used, CAST(NULL AS decimal(10, 2)) AS Ct_multiplier,
+           CAST(NULL AS decimal(5, 2)) AS Loss_pct
     FROM dbo.Contract_Installment_tr i
     INNER JOIN dbo.Contract_type_price_ms tp ON tp.Contract_type_price_id = i.Contract_type_price_id
     INNER JOIN dbo.Contract_debt_ms d ON d.Contract_debt_cd = i.Contract_debt_cd
+    -- เลขมิเตอร์ของงวดค่าน้ำ/ค่าไฟจาก K2: งวดไม่ได้เก็บว่าเป็นมิเตอร์ตัวไหน (Contract_meter_no ว่าง และ
+    -- Contract_Installment_tr_dt.Contract_meter_id เป็นข้อความพิมพ์เองที่ไม่ตรงกับทะเบียน) จึงหาจาก
+    -- ทะเบียน Contract_meter_ms ประเภทเดียวกัน: มิเตอร์ที่ผูกกับสัญญา (Contract_meter_tr รวมที่เลิกผูกแล้ว
+    -- เพราะใบเก่าอาจออกก่อนเลิกผูก) ถ้าสัญญาไม่เคยผูกมิเตอร์ประเภทนั้นเลย ค่อยดูมิเตอร์ที่ใช้งานในพื้นที่ย่อยของงวด
+    -- ใช้เฉพาะเมื่อพบตัวเดียว -- พบหลายตัวไม่เดา ปล่อยว่าง (ผู้ใช้ยืนยัน 2026-12-01)
+    OUTER APPLY (
+        SELECT COUNT(DISTINCT m.Meter_id) AS cnt, MAX(m.Meter_no) AS no
+        FROM dbo.Contract_meter_tr b
+        INNER JOIN dbo.Contract_meter_ms m ON m.Meter_id = b.Meter_id
+        WHERE i.Contract_type_price_id IN {UTILITY_TYPE_SQL}
+          AND b.Contract_id = i.Contract_id
+          AND m.Meter_type_cd = CASE i.Contract_type_price_id WHEN N'8' THEN 9 WHEN N'9' THEN 8 END
+    ) mb
+    OUTER APPLY (
+        SELECT COUNT(*) AS cnt, MAX(m.Meter_no) AS no
+        FROM dbo.Contract_meter_ms m
+        WHERE i.Contract_type_price_id IN {UTILITY_TYPE_SQL}
+          AND m.SubArea_id = i.SubArea_id AND m.UseOrNot = 1
+          AND m.Meter_type_cd = CASE i.Contract_type_price_id WHEN N'8' THEN 9 WHEN N'9' THEN 8 END
+    ) msa
     WHERE i.Contract_fi_doc IS NOT NULL
       AND (i.Contract_type_price_id IN {UTILITY_TYPE_SQL}
            OR EXISTS (SELECT 1 FROM dbo.Contract_price_tr p
@@ -60,7 +84,8 @@ WITH lines AS (
            ut.Price_type, tp.Contract_type_price_desc, NULL, NULL,
            CONCAT(rd.Billing_year_be - 543, RIGHT('0' + CAST(rd.Billing_month AS varchar(2)), 2)),
            rd.Amount, ms.Meter_no, rd.Reading_before, rd.Reading_after,
-           rd.Contract_debt_to_SAP, NULL, rd.Reading_id, 'M'
+           rd.Contract_debt_to_SAP, NULL, rd.Reading_id, 'M',
+           rd.Units_used, rd.Ct_multiplier, rd.Loss_pct
     FROM dbo.Contract_meter_reading_tr rd
     INNER JOIN dbo.Contract_meter_ms ms ON ms.Meter_id = rd.Meter_id
     CROSS APPLY (SELECT CASE ms.Meter_type_cd WHEN 9 THEN N'8' WHEN 8 THEN N'9' END AS Price_type) ut
@@ -72,7 +97,8 @@ WITH lines AS (
            tp.Contract_type_price_id, tp.Contract_type_price_desc, NULL, NULL,
            CONCAT(dw.Billing_year_be - 543, RIGHT('0' + CAST(dw.Billing_month AS varchar(2)), 2)),
            dw.Amount, NULL, NULL, NULL,
-           dw.Contract_debt_to_SAP, NULL, dw.Dishwash_id, 'D'
+           dw.Contract_debt_to_SAP, NULL, dw.Dishwash_id, 'D',
+           NULL, NULL, NULL
     FROM dbo.Contract_dishwash_tr dw
     INNER JOIN dbo.Contract_type_price_ms tp ON tp.Contract_type_price_id = N'{DISHWASH_PRICE_TYPE}'
     WHERE dw.Contract_fi_doc IS NOT NULL
