@@ -1,47 +1,34 @@
-{% extends "meters/base.html" %}
+{% extends "meters/status_page.html" %}
+{% comment %}
+  หน้า 404 กลาง -- ใช้ทั้ง URL ที่ไม่มีอยู่ และเมนูที่ผู้ใช้ไม่มีสิทธิ์ (permission_middleware.py)
+  ข้อความต้องเป็นกลาง ห้ามบอกว่าหน้านั้นมีอยู่จริงหรือไม่
+  ภาพ: ท่อน้ำปลายเปิดไม่ได้ต่อกับอะไร ปลั๊กหลุดจากเต้ารับ แว่นขยายส่องหา ป้าย 404 แกว่ง
+{% endcomment %}
 {% block title %}ไม่พบหน้าที่ต้องการ{% endblock %}
-{% block content %}
-  {% comment %}
-    หน้า 404 กลาง -- ใช้ทั้ง URL ที่ไม่มีอยู่ และเมนูที่ผู้ใช้ไม่มีสิทธิ์ (permission_middleware.py)
-    ข้อความต้องเป็นกลาง ห้ามบอกว่าหน้านั้นมีอยู่จริงหรือไม่
-    ภาพชุดเดียวกับหน้า 503: flat vector สีของ CMS -- ท่อน้ำปลายเปิดไม่ได้ต่อกับอะไร ปลั๊กหลุดจากเต้ารับ
-    แว่นขยายส่องหา ป้าย 404 แกว่ง -- CSS ล้วน หยุดเองเมื่อเครื่องตั้ง "ลดการเคลื่อนไหว"
-  {% endcomment %}
-  {% url 'no_permission' as no_permission_url %}
-  <style>
+{% block status_css %}
     .nf-swing { transform-box: fill-box; transform-origin: 50% 0%; animation: nf-swing 3.2s ease-in-out infinite; }
     .nf-plug { transform-box: fill-box; transform-origin: 100% 50%; animation: nf-plug 2.6s ease-in-out infinite; }
     .nf-lens { animation: nf-search 5s ease-in-out infinite; }
     .nf-drop { opacity: 0; animation: nf-drop 1.8s cubic-bezier(.5, 0, 1, 1) infinite; }
     .nf-drop.d2 { animation-delay: .9s; }
-    .nf-float { animation: nf-float 4s ease-in-out infinite; }
-    .nf-float.f2 { animation-delay: -1.3s; } .nf-float.f3 { animation-delay: -2.6s; }
     @keyframes nf-swing { 0%, 100% { transform: rotate(-6deg); } 50% { transform: rotate(6deg); } }
     @keyframes nf-plug { 0%, 100% { transform: rotate(-5deg); } 50% { transform: rotate(4deg); } }
     @keyframes nf-search { 0%, 100% { transform: translate(-70px, 4px) rotate(-8deg); } 50% { transform: translate(60px, -6px) rotate(8deg); } }
     @keyframes nf-drop { 0% { transform: translateY(0); opacity: 0; } 12% { opacity: 1; } 90% { opacity: 1; } 100% { transform: translateY(60px); opacity: 0; } }
-    @keyframes nf-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
     @media (prefers-reduced-motion: reduce) {
-      .nf-swing, .nf-plug, .nf-lens, .nf-drop, .nf-float { animation: none; }
+      .nf-swing, .nf-plug, .nf-lens, .nf-drop { animation: none; }
       .nf-drop.d1 { opacity: 1; }
     }
-  </style>
-  <div class="mx-auto flex min-h-[calc(100vh-10rem)] w-full max-w-3xl items-center justify-center py-6">
-    <section class="w-full overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm"
-             aria-labelledby="not-found-title">
-      <div class="border-b border-brand-500 bg-brand-500 px-5 py-5 sm:px-8">
-        <h1 id="not-found-title"
-            class="mt-1 text-xl font-bold text-white sm:text-2xl">ไม่พบหน้าที่ต้องการ</h1>
-      </div>
-      <div class="px-5 pb-8 pt-3 text-center sm:px-8 sm:pb-10 sm:pt-4">
-        {# ภาพตกแต่ง -- ข้อความจริงอยู่ด้านล่าง จึง aria-hidden #}
+{% endblock %}
+{% block status_title %}ไม่พบหน้าที่ต้องการ{% endblock %}
+{% block status_art %}
         <svg class="mx-auto block h-auto w-full max-w-[520px]" viewBox="0 0 480 250" aria-hidden="true" focusable="false">
           {# พื้นหลัง: วงกลมแบรนด์ + จุดลอย + เครื่องหมายคำถาม #}
           <circle cx="240" cy="125" r="112" fill="#ECFBF5"/>
           <circle cx="240" cy="125" r="84" fill="#D1F5E6" opacity=".55"/>
-          <g class="nf-float"><circle cx="60" cy="52" r="6" fill="#f59e0b"/><circle cx="430" cy="214" r="5" fill="#38bdf8"/></g>
-          <g class="nf-float f2"><circle cx="110" cy="24" r="3.5" fill="#38bdf8"/><circle cx="452" cy="44" r="6" fill="#fbbf24"/><circle cx="34" cy="196" r="4" fill="#fbbf24"/></g>
-          <g class="nf-float f3" font-family="Prompt, sans-serif" font-weight="700">
+          <g class="sp-float"><circle cx="60" cy="52" r="6" fill="#f59e0b"/><circle cx="430" cy="214" r="5" fill="#38bdf8"/></g>
+          <g class="sp-float f2"><circle cx="110" cy="24" r="3.5" fill="#38bdf8"/><circle cx="452" cy="44" r="6" fill="#fbbf24"/><circle cx="34" cy="196" r="4" fill="#fbbf24"/></g>
+          <g class="sp-float f3" font-family="Prompt, sans-serif" font-weight="700">
             <text x="150" y="40" font-size="22" fill="#38bdf8">?</text>
             <text x="388" y="120" font-size="28" fill="#f59e0b">?</text>
             <text x="74" y="150" font-size="18" fill="#006767" opacity=".5">?</text>
@@ -97,13 +84,17 @@
             </g>
           </g>
         </svg>
-
+{% endblock %}
+{% block status_text %}
         <p class="mx-auto mt-2 max-w-xl text-sm leading-6 text-gray-700 sm:text-base">
           หน้าดังกล่าวอาจไม่มีอยู่ หรือบัญชีของคุณไม่มีสิทธิ์เข้าถึง
         </p>
         <p class="mx-auto mt-2 max-w-xl text-sm leading-6 text-gray-500">
-          ตรวจสอบ URL อีกครั้ง หรือ<a href="https://erpcore.swu.ac.th/incd/login/" class="font-semibold text-brand-700 underline underline-offset-4 hover:text-brand-600 focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500">ติดต่อผู้ดูแลระบบ</a>
+          ตรวจสอบ URL อีกครั้ง หรือ{% include "meters/partials/admin_contact_link.html" %}
         </p>
+{% endblock %}
+{% block status_actions %}
+  {% url 'no_permission' as no_permission_url %}
         <div class="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-center">
           <button type="button" onclick="history.back()"
                   class="inline-flex w-full items-center justify-center rounded-lg border border-gray-200 bg-white px-5 py-3 text-sm font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 sm:w-auto">
@@ -114,7 +105,4 @@
             ไปยังเมนูของฉัน
           </a>
         </div>
-      </div>
-    </section>
-  </div>
 {% endblock %}

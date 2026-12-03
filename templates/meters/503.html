@@ -250,7 +250,7 @@
 
         <p class="foot">
           ข้อมูลที่บันทึกไว้แล้วไม่ได้รับผลกระทบ ขออภัยในความไม่สะดวก
-          หากมีงานเร่งด่วน<a class="contact" href="https://erpcore.swu.ac.th/incd/login/">ติดต่อผู้ดูแลระบบ</a>
+          หากมีงานเร่งด่วน{% include "meters/partials/admin_contact_link.html" with cls="contact" %}
         </p>
 
         <a href="{{ request.get_full_path }}" class="retry">
