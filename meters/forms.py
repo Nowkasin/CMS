@@ -76,12 +76,24 @@ class SpacePeriodForm(forms.Form):
 class SpaceFilterForm(forms.Form):
     q = forms.CharField(label='ค้นหาพื้นที่และร้านค้า', max_length=200, required=False)
     business = forms.ChoiceField(label='ประเภทธุรกิจ', required=False)
-    location = forms.ChoiceField(label='สถานที่ตั้ง', required=False)
+    # เลือกได้หลายสถานที่ ไม่เลือกเลย = ทั้งหมด
+    location = forms.MultipleChoiceField(label='สถานที่ตั้ง', required=False)
     area_status = forms.ChoiceField(label='สถานะพื้นที่ย่อย', required=False)
+    fill_status = forms.ChoiceField(label='สถานะการกรอก', required=False, choices=[
+        ('', 'ทั้งหมด'), ('complete', 'กรอกครบ'), ('incomplete', 'ยังไม่ครบ'), ('cancelled', 'ยกเลิก'),
+    ])
 
-    def __init__(self, *args, options, **kwargs):
+    def __init__(self, *args, options, history=False, **kwargs):
         super().__init__(*args, **kwargs)
+        if history:
+            # ประวัติไม่แสดงรายการยกเลิกจนกว่าจะเลือก "ยกเลิก" เอง (ตามกติกาของรายงาน)
+            choices = list(self.fields['fill_status'].choices)
+            choices[0] = ('', 'ทั้งหมด (ไม่รวมยกเลิก)')
+            self.fields['fill_status'].choices = choices
         for name, choices in options.items():
+            if isinstance(self.fields[name], forms.MultipleChoiceField):
+                # ตัวเลือก "ทั้งหมด" (ค่าว่าง) ใช้ได้เฉพาะ select เดี่ยว
+                choices = [choice for choice in choices if choice[0]]
             self.fields[name].choices = choices
 
 
@@ -99,7 +111,7 @@ class SpacePeriodActionForm(forms.Form):
 
 class SpaceComparisonFilterForm(forms.Form):
     q = forms.CharField(max_length=200, required=False)
-    kind = forms.ChoiceField(required=False, choices=[(name, name) for name in ('all', 'added', 'changed', 'removed', 'unchanged')])
+    kind = forms.ChoiceField(required=False, choices=[(name, name) for name in ('all', 'added', 'changed', 'cancelled', 'removed', 'unchanged')])
 
 
 class SpaceDetailsForm(forms.Form):

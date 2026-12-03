@@ -47,6 +47,7 @@ def space_period_comparison(request):
             definitions = (
                 ('added', 'เพิ่มในรอบล่าสุด', 'border-brand-100 border-t-brand-500 from-brand-50 text-brand-700', 'ring-brand-100', 'M12 8v8m-4-4h8M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0'),
                 ('changed', 'ข้อมูลเปลี่ยนแปลง', 'border-amber-100 border-t-amber-500 from-amber-50 text-amber-800', 'ring-amber-100', 'M8 3h7l4 4v14H5V3h3m6 0v5h5M8 12h7m-7 4h5'),
+                ('cancelled', 'ยกเลิกในรอบล่าสุด', 'border-red-100 border-t-red-600 from-red-50 text-red-700', 'ring-red-100', 'M18.364 18.364A9 9 0 0 0 5.636 5.636m12.728 12.728A9 9 0 0 1 5.636 5.636m12.728 12.728L5.636 5.636'),
                 ('removed', 'ไม่พบในรอบล่าสุด', 'border-rose-100 border-t-rose-500 from-rose-50 text-rose-700', 'ring-rose-100', 'M12 8v5m0 3h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0'),
                 ('unchanged', 'ไม่เปลี่ยนแปลง', 'border-gray-200 border-t-slate-400 from-slate-50 text-gray-700', 'ring-gray-200', 'm8 12 3 3 5-6M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0'),
             )

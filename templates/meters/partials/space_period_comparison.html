@@ -7,13 +7,13 @@
     {% if comparison_error %}<p role="alert" class="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{{ comparison_error }}</p>{% endif %}
   </header>
   {% if comparison %}
-  <div class="grid grid-cols-1 gap-4 px-5 pb-6 sm:grid-cols-2 sm:px-7 xl:grid-cols-4" aria-label="กรองตามการเปลี่ยนแปลง">
+  <div class="grid grid-cols-1 gap-4 px-5 pb-6 sm:grid-cols-2 sm:px-7 lg:grid-cols-3 2xl:grid-cols-5" aria-label="กรองตามการเปลี่ยนแปลง">
     {% for card in comparison_cards %}<a href="{{ card.url }}" {% if card.active %}aria-current="true"{% endif %} class="flex min-h-32 flex-col justify-between rounded-xl border border-t-4 bg-gradient-to-br to-white p-5 shadow-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 {{ card.style }} {% if card.active %}ring-2 {{ card.active_style }}{% else %}hover:shadow-md{% endif %}">
       <div class="flex items-center justify-between gap-3"><span class="text-sm font-medium">{{ card.label }}</span><span class="rounded-lg bg-white/80 p-2"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ card.icon }}"/></svg></span></div>
       <div class="mt-4 flex flex-wrap items-end justify-between gap-2"><span class="text-3xl font-semibold tabular-nums">{{ card.count }} <span class="text-xs font-normal">รายการ</span></span>{% if card.active %}<span class="rounded-full bg-white px-2 py-1 text-xs font-medium">กำลังแสดง</span>{% endif %}</div>
     </a>{% endfor %}
   </div>
-  {% if comparison %}<p class="border-t border-gray-100 px-5 py-4 text-xs leading-relaxed text-gray-500 sm:px-7">เทียบด้วยรหัสพื้นที่ย่อยจากรายงานรอบปิด รายการที่เป็นยกเลิกครบ 4 ช่องไม่อยู่ในรายงาน จึงอาจปรากฏเป็นรายการเพิ่มหรือไม่พบในรอบล่าสุด โดยไม่ได้หมายถึงการเพิ่มหรือลบข้อมูลจริง</p>{% endif %}
+  {% if comparison %}<p class="border-t border-gray-100 px-5 py-4 text-xs leading-relaxed text-gray-500 sm:px-7">เทียบด้วยรหัสพื้นที่ย่อยจากรายงานรอบปิด พื้นที่ที่รอบก่อนยังใช้งานแต่รอบล่าสุดเป็นยกเลิกครบ 4 ช่องจะแสดงเป็น “ยกเลิกในรอบล่าสุด” ส่วนพื้นที่ที่รอบก่อนเป็นยกเลิกแล้วกลับมาใช้งานจะแสดงเป็นรายการเพิ่ม</p>{% endif %}
   {% elif comparison_previous_label %}
   <a href="{% url 'space_period_comparison' %}" class="mx-5 mb-6 inline-flex rounded-lg border border-brand-100 bg-brand-50 px-4 py-2.5 text-sm font-semibold text-brand-700 hover:bg-brand-100 sm:mx-7">ลองเปรียบเทียบอีกครั้ง</a>
   {% else %}<p class="px-5 pb-6 text-sm text-gray-500 sm:px-7">ยังไม่มีรอบก่อนสำหรับเปรียบเทียบ</p>{% endif %}
@@ -37,7 +37,7 @@
     {% for item in comparison_page %}<tr>
       <th scope="row" class="px-5 py-4 align-middle font-medium text-gray-900">{{ item.code }}</th>
       <td class="px-5 py-3 align-middle text-gray-700">{{ item.name|default:'—' }}</td>
-      <td class="px-5 py-3 text-right align-middle"><span class="inline-flex whitespace-nowrap rounded-full px-2 py-1 text-xs {% if item.kind == 'added' %}bg-brand-50 text-brand-700{% elif item.kind == 'removed' %}bg-rose-50 text-rose-700{% elif item.kind == 'unchanged' %}bg-gray-100 text-gray-600{% else %}bg-amber-50 text-amber-800{% endif %}">{% if item.kind == 'added' %}เพิ่มในรอบล่าสุด{% elif item.kind == 'removed' %}ไม่พบในรอบล่าสุด{% elif item.kind == 'unchanged' %}ไม่เปลี่ยนแปลง{% else %}ข้อมูลเปลี่ยนแปลง{% endif %}</span></td>
+      <td class="px-5 py-3 text-right align-middle"><span class="inline-flex whitespace-nowrap rounded-full px-2 py-1 text-xs {% if item.kind == 'added' %}bg-brand-50 text-brand-700{% elif item.kind == 'cancelled' %}bg-red-50 text-red-700{% elif item.kind == 'removed' %}bg-rose-50 text-rose-700{% elif item.kind == 'unchanged' %}bg-gray-100 text-gray-600{% else %}bg-amber-50 text-amber-800{% endif %}">{% if item.kind == 'added' %}เพิ่มในรอบล่าสุด{% elif item.kind == 'cancelled' %}ยกเลิกในรอบล่าสุด{% elif item.kind == 'removed' %}ไม่พบในรอบล่าสุด{% elif item.kind == 'unchanged' %}ไม่เปลี่ยนแปลง{% else %}ข้อมูลเปลี่ยนแปลง{% endif %}</span></td>
       <td class="px-5 py-3 text-right align-middle">
         {% if item.fields %}
         <button type="button" data-comparison-open data-code="{{ item.code }}" data-name="{{ item.name|default:'—' }}" title="ดูการเปลี่ยนแปลง ({{ item.fields|length }} ช่อง)" aria-label="ดูการเปลี่ยนแปลงพื้นที่ {{ item.code }} ({{ item.fields|length }} ช่อง)" class="hidden h-11 w-11 rounded-lg border border-gray-200 bg-white text-gray-500 transition-colors hover:bg-brand-50 hover:text-brand-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500" aria-haspopup="dialog" aria-controls="comparison-dialog"><svg class="mx-auto h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button>

@@ -16,7 +16,12 @@ COMPARE_FIELDS = (
 )
 
 
-def compare_space_rows(current, previous):
+def compare_space_rows(current, previous, current_cancelled=()):
+    """เทียบรายงานสองรอบ
+
+    current_cancelled คือแถวที่ยกเลิกในรอบล่าสุด (รายงานไม่แสดง) ใช้แยกพื้นที่ที่เพิ่งยกเลิก
+    ออกจาก "ไม่พบในรอบล่าสุด" และแสดงค่าเดิม → "ยกเลิก" ในรายละเอียด
+    """
     def index(rows):
         result = {}
         for row in rows:
@@ -27,11 +32,15 @@ def compare_space_rows(current, previous):
         return result
 
     latest, before = index(current), index(previous)
-    counts = dict(added=0, changed=0, removed=0, unchanged=0)
+    cancelled_now = {str(row.get('SubArea_id') or '').strip(): row for row in current_cancelled}
+    counts = dict(added=0, changed=0, removed=0, cancelled=0, unchanged=0)
     changes, unchanged_rows = [], []
     for key in sorted(latest.keys() | before.keys()):
         old, new = before.get(key), latest.get(key)
-        kind = 'added' if old is None else 'removed' if new is None else 'changed'
+        if new is None and old is not None and key in cancelled_now:
+            kind, new = 'cancelled', cancelled_now[key]
+        else:
+            kind = 'added' if old is None else 'removed' if new is None else 'changed'
         fields = []
         for name, label in COMPARE_FIELDS:
             old_raw, new_raw = (old or {}).get(name), (new or {}).get(name)
@@ -56,4 +65,4 @@ def compare_closed_space_periods(latest, previous):
     before = load_space_period(previous, report=True)
     if not current['closed'] or not before['closed']:
         raise SpaceProfileError('เปรียบเทียบได้เฉพาะรอบที่ปิดแล้ว กรุณาโหลดหน้าใหม่')
-    return compare_space_rows(current['rows'], before['rows'])
+    return compare_space_rows(current['rows'], before['rows'], current.get('cancelled_rows', ()))

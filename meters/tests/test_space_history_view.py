@@ -16,19 +16,23 @@ class SpaceHistoryViewTests(SimpleTestCase):
             cursor = conn.cursor.return_value
             cursor.description = [('SubArea_id',)]
             cursor.fetchall.return_value = [('VISIBLE',)]
+            # Snapshot ทั้งรอบ 2 แถว View คืนเฉพาะ VISIBLE อีกแถวจึงเป็นรายการยกเลิก
+            snapshot = [{'SubArea_id': 'VISIBLE'}, {'SubArea_id': 'CANCELLED'}]
             with patch.object(service, 'get_db_connection', return_value=conn), \
                  patch.object(service, '_period_status', return_value='CLOSED'), \
-                 patch.object(service, '_snapshot_rows', return_value=[{'SubArea_id': 'CANCELLED'}]) as raw:
+                 patch.object(service, '_snapshot_rows', return_value=snapshot) as raw:
                 result = service.load_space_period(self.day, report=report)
             self.assertTrue(result['closed'])
             self.assertFalse(result['editable'])
             if report:
                 self.assertEqual(result['rows'], [{'SubArea_id': 'VISIBLE'}])
+                self.assertEqual(result['cancelled_rows'], [{'SubArea_id': 'CANCELLED'}])
+                self.assertEqual(result['cancelled_count'], 1)
                 self.assertIn('FROM dbo.v_Contract_Location_forBI_history', cursor.execute.call_args.args[0])
                 self.assertEqual(cursor.execute.call_args.args[1], self.day)
-                raw.assert_not_called()
+                raw.assert_called_once()
             else:
-                self.assertEqual(result['rows'], [{'SubArea_id': 'CANCELLED'}])
+                self.assertEqual(result['rows'], snapshot)
                 raw.assert_called_once()
             conn.close.assert_called_once()
 
@@ -38,11 +42,14 @@ class SpaceHistoryViewTests(SimpleTestCase):
             cursor = conn.cursor.return_value
             cursor.description = [('SubArea_id',)]
             cursor.fetchall.return_value = []
-            cursor.fetchone.return_value = (1,) if exists else None
+            snapshot = [{'SubArea_id': f'C{i}'} for i in range(4)] if exists else []
             with patch.object(service, 'get_db_connection', return_value=conn), \
-                 patch.object(service, '_period_status', return_value='CLOSED'):
+                 patch.object(service, '_period_status', return_value='CLOSED'), \
+                 patch.object(service, '_snapshot_rows', return_value=snapshot):
                 if exists:
-                    self.assertEqual(service.load_space_period(self.day, report=True)['rows'], [])
+                    result = service.load_space_period(self.day, report=True)
+                    self.assertEqual(result['rows'], [])
+                    self.assertEqual(result['cancelled_count'], 4)
                 else:
                     with self.assertRaises(service.SpaceProfileError):
                         service.load_space_period(self.day, report=True)

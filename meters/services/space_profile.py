@@ -7,6 +7,13 @@ from .db import get_db_connection
 
 
 DETAIL_FIELDS = ('Floor_BI', 'Shop_Sell_BI', 'Business_Types_BI', 'Shop_name_BI', 'Objective_Desc_BI')
+# พื้นที่ที่ยกเลิกแล้วเก็บเป็นคำว่า "ยกเลิก" ในทุกช่องรายละเอียด (รูปแบบเดิมของรายงาน BI)
+# ไม่มีคอลัมน์สถานะแยก Dashboard และ View ประวัติจึงตัดแถวด้วยค่านี้
+CANCELLED_VALUE = 'ยกเลิก'
+
+
+def cancelled_space_details():
+    return {field: CANCELLED_VALUE for field in DETAIL_FIELDS}
 SNAPSHOT_FIELDS = (
     'SubArea_id', 'Location_id', 'Area_id', 'SubArea_name', 'SubArea_size_meters',
     'Status_Area', 'Contract_id', 'Contract_code', 'Contract_year', 'Memo_Location',
@@ -31,11 +38,28 @@ def _filter_token(value):
     return 'value:' + value if value else 'missing'
 
 
+# กติกาเดียวกับ View v_Contract_Location_forBI_history: 4 ช่องนี้เป็น "ยกเลิก" (ไม่นับชั้น)
+CANCELLED_RULE_FIELDS = ('Shop_Sell_BI', 'Business_Types_BI', 'Shop_name_BI', 'Objective_Desc_BI')
+
+FILL_STATUS_COMPLETE = 'complete'
+FILL_STATUS_INCOMPLETE = 'incomplete'
+FILL_STATUS_CANCELLED = 'cancelled'
+
+
+def is_cancelled_row(row):
+    return all(str(row.get(field) or '').strip() == CANCELLED_VALUE for field in CANCELLED_RULE_FIELDS)
+
+
+def space_fill_status(row):
+    if is_cancelled_row(row):
+        return FILL_STATUS_CANCELLED
+    if all(str(row.get(field) or '').strip() for field in DETAIL_FIELDS):
+        return FILL_STATUS_COMPLETE
+    return FILL_STATUS_INCOMPLETE
+
+
 def visible_space_rows(rows):
-    return [row for row in rows if not all(
-        str(row.get(field) or '').strip() == 'ยกเลิก'
-        for field in ('Shop_Sell_BI', 'Business_Types_BI', 'Shop_name_BI', 'Objective_Desc_BI')
-    )]
+    return [row for row in rows if not is_cancelled_row(row)]
 
 
 def space_filter_options(rows):
@@ -49,12 +73,28 @@ def space_filter_options(rows):
     return options
 
 
-def filter_space_rows(rows, filters):
+def _matches_filter(token, selected):
+    # ตัวกรองแบบเลือกหลายค่า (list) ผ่านเมื่อค่าของแถวตรงกับค่าใดค่าหนึ่ง
+    if isinstance(selected, (list, tuple, set)):
+        return token in selected
+    return token == selected
+
+
+def filter_space_rows(rows, filters, *, include_cancelled=True):
+    """กรองรายการพื้นที่
+
+    fill_status เลือกสถานะการกรอก (กรอกครบ/ยังไม่ครบ/ยกเลิก) ถ้าไม่เลือกและ include_cancelled=False
+    (แท็บประวัติ) จะไม่แสดงรายการยกเลิก ตามกติกาของรายงาน
+    """
     terms = str(filters.get('q') or '').casefold().split()
     search_fields = ('SubArea_id', 'SubArea_name', 'Contract_code', 'CompanyName',
                      'Memo_Location', *DETAIL_FIELDS)
-    return [row for row in rows if all(
-        not filters.get(name) or _filter_token(row.get(column)) == filters[name]
+    fill_status = filters.get('fill_status') or ''
+    return [row for row in rows if (
+        space_fill_status(row) == fill_status if fill_status
+        else include_cancelled or not is_cancelled_row(row)
+    ) and all(
+        not filters.get(name) or _matches_filter(_filter_token(row.get(column)), filters[name])
         for name, column in SPACE_FILTER_FIELDS.items()
     ) and all(term in ' '.join(str(row.get(field) or '') for field in search_fields).casefold()
               for term in terms)]
@@ -182,12 +222,16 @@ def load_space_period(target_date, *, report=False):
         if report and status == 'CLOSED':
             cursor.execute('SELECT * FROM dbo.v_Contract_Location_forBI_history WHERE Snapshot_date = ?', target_date)
             rows = _rows(cursor)
-            if not rows:
+            snapshot = _snapshot_rows(cursor, target_date)
+            if not snapshot:
                 # รอบที่ยกเลิกทุกพื้นที่ยังเป็นประวัติที่ถูกต้อง แม้ View ไม่มีแถว
-                cursor.execute('SELECT TOP (1) 1 FROM dbo.Contract_Location_Snapshot WHERE Snapshot_date = ?', target_date)
-                if not cursor.fetchone():
-                    raise SpaceProfileError('รอบปิดแล้วแต่ไม่พบข้อมูลประวัติ กรุณาติดต่อผู้ดูแล')
-            return {'rows': rows, 'closed': True, 'editable': False}
+                raise SpaceProfileError('รอบปิดแล้วแต่ไม่พบข้อมูลประวัติ กรุณาติดต่อผู้ดูแล')
+            # View ตัดรายการยกเลิกออกไปแล้ว แถวใน Snapshot ที่ View ไม่คืนมาจึงเป็นรายการยกเลิก
+            # ตามกติกาเดียวกับ View โดยไม่ต้องเขียนเงื่อนไข "ยกเลิก" ซ้ำใน Django
+            reported = {str(row.get('SubArea_id')) for row in rows}
+            cancelled = [row for row in snapshot if str(row.get('SubArea_id')) not in reported]
+            return {'rows': rows, 'closed': True, 'editable': False,
+                    'cancelled_rows': cancelled, 'cancelled_count': len(cancelled)}
         rows = _snapshot_rows(cursor, target_date)
         if status == 'OPEN' and target_date.replace(day=1) > timezone.localdate():
             return {'rows': rows, 'closed': False, 'editable': False, 'pending_start': True}

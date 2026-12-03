@@ -18,7 +18,7 @@ class SpaceComparisonTests(SimpleTestCase):
         previous = [{'SubArea_id': 'A', 'CompanyName': 'old'}, {'SubArea_id': 'B'}, {'SubArea_id': 'D', 'Floor_BI': ' 1 '}]
         current = [{'SubArea_id': 'A', 'CompanyName': 'new'}, {'SubArea_id': 'C'}, {'SubArea_id': 'D', 'Floor_BI': '1', 'Closed_at': 'ignored'}]
         result = compare_space_rows(current, previous)
-        self.assertEqual(result['counts'], dict(added=1, removed=1, changed=1, unchanged=1))
+        self.assertEqual(result['counts'], dict(added=1, removed=1, cancelled=0, changed=1, unchanged=1))
         self.assertEqual(result['changes'][0]['fields'], [{'label': 'ผู้เช่า', 'old': 'old', 'new': 'new'}])
         self.assertEqual(current[0]['CompanyName'], 'new')
 
