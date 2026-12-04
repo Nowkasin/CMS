@@ -6,7 +6,6 @@
   <title>เข้าสู่ระบบ CMS</title>
   <link rel="icon" type="image/png" href="{% static 'meters/images/Srinakharinwirot_Logo_TH_favicon.png' %}">
   <link rel="apple-touch-icon" href="{% static 'meters/images/Srinakharinwirot_Logo_TH_favicon.png' %}">
-  <script src="https://cdn.tailwindcss.com"></script>
   <style>
     @font-face {
       font-family: 'Prompt';
@@ -40,6 +39,8 @@
     #id_password::-ms-reveal,
     #id_password::-ms-clear { display: none; }
   </style>
+  {# ท้าย head ลำดับเดียวกับที่ CDN เคยแทรก style #}
+  <link rel="stylesheet" href="{% static 'meters/css/tailwind.css' %}">
 </head>
 <body class="flex min-h-screen items-center justify-center bg-[#e5f1ef] p-4 text-slate-900 sm:p-8" style="font-family: 'Prompt', sans-serif;">
   <main class="w-full max-w-[1180px] overflow-hidden rounded-[28px] bg-white shadow-2xl ring-1 ring-slate-900/5 lg:grid lg:grid-cols-[minmax(0,1fr)_clamp(360px,39%,460px)]">

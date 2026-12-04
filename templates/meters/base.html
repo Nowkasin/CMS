@@ -10,24 +10,6 @@
   /* คืนสถานะย่อเมนูก่อนวาดหน้า กันแถบกระพริบ (ปุ่มและตัวจัดการอยู่ใน static/meters/js/sidebar.js) */
   try { if (localStorage.getItem('cms.sidebarCollapsed') === '1') document.documentElement.classList.add('sidebar-collapsed'); } catch (e) {}
 </script>
-<script src="https://cdn.tailwindcss.com"></script>
-<script>
-  tailwind.config = {
-    theme: {
-      extend: {
-        colors: {
-          brand: {
-            50: '#ECFBF5', 100: '#D1F5E6', 500: '#006767',
-            600: '#0C8F5E', 700: '#0A7A4F',
-          },
-        },
-        fontFamily: {
-          sans: ['Prompt', 'sans-serif'],
-        },
-      },
-    },
-  };
-</script>
 <style>
   @font-face {
     font-family: 'Prompt';
@@ -78,6 +60,9 @@
 </style>
 
 {% block extra_css %}{% endblock %}
+{# Tailwind สร้างเป็นไฟล์ในโปรเจกต์ (npm run build:css) ไม่โหลด CDN -- ค่าสี brand อยู่ที่ tailwind.config.js
+   ต้องอยู่ท้าย head เหมือนที่ CDN เคยแทรก style ไว้ท้ายสุด class ของ Tailwind จึงยังทับ CSS ในหน้า (เช่น .wrap) ได้เหมือนเดิม #}
+<link rel="stylesheet" href="{% static 'meters/css/tailwind.css' %}">
 </head>
 <body class="min-h-screen bg-slate-50 font-sans text-gray-900" data-page="{{ request.resolver_match.url_name|default:'' }}">
 {% include "meters/partials/top_nav.html" %}

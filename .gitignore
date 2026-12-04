@@ -19,3 +19,10 @@ sql/
 /var/
 db.sqlite3-wal
 db.sqlite3-shm
+
+# deploy\server\publish.bat สร้าง zip ไว้ที่นี่ / log ของ service บนเครื่องที่รันตรงจากโฟลเดอร์นี้
+/releases/
+/logs/
+
+# Tailwind CLI สำหรับ npm run build:css (ไฟล์ CSS ที่ build แล้ว commit ไว้ใน static/)
+node_modules/

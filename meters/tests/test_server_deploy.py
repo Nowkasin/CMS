@@ -1,0 +1,59 @@
+from unittest import mock
+
+from django.test import SimpleTestCase
+
+from meters.services import db
+
+
+class DbPasswordTests(SimpleTestCase):
+    """เซิร์ฟเวอร์ใช้ DB_PASSWORD_ENC (DPAPI) ก่อน DB_PASSWORD -- ไม่ต่อ SQL Server จริง"""
+
+    def _config(self, values):
+        return lambda key, default=None, **kw: values.get(key, default)
+
+    def test_plain_password_when_no_enc(self):
+        with mock.patch.object(db, 'config', self._config({'DB_PASSWORD': 'plain'})):
+            self.assertEqual(db._db_password(), 'plain')
+
+    def test_enc_wins_and_is_decrypted(self):
+        values = {'DB_PASSWORD': 'old', 'DB_PASSWORD_ENC': ' token '}
+        with mock.patch.object(db, 'config', self._config(values)), \
+                mock.patch('meters.dpapi.unprotect', return_value='secret') as unprotect:
+            self.assertEqual(db._db_password(), 'secret')
+        unprotect.assert_called_once_with('token')
+
+
+class StaticFilesRouteTests(SimpleTestCase):
+    """waitress บนเซิร์ฟเวอร์ไม่ส่ง static เอง -- Django ส่งจาก STATIC_ROOT โดยไม่ต้องล็อกอิน"""
+
+    def test_served_without_login_and_no_traversal(self):
+        import tempfile
+        from pathlib import Path
+
+        from config import urls
+
+        route = next(p for p in urls.urlpatterns if getattr(p, 'name', '') == 'static_files')
+        with tempfile.TemporaryDirectory() as root:
+            (Path(root) / 'a.css').write_text('body{}', encoding='utf-8')
+            with mock.patch.dict(route.default_args, {'document_root': root}):
+                ok = self.client.get('/static/a.css')
+                outside = self.client.get('/static/%2e%2e/manage.py')
+            self.assertEqual(ok.status_code, 200)
+            self.assertEqual(b''.join(ok.streaming_content), b'body{}')
+            self.assertNotEqual(outside.status_code, 200)
+
+
+class TailwindLocalBuildTests(SimpleTestCase):
+    """Tailwind มาจากไฟล์ในโปรเจกต์ (npm run build:css) -- เซิร์ฟเวอร์ไม่ต้องออกอินเทอร์เน็ต"""
+
+    def test_no_template_loads_the_cdn_and_the_css_exists(self):
+        from pathlib import Path
+
+        from django.conf import settings
+
+        base = Path(settings.BASE_DIR)
+        offenders = [str(p.relative_to(base)) for p in (base / 'templates').rglob('*.html')
+                     if 'cdn.tailwindcss.com' in p.read_text(encoding='utf-8')]
+        self.assertEqual(offenders, [])
+        css = (base / 'static/meters/css/tailwind.css').read_text(encoding='utf-8')
+        self.assertIn('.bg-brand-500', css)

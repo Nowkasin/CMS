@@ -59,6 +59,8 @@ test ทุกตัว mock ฐานข้อมูล SQL Server ไว้ �
 
 ## ค่าใน .env สำหรับ Production
 
+ขั้นตอนติดตั้งบนเซิร์ฟเวอร์ (IIS → waitress → Windows Service) อยู่ที่ [DEPLOY.md](DEPLOY.md) ตัวอย่างค่าทั้งหมดอยู่ที่ `.env.example`
+
 | ตัวแปร | ค่าเริ่มต้น | ความหมาย |
 |---|---|---|
 | `DJANGO_HTTPS` | `False` | `True` เมื่อเปิดใช้ผ่าน HTTPS -- cookie session/CSRF ส่งเฉพาะ HTTPS และเปิด HSTS (ถ้าตั้งบนเครื่องที่ยังเป็น HTTP จะล็อกอินไม่ได้) |

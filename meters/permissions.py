@@ -75,7 +75,8 @@ URL_PERMISSION_MAP = {
     'dishwash': 'dishwash_fee',
 }
 
-PUBLIC_URL_NAMES = frozenset({'login', 'logout', 'no_permission'})
+# static_files = ไฟล์ CSS/ฟอนต์/รูปที่ waitress ส่งผ่าน Django บนเซิร์ฟเวอร์ (config/urls.py) หน้าล็อกอินต้องใช้
+PUBLIC_URL_NAMES = frozenset({'login', 'logout', 'no_permission', 'static_files'})
 # หน้าที่เปิดได้เมื่อมีสิทธิ์อย่างน้อยหนึ่งเมนู (ไม่ผูกกับเมนูใดเมนูหนึ่ง)
 # help = คู่มือการใช้งาน -- เนื้อหาในหน้ากรองตามสิทธิ์อีกชั้น (views/help.py)
 HOME_URL_NAMES = frozenset({'home', 'help'})

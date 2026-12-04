@@ -161,7 +161,7 @@ Input เลือกค่ากลาง Contract_id = 0 ก่อน หา�
 - โหมดจำลองสิทธิ์ปฏิเสธการเขียนด้วยหน้า view_as_readonly และ HTTP 403
 - Maintenance ใช้หน้า 503 แบบ Standalone และสถานะจาก meters/maintenance.py ควบคุมผ่านคำสั่ง maintenance on/off
 - Activity log มี Middleware, เหตุการณ์ใน Transaction ของงาน และสัญญาณ Login/Logout ห้ามถือว่าเพิ่ม View แล้วจะได้ log เฉพาะงานครบอัตโนมัติ
-- Static ต้อง collectstatic และตรวจ Web server map STATIC_URL ไป STATIC_ROOT การรวม Git ไม่ได้ติดตั้ง SQL หรือกำหนดสิทธิ์ K2 ให้อัตโนมัติ
+- ติดตั้งบนเซิร์ฟเวอร์ตาม DEPLOY.md (IIS → waitress `serve.py` → NSSM แบบ royal_web) Static ต้อง collectstatic แล้ว Django ส่งจาก STATIC_ROOT เอง (route `static_files` ใน config/urls.py) การรวม Git ไม่ได้ติดตั้ง SQL หรือกำหนดสิทธิ์ K2 ให้อัตโนมัติ
 
 ## 9. ช่องว่างที่ตรวจพบ
 
