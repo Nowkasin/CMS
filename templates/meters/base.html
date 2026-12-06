@@ -60,8 +60,10 @@
 </style>
 
 {% block extra_css %}{% endblock %}
-{# Tailwind สร้างเป็นไฟล์ในโปรเจกต์ (tools\build_css.ps1) ไม่โหลด CDN -- ค่าสี brand อยู่ที่ tailwind.config.js
-   ต้องอยู่ท้าย head เหมือนที่ CDN เคยแทรก style ไว้ท้ายสุด class ของ Tailwind จึงยังทับ CSS ในหน้า (เช่น .wrap) ได้เหมือนเดิม #}
+{% comment %}
+Tailwind สร้างเป็นไฟล์ในโปรเจกต์ (tools\build_css.ps1) ไม่โหลด CDN -- ค่าสี brand อยู่ที่ tailwind.config.js
+   ต้องอยู่ท้าย head เหมือนที่ CDN เคยแทรก style ไว้ท้ายสุด class ของ Tailwind จึงยังทับ CSS ในหน้า (เช่น .wrap) ได้เหมือนเดิม
+{% endcomment %}
 <link rel="stylesheet" href="{% static 'meters/css/tailwind.css' %}">
 </head>
 <body class="min-h-screen bg-slate-50 font-sans text-gray-900" data-page="{{ request.resolver_match.url_name|default:'' }}">

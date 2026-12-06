@@ -57,3 +57,20 @@ class TailwindLocalBuildTests(SimpleTestCase):
         self.assertEqual(offenders, [])
         css = (base / 'static/meters/css/tailwind.css').read_text(encoding='utf-8')
         self.assertIn('.bg-brand-500', css)
+
+
+class TemplateCommentTests(SimpleTestCase):
+    """{# #} ของ Django ใช้ได้บรรทัดเดียว ถ้าขึ้นบรรทัดใหม่ข้อความจะแสดงบนหน้าเว็บ ให้ใช้ {% comment %} แทน"""
+
+    def test_no_multiline_hash_comments(self):
+        from pathlib import Path
+
+        from django.conf import settings
+
+        base = Path(settings.BASE_DIR)
+        offenders = []
+        for path in (base / 'templates').rglob('*.html'):
+            for number, line in enumerate(path.read_text(encoding='utf-8').splitlines(), 1):
+                if line.count('{#') > line.count('#}'):
+                    offenders.append(f'{path.relative_to(base)}:{number}')
+        self.assertEqual(offenders, [])
