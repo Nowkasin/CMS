@@ -3,232 +3,218 @@
 
 {% block title %}ดาวน์โหลด Excel{% endblock %}
 
+{% comment %}
+  หน้าดาวน์โหลด Excel สำหรับตั้งหนี้ (meters/views/download.py) -- จัดหน้าใหม่ 2026-12-01
+  - เปิดหน้ามาโหลดรอบบิลเดือนปัจจุบันทันที ปุ่ม ‹ › / ปุ่มเดือนเป็นลิงก์ GET ใช้ได้โดยไม่มี JS
+  - ค้นหา/กรอง (จำไว้ใน URL ?q=&f=) ยอดที่เลือก และปิดปุ่มเมื่อยังไม่ได้เลือก
+    ทำใน static/meters/js/download_form.js
+  - ชื่อช่อง month/year/selected_rows, #rowsBody, #selectAllRows, #rowSearch,
+    data-tour="period|download" ถูกอ้างใน view/tour.js ห้ามเปลี่ยน
+{% endcomment %}
+
 {% block content %}
-<div class="mx-auto w-full max-w-[1600px]">
+<div class="mx-auto w-full max-w-[1400px] pb-2">
 
-  <div class="mb-4 sm:mb-6">
+  <header>
     <h1 class="text-xl font-bold tracking-tight text-gray-900 sm:text-3xl">ดาวน์โหลด Excel</h1>
-    <p class="text-sm text-gray-500 mt-1">เลือกเดือน-ปี ค้นหา แล้วติ๊กรายการที่ต้องการก่อนดาวน์โหลด</p>
-  </div>
+    <p class="mt-1 text-sm text-gray-500">ไฟล์แยก 2 ชีท น้ำประปาและไฟฟ้า ตามรูปแบบตั้งหนี้ เฉพาะรายการที่ติ๊กเลือก</p>
+  </header>
 
-  {% comment %}
-    ข้อความเตือนเรื่องรอบบิล/การเลือกรายการ -- เดิม view เก็บ error ไว้ในตัวแปรแต่ไม่เคย
-    ส่งมาแสดง ผู้ใช้ส่ง ?year=abc เข้ามาแล้วได้ข้อมูลของปีปัจจุบันไปโดยไม่รู้ตัว
-  {% endcomment %}
   {% if period_errors %}
-  <div class="bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg px-4 py-3 mb-4 space-y-1">
-    {% for err in period_errors %}
-      <div>{{ err }}</div>
-    {% endfor %}
+  <div class="mt-4 space-y-1 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">
+    {% for err in period_errors %}<div>{{ err }}</div>{% endfor %}
   </div>
   {% endif %}
 
-  {# --- ฟอร์มค้นหา (GET) --- #}
-  <form method="get" data-tour="period" class="bg-white border border-gray-200 rounded-xl shadow-sm p-4 sm:p-6 flex flex-col gap-4 max-w-xl mb-4 sm:mb-6">
-    <div class="grid grid-cols-2 gap-3">
-      <div>
-        <label class="block text-sm font-medium text-gray-700 mb-1.5">เดือน</label>
-        <select name="month" data-custom-select data-custom-select-label="เดือน"
-                class="w-full border border-gray-200 rounded-lg px-3 py-2.5 text-base sm:text-sm bg-white text-gray-700 focus:outline-none focus:ring-2 focus:ring-brand-200 focus:border-brand-500">
-          {% for m in thai_months %}
-            <option value="{{ forloop.counter }}" {% if forloop.counter == billing_month %}selected{% endif %}>{{ m }}</option>
-          {% endfor %}
-        </select>
+  {# ---------- รอบบิล (GET -- เปลี่ยนแล้วโหลดหน้าใหม่) ---------- #}
+  {# ลิงก์ที่มี [data-keep-query] จะถูก JS ต่อ ?q=&f= ให้ คำค้น/ตัวกรองจึงไม่หายตอนเปลี่ยนเดือน #}
+  <form method="get" data-tour="period" class="mt-5 rounded-xl border border-gray-200 bg-white px-3 py-3 shadow-sm sm:px-4">
+    <div class="flex flex-col gap-3 lg:flex-row lg:items-center">
+      <div class="flex items-center justify-between gap-1 lg:justify-start">
+        <a href="?year={{ prev_period.year }}&amp;month={{ prev_period.month }}" data-keep-query
+           title="รอบก่อน: {{ prev_period.label }}" aria-label="รอบก่อน: {{ prev_period.label }}"
+           class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-gray-200 text-lg text-gray-600 hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 lg:h-9 lg:w-9">‹</a>
+        <button type="button" id="periodToggle" aria-controls="periodPicker" aria-expanded="true"
+                class="min-w-0 flex-1 rounded-lg px-2 py-1.5 text-center hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 sm:pointer-events-none lg:flex-none lg:px-3">
+          <span class="block text-xs text-gray-500">รอบบิล</span>
+          <span class="block whitespace-nowrap text-base font-semibold text-gray-900">{{ billing_month_name }} {{ billing_year }}<span class="text-sm font-normal text-gray-400 sm:hidden" aria-hidden="true"> ▾</span></span>
+        </button>
+        <a href="?year={{ next_period.year }}&amp;month={{ next_period.month }}" data-keep-query
+           title="รอบถัดไป: {{ next_period.label }}" aria-label="รอบถัดไป: {{ next_period.label }}"
+           class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-gray-200 text-lg text-gray-600 hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 lg:h-9 lg:w-9">›</a>
       </div>
-      <div>
-        <label class="block text-sm font-medium text-gray-700 mb-1.5">ปี</label>
-        <select name="year" data-custom-select data-custom-select-label="ปี"
-                class="w-full border border-gray-200 rounded-lg px-3 py-2.5 text-base sm:text-sm bg-white text-gray-700 focus:outline-none focus:ring-2 focus:ring-brand-200 focus:border-brand-500">
-          {% for y in year_options %}
-            <option value="{{ y }}" {% if y == billing_year %}selected{% endif %}>{{ y }}</option>
+
+      <div id="periodPicker" class="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center">
+        <div class="grid flex-1 grid-cols-6 gap-1 rounded-lg bg-gray-100 p-1 sm:grid-cols-12" role="group" aria-label="เดือนของรอบบิล">
+          {% for num, short, full in month_choices %}
+          <a href="?year={{ billing_year }}&amp;month={{ num }}" data-keep-query title="{{ full }} {{ billing_year }}"
+             {% if num == billing_month %}aria-current="page"{% endif %}
+             class="rounded-md px-1 py-1.5 text-center text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 {% if num == billing_month %}bg-white font-semibold text-brand-700 shadow-sm ring-1 ring-gray-200{% else %}text-gray-600 hover:bg-white/70 hover:text-gray-900{% endif %}">{{ short }}</a>
           {% endfor %}
-        </select>
+        </div>
+        <div class="flex items-center gap-2">
+          <label for="periodYear" class="shrink-0 text-xs text-gray-500">ปี พ.ศ.</label>
+          <div class="w-28">
+            <select id="periodYear" name="year" onchange="this.form.submit()"
+                    data-custom-select data-custom-select-label="รอบบิล ปี"
+                    class="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-base text-gray-700 sm:text-sm">
+              {% for y in year_options %}
+                <option value="{{ y }}" {% if y == billing_year %}selected{% endif %}>{{ y }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <input type="hidden" name="month" value="{{ billing_month }}">
+          <input type="hidden" name="q" id="keepQ" disabled>
+          <input type="hidden" name="f" id="keepF" disabled>
+          <noscript><button type="submit" class="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm">ดู</button></noscript>
+        </div>
       </div>
-    </div>
-    <div class="flex flex-col-reverse gap-3 pt-2 sm:flex-row sm:justify-end">
-      <a href="{% url 'dashboard' %}"
-         class="px-5 py-2.5 rounded-lg text-center text-sm font-medium text-gray-600 border border-gray-200 hover:bg-gray-50">
-        ยกเลิก
-      </a>
-      <button type="submit"
-              class="px-5 py-2.5 rounded-lg text-sm font-semibold text-white bg-brand-500 hover:bg-brand-600">
-        ค้นหา
-      </button>
     </div>
   </form>
 
   {% if searched %}
-  {# --- ฟอร์มติ๊กเลือก + ดาวน์โหลด (POST) --- #}
-  <form method="post" action="{% url 'download_excel' %}">
+  {% if combined_rows %}
+  {# ---------- ค้นหา + ตัวกรอง (ทำงานในเครื่อง) -- จอ md ขึ้นไปติดขอบบนใต้ Top Nav เมื่อเลื่อน ---------- #}
+  <div class="z-30 -mx-1 mt-3 bg-slate-50/95 px-1 py-2 backdrop-blur md:sticky md:top-16">
+    <div class="flex flex-col gap-2 lg:flex-row lg:items-center lg:gap-4">
+      <div class="relative w-full lg:max-w-md">
+        <label for="rowSearch" class="sr-only">ค้นหารายการ</label>
+        <input type="search" id="rowSearch" autocomplete="off" enterkeyhint="search"
+               placeholder="ค้นหา สัญญา ร้าน SubArea หรือเลขมิเตอร์"
+               class="w-full rounded-lg border border-gray-200 bg-white py-2 pl-3 pr-10 text-base text-gray-700 placeholder:text-gray-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100 sm:text-sm [&::-webkit-search-cancel-button]:hidden">
+        <button type="button" id="rowSearchClear" title="ล้างคำค้น" aria-label="ล้างคำค้น"
+                class="absolute inset-y-0 right-0 hidden w-10 items-center justify-center rounded-r-lg text-lg text-gray-400 hover:text-gray-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">×</button>
+      </div>
+      {# มือถือ: แถวเดียวเลื่อนข้าง / จอใหญ่: ขึ้นบรรทัดใหม่ได้ ตัวเลขนับตามคำค้นปัจจุบัน (JS) #}
+      <div class="-mx-1 flex gap-1.5 overflow-x-auto px-1 [scrollbar-width:none] sm:flex-wrap sm:overflow-visible [&::-webkit-scrollbar]:hidden" role="group" aria-label="กรองรายการ">
+        {% for key, label, count, tone in filter_chips %}
+        <button type="button" data-row-filter="{{ key }}" aria-pressed="{% if key == 'all' %}true{% else %}false{% endif %}"
+                class="shrink-0 whitespace-nowrap rounded-full border border-gray-200 bg-white px-3 py-1 text-sm text-gray-600 {% if tone == 'amber' %}aria-pressed:border-amber-500 aria-pressed:bg-amber-50 aria-pressed:text-amber-800{% else %}aria-pressed:border-brand-500 aria-pressed:bg-brand-50 aria-pressed:text-brand-700{% endif %}">
+          {{ label }} <span class="tabular-nums" data-count="{{ key }}">{{ count }}</span></button>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+  <form method="post" action="{% url 'download_excel' %}" class="mt-2">
     {% csrf_token %}
     <input type="hidden" name="month" value="{{ billing_month }}">
     <input type="hidden" name="year" value="{{ billing_year }}">
 
-    {# --- ตารางรวมน้ำ-ไฟ (1 แถว = 1 สัญญา + 1 พื้นที่ย่อย + 1 ชุดมิเตอร์) --- #}
-    {# มือถือ: แต่ละแถวแสดงเป็นการ์ด / จอ md ขึ้นไป: เป็นตารางปกติ (ใช้ checkbox ชุดเดียวกัน) #}
-    {# หมายเหตุเรื่องเลข 0: ทุกช่องตัวเลขใช้ `is not None` ไม่ใช้ |default เพราะ default ถือ 0 เป็นค่าว่าง #}
-    {# มิเตอร์ที่อ่านได้ 0 หรือยอดเงิน 0 จะกลายเป็น "—" เหมือนไม่มีข้อมูล #}
-    <div class="bg-white border border-gray-200 rounded-xl shadow-sm p-3 sm:p-6 mb-4 sm:mb-6">
-      <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
-        <h2 class="text-base font-bold text-gray-900">รายการสัญญา ({{ combined_rows|length }} รายการ)</h2>
-        {% if combined_rows %}
-        <label class="flex cursor-pointer items-center gap-2 rounded-lg border border-gray-200 px-3 py-1.5 text-sm text-gray-600 sm:border-0 sm:px-0 sm:py-0 sm:text-xs sm:text-gray-500">
-          <input type="checkbox" id="selectAllRows" class="h-4 w-4 sm:h-auto sm:w-auto">
-          เลือกทั้งหมด
+    {% if combined_rows %}
+    {# ---------- ตาราง: 1 แถว = 1 สัญญา + 1 พื้นที่ย่อย + 1 ชุดมิเตอร์ / มือถือแสดงเป็นการ์ดย่อ ---------- #}
+    <div class="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
+      <div class="flex items-center justify-between gap-3 border-b border-gray-200 px-4 py-2.5">
+        <label class="flex cursor-pointer items-center gap-2 text-sm text-gray-700">
+          <input type="checkbox" id="selectAllRows" class="h-4 w-4 rounded border-gray-300 accent-brand-500 focus:ring-brand-500">
+          <span>เลือกทั้งหมด<span id="selectAllScope" class="text-gray-500"></span></span>
         </label>
-        {% endif %}
+        <span id="visibleCount" class="text-xs tabular-nums text-gray-500" aria-live="polite">{{ combined_rows|length }} รายการ</span>
       </div>
-
-      {% if combined_rows %}
       <div class="md:overflow-x-auto">
-        <table class="block w-full text-xs text-left md:table md:min-w-full">
+        <table class="block w-full text-sm md:table md:min-w-[920px]">
           <thead class="hidden md:table-header-group">
-            <tr class="border-b border-gray-100">
-              <th class="px-3 py-2 text-center align-bottom font-semibold text-gray-500" rowspan="2">เลือก</th>
-              <th class="px-3 py-2 font-semibold text-gray-500 align-bottom" rowspan="2">รหัสสัญญา</th>
-              <th class="px-3 py-2 font-semibold text-gray-500 align-bottom" rowspan="2">ชื่อลูกหนี้</th>
-              <th class="px-3 py-2 font-semibold text-gray-500 align-bottom" rowspan="2">SubArea</th>
-              <th class="px-3 py-2 font-semibold text-sky-700 text-center bg-sky-50/60" colspan="4">
-                <span class="inline-flex items-center gap-1">
-                  <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 2.75c3.5 4.2 6 7.7 6 11a6 6 0 11-12 0c0-3.3 2.5-6.8 6-11z"/>
-                  </svg>
-                  ค่าน้ำประปา
-                </span>
-              </th>
-              <th class="px-3 py-2 font-semibold text-amber-700 text-center bg-amber-50/60" colspan="4">
-                <span class="inline-flex items-center gap-1">
-                  <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M13 2L4 14h6l-1 8 9-12h-6l1-8z"/>
-                  </svg>
-                  ค่าไฟฟ้า
-                </span>
-              </th>
+            <tr class="text-xs text-gray-500">
+              <th class="w-10 px-3 pt-3" rowspan="2"><span class="sr-only">เลือก</span></th>
+              <th class="px-3 pt-3 text-left align-bottom font-medium" rowspan="2">สัญญา</th>
+              <th class="px-3 pt-3 text-left align-bottom font-medium" rowspan="2">ผู้เช่า</th>
+              <th class="px-3 pt-3 text-left align-bottom font-medium" rowspan="2">SubArea</th>
+              <th class="border-b-2 border-sky-300 px-3 pt-3 pb-1 text-left font-semibold text-sky-800" colspan="3">ค่าน้ำประปา</th>
+              <th class="border-b-2 border-amber-300 px-3 pt-3 pb-1 text-left font-semibold text-amber-800" colspan="3">ค่าไฟฟ้า</th>
             </tr>
-            <tr class="border-b border-gray-100">
-              <th class="px-3 py-2 font-medium text-gray-400 bg-sky-50/40">เลขมิเตอร์</th>
-              <th class="px-3 py-2 font-medium text-gray-400 bg-sky-50/40">อ่านก่อน</th>
-              <th class="px-3 py-2 font-medium text-gray-400 bg-sky-50/40">อ่านหลัง</th>
-              <th class="px-3 py-2 font-medium text-gray-400 bg-sky-50/40">จำนวนเงิน</th>
-              <th class="px-3 py-2 font-medium text-gray-400 bg-amber-50/40">เลขมิเตอร์</th>
-              <th class="px-3 py-2 font-medium text-gray-400 bg-amber-50/40">อ่านก่อน</th>
-              <th class="px-3 py-2 font-medium text-gray-400 bg-amber-50/40">อ่านหลัง</th>
-              <th class="px-3 py-2 font-medium text-gray-400 bg-amber-50/40">จำนวนเงิน</th>
+            <tr class="border-b border-gray-200 text-xs text-gray-500">
+              <th class="px-3 py-1.5 text-left font-medium">มิเตอร์</th>
+              <th class="px-3 py-1.5 text-right font-medium">ก่อน → หลัง</th>
+              <th class="px-3 py-1.5 text-right font-medium">บาท</th>
+              <th class="px-3 py-1.5 text-left font-medium">มิเตอร์</th>
+              <th class="px-3 py-1.5 text-right font-medium">ก่อน → หลัง</th>
+              <th class="px-3 py-1.5 text-right font-medium">บาท</th>
             </tr>
           </thead>
-          <tbody id="rowsBody" class="block space-y-3 md:table-row-group md:space-y-0">
+          <tbody id="rowsBody" class="block divide-y divide-gray-100 md:table-row-group">
             {% for r in combined_rows %}
-            <tr class="row-clickable grid grid-flow-row-dense grid-cols-2 gap-x-3 gap-y-2.5 cursor-pointer rounded-xl border border-gray-200 bg-white p-4 shadow-sm hover:bg-gray-50 md:table-row md:gap-0 md:rounded-none md:border-0 md:border-b md:border-gray-50 md:bg-transparent md:p-0 md:shadow-none">
-              <td class="col-span-2 flex items-center gap-2 md:table-cell md:px-3 md:py-2">
-                <input type="checkbox" class="row-check h-5 w-5 md:h-auto md:w-auto" name="selected_rows" value="{{ r.row_key }}">
-                <span class="text-xs text-gray-500 md:hidden">เลือกรายการนี้</span>
+            <tr class="row-clickable flex cursor-pointer gap-3 px-4 py-3 hover:bg-gray-50 md:table-row md:p-0"
+                data-search="{{ r.Contract_code|default:''|lower }} {{ r.CompanyName|default:''|lower }} {{ r.SubArea_id|default:''|lower }} {{ r.water.Meter_no|default:''|lower }} {{ r.electric.Meter_no|default:''|lower }}"
+                data-status="{% if r.issues %}incomplete{% else %}complete{% endif %}"
+                {% if r.in_grace %}data-grace="1"{% endif %}
+                data-water-amt="{% if r.water.Contract_Installment_amt is not None %}{{ r.water.Contract_Installment_amt|stringformat:'s' }}{% endif %}"
+                data-electric-amt="{% if r.electric.Contract_Installment_amt is not None %}{{ r.electric.Contract_Installment_amt|stringformat:'s' }}{% endif %}">
+              <td class="pt-0.5 md:px-3 md:py-2.5 md:align-top">
+                <input type="checkbox" class="row-check h-5 w-5 rounded border-gray-300 accent-brand-500 focus:ring-brand-500 md:h-4 md:w-4"
+                       name="selected_rows" value="{{ r.row_key }}"
+                       aria-label="เลือก {{ r.Contract_code|default:'' }} {{ r.SubArea_id|default:'' }}">
               </td>
-              <td class="text-gray-700 md:px-3 md:py-2">
-                <span class="mb-0.5 block text-[11px] text-gray-400 md:hidden">รหัสสัญญา</span>
-                {{ r.Contract_code|default:"—" }}
+
+              {# ----- มือถือ: การ์ด 3 บรรทัด ยอดรวมของแถวขวาบน ไม่แสดงเลขอ่าน ----- #}
+              <td class="min-w-0 flex-1 md:hidden">
+                <div class="flex items-baseline justify-between gap-3">
+                  <span class="font-mono font-medium text-gray-900">{{ r.Contract_code|default:"—" }}</span>
+                  {% if r.row_total is not None %}
+                    <span class="shrink-0 font-semibold tabular-nums text-gray-900">{{ r.row_total|floatformat:"2g" }}</span>
+                  {% else %}
+                    <span class="shrink-0 text-gray-400" title="ข้อมูลยังไม่ครบ">—</span>
+                  {% endif %}
+                </div>
+                <div class="break-words text-gray-700">{{ r.CompanyName|default:"—" }}</div>
+                <div class="mt-1 flex flex-wrap items-baseline gap-x-1.5 text-xs text-gray-500">
+                  <span class="font-mono">{{ r.SubArea_id|default:"—" }}{% if r.slot > 1 %} ชุดที่ {{ r.slot }}{% endif %}</span>
+                  {% include "meters/partials/download_meter_cells.html" with m=r.water label="น้ำ" mobile=True %}
+                  {% include "meters/partials/download_meter_cells.html" with m=r.electric label="ไฟ" mobile=True %}
+                </div>
                 {% if r.in_grace %}
-                <span class="mt-1 block w-fit rounded bg-rose-50 px-1.5 py-0.5 text-[10px] font-medium text-rose-600">
-                  {% if r.grace_case == 1 %}ยกเลิกสัญญา{% else %}สิ้นสุดสัญญา (ไม่ต่อ){% endif %}
-                  {% if r.grace_notify_label %}· แจ้ง {{ r.grace_notify_label }}{% endif %}
-                  · ผ่อนผันถึง {{ r.grace_until_label|default:"—" }}
+                <p class="mt-1.5 w-fit rounded bg-amber-50 px-1.5 py-0.5 text-xs text-amber-800 ring-1 ring-amber-200">
+                  {% if r.grace_case == 1 %}ยกเลิกสัญญา{% else %}สิ้นสุดสัญญา (ไม่ต่อ){% endif %} ผ่อนผันถึง {{ r.grace_until_label|default:"—" }}
+                </p>
+                {% endif %}
+              </td>
+
+              {# ----- จอ md ขึ้นไป: ตาราง ----- #}
+              <td class="hidden px-3 py-2.5 align-top md:table-cell">
+                <span class="whitespace-nowrap font-mono text-gray-900">{{ r.Contract_code|default:"—" }}</span>
+                {% if r.in_grace %}
+                <span class="mt-1 block w-fit rounded bg-amber-50 px-1.5 py-0.5 text-xs text-amber-800 ring-1 ring-amber-200">
+                  {% if r.grace_case == 1 %}ยกเลิกสัญญา{% else %}สิ้นสุดสัญญา (ไม่ต่อ){% endif %}{% if r.grace_notify_label %} แจ้ง {{ r.grace_notify_label }}{% endif %}
+                  <span class="block">ผ่อนผันถึง {{ r.grace_until_label|default:"—" }}</span>
                 </span>
                 {% endif %}
               </td>
-              <td class="col-span-2 font-medium text-gray-900 md:col-span-1 md:px-3 md:py-2 md:font-normal md:text-gray-700">
-                <span class="mb-0.5 block text-[11px] font-normal text-gray-400 md:hidden">ชื่อลูกหนี้</span>
-                {{ r.CompanyName|default:"—" }}
-              </td>
-              <td class="text-gray-700 md:px-3 md:py-2">
-                <span class="mb-0.5 block text-[11px] text-gray-400 md:hidden">SubArea</span>
+              <td class="hidden max-w-[14rem] truncate px-3 py-2.5 align-top text-gray-700 md:table-cell" title="{{ r.CompanyName|default:'' }}">{{ r.CompanyName|default:"—" }}</td>
+              <td class="hidden whitespace-nowrap px-3 py-2.5 align-top font-mono text-gray-700 md:table-cell">
                 {{ r.SubArea_id|default:"—" }}
                 {# พื้นที่ที่มีมิเตอร์ประเภทเดียวกันหลายตัวจะแยกเป็นหลายแถว -- ป้ายนี้บอกว่าเป็นชุดที่เท่าไหร่ #}
-                {% if r.slot > 1 %}<span class="ml-1 rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-medium text-gray-500">ชุดที่ {{ r.slot }}</span>{% endif %}
+                {% if r.slot > 1 %}<span class="ml-1 rounded bg-gray-100 px-1.5 py-0.5 font-sans text-xs text-gray-500">ชุดที่ {{ r.slot }}</span>{% endif %}
               </td>
-
-              {# --- ค่าน้ำ --- #}
-              <td class="col-span-2 mt-1 flex items-center gap-1.5 border-t border-gray-100 pt-3 text-xs font-semibold text-sky-700 md:hidden">
-                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 2.75c3.5 4.2 6 7.7 6 11a6 6 0 11-12 0c0-3.3 2.5-6.8 6-11z"/>
-                </svg>
-                ค่าน้ำประปา
-              </td>
-              {% if r.water %}
-              <td class="rounded-lg bg-sky-50 px-2.5 py-1.5 text-gray-700 md:rounded-none md:bg-sky-50/20 md:px-3 md:py-2">
-                <span class="mb-0.5 block text-[11px] text-sky-600/70 md:hidden">เลขมิเตอร์</span>
-                {{ r.water.Meter_no|default:"—" }}
-              </td>
-              <td class="rounded-lg bg-sky-50 px-2.5 py-1.5 text-gray-700 md:rounded-none md:bg-sky-50/20 md:px-3 md:py-2">
-                <span class="mb-0.5 block text-[11px] text-sky-600/70 md:hidden">อ่านก่อน</span>
-                {% if r.water.Contract_read_number_before is not None %}{{ r.water.Contract_read_number_before }}{% else %}—{% endif %}
-              </td>
-              <td class="rounded-lg bg-sky-50 px-2.5 py-1.5 text-gray-700 md:rounded-none md:bg-sky-50/20 md:px-3 md:py-2">
-                <span class="mb-0.5 block text-[11px] text-sky-600/70 md:hidden">อ่านหลัง</span>
-                {% if r.water.Contract_read_number_after is not None %}{{ r.water.Contract_read_number_after }}{% else %}—{% endif %}
-              </td>
-              <td class="rounded-lg bg-sky-50 px-2.5 py-1.5 font-semibold text-sky-800 md:rounded-none md:bg-sky-50/20 md:px-3 md:py-2 md:font-normal md:text-gray-700">
-                <span class="mb-0.5 block text-[11px] font-normal text-sky-600/70 md:hidden">จำนวนเงิน</span>
-                {% if r.water.Contract_Installment_amt is not None %}{{ r.water.Contract_Installment_amt }}{% else %}—{% endif %}
-              </td>
-              {% else %}
-              <td class="col-span-2 rounded-lg bg-sky-50/50 px-2.5 py-2 text-center text-gray-400 md:rounded-none md:bg-sky-50/20 md:px-3 md:text-gray-300" colspan="4">— ไม่มีมิเตอร์น้ำ —</td>
-              {% endif %}
-
-              {# --- ค่าไฟ --- #}
-              <td class="col-span-2 mt-1 flex items-center gap-1.5 border-t border-gray-100 pt-3 text-xs font-semibold text-amber-700 md:hidden">
-                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M13 2L4 14h6l-1 8 9-12h-6l1-8z"/>
-                </svg>
-                ค่าไฟฟ้า
-              </td>
-              {% if r.electric %}
-              <td class="rounded-lg bg-amber-50 px-2.5 py-1.5 text-gray-700 md:rounded-none md:bg-amber-50/20 md:px-3 md:py-2">
-                <span class="mb-0.5 block text-[11px] text-amber-600/70 md:hidden">เลขมิเตอร์</span>
-                {{ r.electric.Meter_no|default:"—" }}
-              </td>
-              <td class="rounded-lg bg-amber-50 px-2.5 py-1.5 text-gray-700 md:rounded-none md:bg-amber-50/20 md:px-3 md:py-2">
-                <span class="mb-0.5 block text-[11px] text-amber-600/70 md:hidden">อ่านก่อน</span>
-                {% if r.electric.Contract_read_number_before is not None %}{{ r.electric.Contract_read_number_before }}{% else %}—{% endif %}
-              </td>
-              <td class="rounded-lg bg-amber-50 px-2.5 py-1.5 text-gray-700 md:rounded-none md:bg-amber-50/20 md:px-3 md:py-2">
-                <span class="mb-0.5 block text-[11px] text-amber-600/70 md:hidden">อ่านหลัง</span>
-                {% if r.electric.Contract_read_number_after is not None %}{{ r.electric.Contract_read_number_after }}{% else %}—{% endif %}
-              </td>
-              <td class="rounded-lg bg-amber-50 px-2.5 py-1.5 font-semibold text-amber-800 md:rounded-none md:bg-amber-50/20 md:px-3 md:py-2 md:font-normal md:text-gray-700">
-                <span class="mb-0.5 block text-[11px] font-normal text-amber-600/70 md:hidden">จำนวนเงิน</span>
-                {% if r.electric.Contract_Installment_amt is not None %}{{ r.electric.Contract_Installment_amt }}{% else %}—{% endif %}
-              </td>
-              {% else %}
-              <td class="col-span-2 rounded-lg bg-amber-50/50 px-2.5 py-2 text-center text-gray-400 md:rounded-none md:bg-amber-50/20 md:px-3 md:text-gray-300" colspan="4">— ไม่มีมิเตอร์ไฟ —</td>
-              {% endif %}
+              {% include "meters/partials/download_meter_cells.html" with m=r.water none_label="ไม่มีมิเตอร์น้ำ" mobile=False %}
+              {% include "meters/partials/download_meter_cells.html" with m=r.electric none_label="ไม่มีมิเตอร์ไฟ" mobile=False %}
             </tr>
             {% endfor %}
           </tbody>
         </table>
       </div>
-      {% else %}
-      <div class="text-center text-gray-400 text-sm py-8">ไม่พบข้อมูลของเดือน-ปีนี้</div>
-      {% endif %}
+      <p id="rowsEmpty" class="hidden px-4 py-10 text-center text-sm text-gray-500">ไม่พบรายการที่ตรงกับคำค้นหรือตัวกรอง</p>
     </div>
 
-    {# มือถือ: ปุ่มดาวน์โหลดลอยติดขอบล่าง ไม่ต้องเลื่อนไปสุดรายการ #}
-    <div class="sticky bottom-3 z-20 pt-2 sm:static sm:flex sm:justify-end">
-      <button type="submit" data-tour="download"
-              class="w-full rounded-lg bg-brand-500 px-5 py-3 text-sm font-semibold text-white shadow-lg hover:bg-brand-600 sm:w-auto sm:py-2.5 sm:shadow-none">
-        ดาวน์โหลด Excel ที่เลือก
+    {# ---------- แถบคำสั่ง: ลอยติดขอบล่าง มือถือเหลือบรรทัดเดียว ---------- #}
+    <div class="sticky bottom-3 z-20 mt-4 flex items-center justify-between gap-3 rounded-xl border border-gray-200 bg-white/95 px-4 py-3 shadow-sm backdrop-blur">
+      <p class="min-w-0 text-sm tabular-nums text-gray-600" aria-live="polite">
+        <span id="selectionShort" class="whitespace-nowrap sm:hidden">ยังไม่ได้เลือก</span>
+        <span id="selectionSummary" class="hidden sm:inline">ติ๊กรายการที่ต้องการ แล้วกดดาวน์โหลด</span>
+      </p>
+      <button type="submit" id="downloadBtn" data-tour="download"
+              class="shrink-0 rounded-lg bg-brand-500 px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-gray-200 disabled:text-gray-500 sm:px-5 sm:py-2">
+        <span class="sm:hidden">ดาวน์โหลด</span><span id="downloadBtnLabel" class="hidden sm:inline">ดาวน์โหลด Excel ที่เลือก</span>
       </button>
     </div>
+    {% else %}
+    <div class="mt-3 rounded-xl border border-gray-200 bg-white px-4 py-10 text-center text-sm text-gray-500 shadow-sm">
+      รอบบิล {{ billing_month_name }} {{ billing_year }} ไม่มีสัญญาที่ผูกมิเตอร์น้ำหรือไฟ ลองเลือกเดือนอื่น
+    </div>
+    {% endif %}
   </form>
   {% endif %}
 
 </div>
 
-{% if searched and combined_rows %}
-<style>
-  tr.row-clickable.row-selected {
-    background-color: #eff6ff; /* brand-50 โทนอ่อน ให้เห็นชัดว่าแถวไหนถูกเลือกอยู่ */
-  }
-</style>
 <script src="{% static 'meters/js/download_form.js' %}" defer></script>
-{% endif %}
-
 {% endblock %}

@@ -10,24 +10,6 @@
   /* คืนสถานะย่อเมนูก่อนวาดหน้า กันแถบกระพริบ (ปุ่มและตัวจัดการอยู่ใน static/meters/js/sidebar.js) */
   try { if (localStorage.getItem('cms.sidebarCollapsed') === '1') document.documentElement.classList.add('sidebar-collapsed'); } catch (e) {}
 </script>
-<script src="https://cdn.tailwindcss.com"></script>
-<script>
-  tailwind.config = {
-    theme: {
-      extend: {
-        colors: {
-          brand: {
-            50: '#ECFBF5', 100: '#D1F5E6', 500: '#006767',
-            600: '#0C8F5E', 700: '#0A7A4F',
-          },
-        },
-        fontFamily: {
-          sans: ['Prompt', 'sans-serif'],
-        },
-      },
-    },
-  };
-</script>
 <style>
   @font-face {
     font-family: 'Prompt';
@@ -64,17 +46,23 @@
     html.sidebar-collapsed #sidebarPanel { width: 4.5rem; }
     html.sidebar-collapsed #sidebarPanel nav { padding-left: .5rem; padding-right: .5rem; }
     html.sidebar-collapsed #sidebarPanel nav a,
+    html.sidebar-collapsed #sidebarPanel nav summary,
     html.sidebar-collapsed #sidebarCollapse { justify-content: center; padding-left: 0; padding-right: 0; }
+    /* เมนูย่อยในกลุ่มพับ (แดชบอร์ด / ตั้งค่า) ไม่เยื้องและไม่มีเส้นซ้ายตอนเหลือไอคอน -- ไอคอนจะได้อยู่แนวเดียวกัน */
+    html.sidebar-collapsed #sidebarPanel nav details > div { margin-left: 0; padding-left: 0; border-left: 0; }
     html.sidebar-collapsed #sidebarPanel [data-sidebar-label] {
       position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
     html.sidebar-collapsed #sidebarPanel [data-sidebar-heading] {
       font-size: 0; height: 1px; padding: 0; margin: .5rem .5rem; background: #E5E7EB; }
-    html.sidebar-collapsed #sidebarPanel nav > [data-sidebar-heading]:first-child { display: none; }
+    html.sidebar-collapsed #sidebarPanel nav > div:first-child > [data-sidebar-heading]:first-child { display: none; }
     html.sidebar-collapsed #sidebarCollapse svg { transform: rotate(180deg); }
   }
 </style>
 
 {% block extra_css %}{% endblock %}
+{# Tailwind สร้างเป็นไฟล์ในโปรเจกต์ (npm run build:css) ไม่โหลด CDN -- ค่าสี brand อยู่ที่ tailwind.config.js
+   ต้องอยู่ท้าย head เหมือนที่ CDN เคยแทรก style ไว้ท้ายสุด class ของ Tailwind จึงยังทับ CSS ในหน้า (เช่น .wrap) ได้เหมือนเดิม #}
+<link rel="stylesheet" href="{% static 'meters/css/tailwind.css' %}">
 </head>
 <body class="min-h-screen bg-slate-50 font-sans text-gray-900" data-page="{{ request.resolver_match.url_name|default:'' }}">
 {% include "meters/partials/top_nav.html" %}
@@ -86,7 +74,7 @@
 
   <aside id="sidebarPanel"
          class="fixed inset-y-0 left-0 z-50 w-72 max-w-[85vw] -translate-x-full invisible overflow-y-auto border-r border-gray-200 bg-white shadow-xl transition-[transform,visibility,width] duration-200
-                lg:visible lg:sticky lg:bottom-auto lg:left-auto lg:top-16 lg:z-auto lg:h-[calc(100vh-64px)] lg:w-64 lg:max-w-none lg:flex lg:flex-col lg:translate-x-0 lg:overflow-visible lg:shadow-none lg:shrink-0">
+                lg:visible lg:sticky lg:bottom-auto lg:left-auto lg:top-16 lg:z-auto lg:h-[calc(100vh-64px)] lg:w-64 lg:max-w-none lg:flex lg:flex-col lg:translate-x-0 lg:overflow-hidden lg:shadow-none lg:shrink-0">
     <div class="flex items-center justify-between border-b border-gray-100 px-4 py-3 lg:hidden">
       <span class="text-sm font-semibold text-gray-900">เมนู</span>
       <button type="button" id="sidebarClose"
@@ -115,6 +103,15 @@
       {% block content %}{% endblock %}
     </div>
   </main>
+
+  {# ปุ่มกลับขึ้นด้านบน -- โผล่เมื่อเลื่อนลงลึก ยกตัวเหนือแถบคำสั่งลอยของแต่ละหน้า (static/meters/js/back_to_top.js) #}
+  <button type="button" id="backToTop" title="กลับขึ้นด้านบน" aria-label="กลับขึ้นด้านบน" aria-hidden="true" tabindex="-1"
+          class="pointer-events-none fixed right-4 z-30 flex print:hidden h-11 w-11 translate-y-2 items-center justify-center rounded-full border border-gray-200 bg-white text-brand-600 opacity-0 shadow-md transition-[opacity,transform,bottom] duration-200 hover:border-brand-100 hover:bg-brand-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 sm:right-6"
+          style="bottom:20px">
+    <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+      <path stroke-linecap="round" stroke-linejoin="round" d="M4.5 15.75l7.5-7.5 7.5 7.5"/>
+    </svg>
+  </button>
 </div>
 
 {% comment %}
@@ -174,6 +171,7 @@
 <script src="{% static 'meters/js/ui.js' %}" defer></script>
 <script src="{% static 'meters/js/tour.js' %}" defer></script>
 <script src="{% static 'meters/js/sidebar.js' %}" defer></script>
+<script src="{% static 'meters/js/back_to_top.js' %}" defer></script>
 <script>
   // ลิ้นชักเมนูบนมือถือ: ปุ่มขีด 3 ขีดอยู่ใน top_nav.html (id=sidebarOpen)
   (function () {

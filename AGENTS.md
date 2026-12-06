@@ -36,6 +36,7 @@
 - หลัง LDAP ผ่าน ระบบแปลง Buasri ID เป็น `PERSON_ID` ผ่าน `v_sarabun_ess_Person`
 - สิทธิ์เข้า CMS อ่านจาก `SysUserGroupAssiciate` และ `SysGroup` ผ่าน `meters/services/access.py`
 - การตรวจสิทธิ์จาก SQL Server เป็นการอ่านข้อมูล ห้ามสร้างหรือแก้ไขกลุ่มผู้ใช้จาก Django โดยไม่ได้รับคำสั่ง
+- ข้อยกเว้นเดียว (ผู้ใช้สั่ง 2026-12-02): หน้าผู้ดูแลระบบ "สิทธิ์เมนูตามกลุ่ม" (`/admin/permissions/`) เขียน `SysMenuGroupAssociate` ผ่าน `meters/services/group_permissions.py` เท่านั้น จำกัดเฉพาะเมนูในต้นไม้ CMS ถอนสิทธิ์ด้วย `IsActive = 0` ไม่ลบแถว และไม่แก้ `SysGroup` / `SysUserGroupAssiciate` (การเพิ่มคนเข้ากลุ่มยังทำที่ K2) ห้ามเพิ่มจุดเขียนสิทธิ์อื่นนอกจาก service นี้
 - หน้าเว็บทั้งหมดต้องผ่านการล็อกอิน ยกเว้น View ที่ตั้งใจใช้ `@login_not_required`
 - อย่าแสดงรายละเอียด Connection String, Password, Secret Key หรือข้อมูลจาก `.env` ในหน้าเว็บหรือ Log
 
@@ -61,7 +62,7 @@
 - Sidebar อยู่ที่ `templates/meters/partials/sidebar.html`
 - เมนูหลักอยู่ใน Sidebar ส่วนชื่อระบบ ชื่อผู้ใช้ และปุ่มออกจากระบบอยู่ใน Top Nav
 - ลิงก์เมนูเปิดในแท็บเดิม ห้ามเพิ่ม `target="_blank"` โดยไม่มีเหตุผลจากผู้ใช้
-- ใช้สี `brand` ที่กำหนดใน `base.html` เป็นสีหลัก
+- ใช้สี `brand` ที่กำหนดใน `tailwind.config.js` เป็นสีหลัก
 - ใช้ฟอนต์ Prompt จาก `static/meters/webfonts/` และไม่เพิ่มบริการฟอนต์ภายนอก
 - ทุกหน้าใช้ `h1` และคำอธิบายสั้นตามความเหมาะสม โดยไม่แสดง Breadcrumb
 - Card ใช้พื้นหลังขาว เส้นขอบสีเทา มุมโค้ง และเงาอ่อนให้สม่ำเสมอ
@@ -125,7 +126,7 @@
 - ปุ่มหลักหนึ่งกลุ่มควรมีปุ่มสีแบรนด์เพียงปุ่มเดียว ส่วนปุ่มรองใช้พื้นขาวและเส้นขอบสีเทา
 - ห้ามใช้สีแดงกับการกระทำทั่วไป เพราะสีแดงสงวนไว้สำหรับ Error, Delete, Disable หรือคำเตือนสำคัญ
 - ก่อนเพิ่มรหัสสีแบบ `#...` ให้ตรวจว่ามี Tailwind token ที่ตรงกับความหมายอยู่แล้วหรือไม่
-- เมื่อเปลี่ยน Theme ให้แก้ค่ากลางใน `templates/meters/base.html` และปรับเอกสารส่วนนี้ให้ตรงกัน
+- เมื่อเปลี่ยน Theme ให้แก้ค่ากลางใน `tailwind.config.js` แล้วรัน `npm run build:css` และปรับเอกสารส่วนนี้ให้ตรงกัน
 
 ## การอัปโหลด Excel
 
@@ -142,6 +143,7 @@
 - ก่อนเปลี่ยน ID หรือ Class ให้ค้นหาการอ้างอิงใน JavaScript ก่อนเสมอ
 - รูปภาพอยู่ใน `static/meters/images/`
 - ฟอนต์ Prompt อยู่ใน `static/meters/webfonts/`
+- Tailwind ไม่โหลดจาก CDN แล้ว: `static/meters/css/tailwind.css` สร้างจาก `tailwind.config.js` ด้วย `npm run build:css` (Tailwind v3 ใน `node_modules`) เมื่อเพิ่มหรือเปลี่ยน class ใน Template, JavaScript หรือ Python ต้องรันคำสั่งนี้แล้ว commit ไฟล์ CSS ด้วย ห้ามแก้ไฟล์ CSS ผลลัพธ์ตรง ๆ และห้ามประกอบชื่อ class จากชิ้นส่วน (เช่น `bg-{{ x }}-500`) ถ้าจำเป็นให้เพิ่มใน `safelist`
 - เมื่อเพิ่มหรือแก้ JavaScript, CSS, รูปภาพ หรือ Static file ให้รัน `collectstatic` และตรวจว่า Web server ของ Production map ค่า `STATIC_URL` (เช่น `/cms/static/`) ไปยัง `STATIC_ROOT` ถูกต้อง
 
 ## การตรวจสอบก่อนส่งงาน

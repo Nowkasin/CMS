@@ -3,6 +3,7 @@
 ที่ใช้เขียนทะเบียนมิเตอร์ / ผูกสัญญา / เลขอ่าน บน cursor ที่ผู้เรียกส่งมา (ไม่ commit เอง)
 """
 from .activity_log import ACTION_UPLOAD_COMMIT, add_activity_log
+from .billing import apply_reading_billing
 from .db import get_db_connection
 
 
@@ -272,6 +273,7 @@ def commit_staged_rows(rows, user_id, source_filename=None, billing_period=None,
                     )
                     if not reading_id:
                         raise RuntimeError('sp_Contract_Meter_Reading_Save ไม่คืน Reading_id')
+                    apply_reading_billing(cursor, reading_id)
                     stats['reading_ok'] += 1
                     row_result['reading_saved'] = True
                     cls = 'water' if r['type_cd'] == 9 else 'electric'

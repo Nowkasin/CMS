@@ -41,13 +41,13 @@
 
     edit_meter: [
       { target: ['form[method="get"]'], title: 'เลือกรอบบิลก่อน',
-        body: 'เลือกเดือนและปี พ.ศ. ของรอบบิลที่จะบันทึก ระบบจะโหลดเลขอ่านของรอบนั้นขึ้นมาให้' },
+        body: 'กดเดือนของรอบบิลที่จะบันทึก (เปลี่ยนปีที่ช่องปี พ.ศ.) ระบบจะโหลดเลขอ่านของรอบนั้นขึ้นมาให้' },
       { target: ['#waterEnable'], title: 'มิเตอร์น้ำ',
-        body: 'ติ๊กเพื่อแก้ไขมิเตอร์น้ำ กรอกเลขเครื่องวัด และเลขอ่านก่อน-หลังของรอบนี้ (ถ้าเว้นเลขเครื่องวัดว่าง เลขเดิมจะถูกลบ)' },
+        body: 'ติ๊กเพื่อแก้ไขมิเตอร์น้ำ แล้วกรอกเลขหลังของรอบนี้ ระบบคิดหน่วยและยอดเงินให้ใต้ช่อง เลขเครื่องวัดอยู่ใน ข้อมูลเครื่อง (ถ้าเว้นว่าง เลขเดิมจะถูกลบ)' },
       { target: ['#electricEnable'], title: 'มิเตอร์ไฟฟ้า',
-        body: 'เหมือนน้ำ และเลือกระบบไฟฟ้า 1 เฟส / 3 เฟส ได้ด้วย' },
+        body: 'เหมือนน้ำ มิเตอร์ที่มี CT จะคูณตัวคูณให้เอง ระบบไฟฟ้า 1 เฟส / 3 เฟส เลือกได้ใน ข้อมูลเครื่อง' },
       { target: ['form[data-confirm-submit] button[type="submit"]'], title: 'บันทึก',
-        body: 'ระบบจะสรุปค่าที่กรอกให้ตรวจอีกครั้งก่อนบันทึกจริง เลขอ่านหลังต้องไม่น้อยกว่าเลขอ่านก่อน' },
+        body: 'แถบนี้แสดงยอดรวมน้ำ-ไฟ กดบันทึกแล้วระบบจะสรุปค่าที่กรอกให้ตรวจอีกครั้ง เลขหลังต้องไม่น้อยกว่าเลขก่อน' },
     ],
 
     meter_list: [
@@ -74,9 +74,9 @@
       { target: ['#meterNoInput'], title: 'แก้เลขมิเตอร์',
         body: 'ถ้าจะเปลี่ยนเลขให้พิมพ์เลขใหม่ ห้ามเว้นว่าง เพราะเลขเดิมจะหายถาวร' },
       { target: ['#openDisableBtn', '#enableBtn'], title: 'เปิด/ปิดใช้งาน',
-        body: 'เลิกใช้มิเตอร์ตัวนี้ให้กดปิดใช้งาน ข้อมูลยังอยู่และเปิดกลับได้' },
+        body: 'เลิกใช้มิเตอร์ตัวนี้ให้กดปิดใช้งานมิเตอร์นี้ ข้อมูลยังอยู่และเปิดกลับได้' },
       { target: ['#meterForm button[type="submit"]'], title: 'บันทึก',
-        body: 'ระบบจะสรุปค่าที่เปลี่ยนให้ตรวจก่อนบันทึก' },
+        body: 'แถบนี้บอกว่าแก้ช่องไหนไปแล้ว กดบันทึกแล้วระบบจะสรุปค่าให้ตรวจก่อนบันทึกจริง' },
     ],
 
     step1: [
@@ -110,12 +110,14 @@
     ],
 
     download_form: [
-      { target: ['[data-tour="period"]'], title: 'เลือกเดือน-ปี แล้วค้นหา',
-        body: 'ระบบจะแสดงรายการสัญญาและเลขอ่านมิเตอร์ของรอบบิลนั้น' },
+      { target: ['[data-tour="period"]'], title: 'เลือกรอบบิล',
+        body: 'เปิดหน้ามาเป็นเดือนปัจจุบัน กด ‹ › เพื่อไปเดือนก่อน/ถัดไป หรือเลือกเดือนและปีเอง' },
+      { target: ['#rowSearch', '#selectAllRows'], title: 'ค้นหาและกรอง',
+        body: 'พิมพ์รหัสสัญญา ชื่อผู้เช่า SubArea หรือเลขมิเตอร์ กด "ยังไม่ครบ" ดูแถวที่ยังไม่มีเลขอ่านหรือยอดเงิน และ "เลือกแล้ว" ทวนแถวที่ติ๊กไว้' },
       { target: ['#selectAllRows'], title: 'เลือกรายการ',
-        body: 'ติ๊กทีละแถว หรือเลือกทั้งหมดในคลิกเดียว' },
+        body: 'ติ๊กทีละแถว หรือเลือกทั้งหมดของแถวที่กำลังแสดง' },
       { target: ['[data-tour="download"]'], title: 'ดาวน์โหลด',
-        body: 'ได้ไฟล์ Excel แยกชีทน้ำประปาและไฟฟ้า เฉพาะแถวที่เลือก' },
+        body: 'แถบนี้บอกจำนวนและยอดรวมที่เลือก ได้ไฟล์ Excel แยกชีทน้ำประปาและไฟฟ้า' },
     ],
 
     phase_list: [
@@ -150,6 +152,95 @@
         body: 'หนึ่งใบรวมทุกเลขเอกสาร SAP ของสัญญาที่ตั้งหนี้วันเดียวกัน พร้อมยอดรวม คำที่ค้นจะถูกไฮไลต์ ติ๊กใบที่ต้องการพิมพ์' },
       { target: ['[data-tour="print"]'], title: 'พิมพ์ใบแจ้งหนี้',
         body: 'เปิดหน้าใบแจ้งหนี้ขนาด A4 หน้าละหนึ่งใบ แล้วสั่งพิมพ์หรือบันทึกเป็น PDF จากหน้านั้น' },
+    ],
+
+    invoice_print: [
+      { target: ['[data-tour="print-btn"]'], title: 'พิมพ์ / บันทึก PDF',
+        body: 'สั่งพิมพ์ทุกใบในหน้านี้ หรือเลือกเครื่องพิมพ์เป็น "บันทึกเป็น PDF" หนึ่งใบต่อหนึ่งหน้า A4' },
+      { target: ['.invoice-sheet .inv-items'], title: 'รายการในใบแจ้งหนี้',
+        body: 'ค่าน้ำ/ค่าไฟมีเลขมิเตอร์ต่อท้าย ถ้ามีหลายมิเตอร์ประเภทเดียวกันจะมีบรรทัดรวมยอดแล้วแยกรายมิเตอร์ใต้บรรทัดนั้น มิเตอร์ที่มี CT แสดงตัวคูณและหน่วยจริง' },
+    ],
+
+    dishwash: [
+      { target: ['[data-tour="dw-filters"]'], title: 'เลือกรอบบิลและค้นหา',
+        body: 'เลือกเดือนและปี พ.ศ. ของรอบบิล ค้นหาสัญญาด้วยรหัสหรือชื่อผู้เช่าได้ ระบบบันทึกเฉพาะสัญญาที่แสดงอยู่' },
+      { target: ['[data-tour="dw-table"]'], title: 'กรอกยอดค่าล้างจาน',
+        body: 'กรอกยอดเงินและหมายเหตุของแต่ละสัญญา ล้างช่องยอดเพื่อลบรายการของรอบนั้น รายการที่ตั้งหนี้ SAP แล้วแก้ไม่ได้' },
+      { target: ['[data-tour="dw-save"]'], title: 'บันทึก',
+        body: 'ระบบถามยืนยันก่อนบันทึกทั้งตารางในครั้งเดียว' },
+    ],
+
+    phase_new: [
+      { target: ['#phaseTypeInput'], title: 'รหัสระบบไฟฟ้า',
+        body: 'ค่านี้ถูกบันทึกลงมิเตอร์แต่ละตัว ห้ามซ้ำกับรายการอื่น ระบบตรวจให้ทันทีขณะพิมพ์ (ต่างกันแค่ช่องว่างก็ถือว่าซ้ำ)' },
+      { target: ['#phaseDescInput'], title: 'ชื่อที่แสดง',
+        body: 'ใช้แสดงในตัวเลือกของหน้าจัดการมิเตอร์เท่านั้น ด้านล่างช่องมีตัวอย่างให้ดู' },
+      { target: ['#phaseSaveBtn'], title: 'บันทึก',
+        body: 'ระบบสรุปค่าที่กรอกให้ตรวจอีกครั้งก่อนบันทึกจริง' },
+    ],
+
+    phase_edit: [
+      { target: ['#phaseTypeInput'], title: 'รหัสถูกล็อก',
+        body: 'รหัสที่มีมิเตอร์ใช้อยู่จะถูกล็อก กด "แก้รหัส" ถ้าจำเป็นจริง มิเตอร์เดิมจะยังเก็บรหัสเก่า ระบบไม่แก้ตามให้' },
+      { target: ['#phaseDescInput'], title: 'ชื่อที่แสดง',
+        body: 'แก้ได้อิสระ ไม่กระทบข้อมูลมิเตอร์' },
+      { target: ['[data-tour="phase-impact"]'], title: 'ผลกระทบ',
+        body: 'จำนวนมิเตอร์ที่ใช้รหัสนี้ และกี่ตัวต่อผ่าน CT' },
+      { target: ['#phaseMetersList'], title: 'มิเตอร์ที่ใช้รหัสนี้',
+        body: 'ดูพื้นที่ย่อย CT สัญญา และสถานะ กดดินสอเพื่อไปแก้มิเตอร์ตัวนั้น' },
+      { target: ['#phaseSaveBtn'], title: 'แถบด้านล่าง',
+        body: 'บอกว่าแก้อะไรไปแล้วก่อนกดบันทึก ถ้าเลิกใช้รายการนี้กด "ปิดใช้งานรายการนี้" ทางซ้าย' },
+    ],
+
+    // หน้าของเมนูพื้นที่เช่า -- อ้าง ID/โครงที่มีอยู่แล้วในเทมเพลต ไม่เพิ่ม data-tour เพื่อไม่ชนงานที่แก้คู่กัน
+    space_dashboard: [
+      { target: ['[data-dashboard-period-form]', '#dashboard-period'], title: 'เลือกเดือนและปี',
+        body: 'ข้อมูลทั้งหน้าเปลี่ยนตามเดือนและปี พ.ศ. ที่เลือก กราฟรายเดือนเรียงตามปีงบประมาณ ตุลาคม–กันยายน' },
+      { target: ['svg[aria-labelledby="occupancy-chart-title"]'], title: 'อัตราการเช่ารายเดือน',
+        body: 'เทียบกับเป้าหมาย 95% สีบอกระดับ: แดงต่ำกว่า 80% ส้มต่ำกว่าเป้า ฟ้าตามเป้า เขียวสูงกว่าเป้า' },
+      { target: ['main table'], title: 'ตารางสรุป',
+        body: 'รายละเอียดการใช้พื้นที่ของเดือนที่เลือก รายการที่ทั้ง 4 ช่องเป็น "ยกเลิก" ไม่นับรวม' },
+    ],
+
+    space_profile_preview: [
+      { target: ['#period-title'], title: 'รอบข้อมูล',
+        body: 'รอบที่กำลังจัดทำ กรอกได้จนกว่าจะปิดรอบ เมื่อถึงสิ้นเดือนกด "ปิดรอบข้อมูล" ที่นี่' },
+      { target: ['#history-period'], title: 'ประวัติรายเดือน',
+        body: 'เลือกเดือนที่ปิดรอบแล้วเพื่อดูข้อมูลย้อนหลัง (อ่านอย่างเดียว)' },
+      { target: ['#filter-q'], title: 'ค้นหาและกรอง',
+        body: 'พิมพ์รหัสพื้นที่ ชื่อพื้นที่ รหัสสัญญา ผู้เช่า หรือรายละเอียดร้านค้า คั่นหลายคำด้วยช่องว่าง' },
+      { target: ['main table'], title: 'รายการพื้นที่',
+        body: 'กดไอคอนจัดการเพื่อเปิดรายละเอียดและกรอกข้อมูลร้านค้า' },
+    ],
+
+    space_profile_detail: [
+      { target: ['#space-info-title'], title: 'ข้อมูลพื้นที่',
+        body: 'ข้อมูลพื้นที่และสัญญาจากระบบ แก้จากหน้านี้ไม่ได้' },
+      { target: ['#shop-name'], title: 'รายละเอียดร้านค้า',
+        body: 'กรอกชื่อร้าน สินค้าที่ขาย ประเภทธุรกิจ และวัตถุประสงค์ เลือก "ยกเลิก" ได้เมื่อพื้นที่ไม่ได้ใช้งาน' },
+      { target: ['#space-purpose'], title: 'วัตถุประสงค์',
+        body: 'พิมพ์เพื่อค้นหาแล้วเลือกจากรายการ Master BI' },
+    ],
+
+    system_settings: [
+      { target: ['#space-periods'], title: 'รอบข้อมูลพื้นที่และร้านค้า',
+        body: 'เปิด ปิด หรือปิดก่อนกำหนดได้จากปุ่มในแต่ละแถว ระบบให้กรอกเหตุผลในหน้าต่างยืนยันทุกครั้ง' },
+    ],
+
+    ct_master: [
+      { target: ['[data-tour="ct-add"]'], title: 'เพิ่มอัตรา CT',
+        body: 'พิมพ์อัตราด้านปฐมภูมิ เช่น 1000 (หมายถึง 1000/5 ตัวคูณ ×200) แล้วกดเพิ่ม อัตรานี้จะขึ้นให้เลือกในหน้าจัดการมิเตอร์ทันที' },
+      { target: ['[data-tour="ct-table"]'], title: 'อัตราที่มี',
+        body: 'ดูตัวคูณและจำนวนมิเตอร์ที่ใช้แต่ละอัตรา ปิดใช้งานแล้วอัตรานั้นไม่ขึ้นให้เลือกใหม่ แต่มิเตอร์ที่ใช้อยู่ไม่เปลี่ยน' },
+    ],
+
+    group_permissions: [
+      { target: ['[data-tour="perm-table"]'], title: 'ตารางสิทธิ์',
+        body: 'แถวคือเมนูเรียงตามแถบด้านข้าง คอลัมน์คือกลุ่ม K2 ติ๊กเพื่อให้สิทธิ์ เอาติ๊กออกเพื่อถอนสิทธิ์ ช่องที่แก้จะมีกรอบสีส้ม จุดแดง ! คือเมนูที่กลุ่มยังไม่มีสิทธิ์กลุ่มเมนูแม่ จึงยังไม่ขึ้นให้ผู้ใช้เห็น' },
+      { target: ['[data-tour="perm-add"]'], title: 'เพิ่มกลุ่ม',
+        body: 'เลือกกลุ่มจาก K2 ที่ยังไม่มีสิทธิ์เมนู CMS เพื่อเพิ่มเป็นคอลัมน์ แล้วติ๊กเมนูที่ต้องการ การเพิ่มคนเข้ากลุ่มยังทำที่ K2' },
+      { target: ['[data-tour="perm-save"]'], title: 'บันทึก',
+        body: 'ระบบสรุปทุกจุดที่ให้หรือถอนสิทธิ์ให้ตรวจก่อนบันทึกลง K2 ถอนสิทธิ์คือปิดใช้งาน ไม่ลบข้อมูล ผู้ใช้เห็นผลภายใน 10 นาที' },
     ],
 
     activity_log: [
@@ -187,9 +278,39 @@
     return null;
   }
 
+  // แนะนำเมนูด้านข้างทีละกลุ่ม (sidebar.html data-tour="menu-*") -- ต่อหน้าทัวร์ของหน้าแรกที่ผู้ใช้เปิดทัวร์
+  // ครั้งเดียวต่อเบราว์เซอร์ และอยู่ในทัวร์หน้าคู่มือเสมอ กลุ่มที่ผู้ใช้ไม่มีสิทธิ์ไม่มีในหน้า จึงถูกข้ามเอง
+  // มือถือเมนูซ่อนในลิ้นชัก -- ขั้นกลุ่มเมนูมองไม่เห็นจะถูกข้าม เหลือขั้นชี้ปุ่มเปิดเมนูแทน
+  var MENU_STEPS = [
+    { target: ['#sidebarOpen'], title: 'เมนูหลัก',
+      body: 'กดปุ่มนี้เพื่อเปิดเมนู เมนูแสดงเฉพาะงานที่บัญชีของคุณได้รับสิทธิ์ เรียงตามขั้นตอนงานจากบนลงล่าง' },
+    { target: ['[data-tour="menu-overview"]'], title: 'ภาพรวม',
+      body: 'แดชบอร์ดข้อมูลมิเตอร์และภาพรวมพื้นที่เช่า ใช้ดูสถานะก่อนเริ่มงาน และแก้เลขอ่านทีละพื้นที่' },
+    { target: ['[data-tour="menu-monthly"]'], title: 'งานประจำเดือน',
+      body: 'เรียงตามรอบบิล: อัปโหลดไฟล์เลขอ่าน → กรอกค่าล้างจาน → ดาวน์โหลด Excel ไปตั้งหนี้ SAP → พิมพ์ใบแจ้งหนี้' },
+    { target: ['[data-tour="menu-contracts"]'], title: 'สัญญาและพื้นที่',
+      body: 'งานที่ทำเมื่อมีเหตุการณ์ เช่น กรอกข้อมูลร้านค้าตามรอบ หรือบันทึกยกเลิกสัญญา' },
+    { target: ['[data-tour="menu-settings"]'], title: 'ตั้งค่าและข้อมูลหลัก',
+      body: 'จัดการมิเตอร์ (ตั้ง CT ราคาต่อหน่วย) ระบบไฟฟ้า รอบข้อมูล และประวัติการใช้งาน พับไว้เพราะใช้นานๆ ครั้ง กดหัวข้อเพื่อเปิด' },
+    { target: ['[data-tour="menu-help"]'], title: 'คู่มือการใช้งาน',
+      body: 'ขั้นตอนทุกเมนูพร้อมภาพสาธิต กลับมาดูได้ทุกเมื่อ' },
+    { target: ['#sidebarCollapse'], title: 'ย่อเมนู',
+      body: 'ย่อแถบเหลือไอคอนเมื่อต้องการพื้นที่ทำงานกว้างขึ้น ชี้ที่ไอคอนเพื่อดูชื่อเมนู' },
+  ];
+  var MENU_SEEN_KEY = 'cms-tour-seen:menu';
+  var includesMenu = false;
+
   function stepsForPage() {
-    var steps = TOURS[page] || [];
-    return steps.filter(function (s) { return resolve(s); });
+    var own = TOURS[page] || [];
+    var menu = [];
+    if (own.length && (page === 'help' || !storeGet(MENU_SEEN_KEY))) menu = MENU_STEPS;
+    if (page === 'help') {
+      // ทัวร์หน้าคู่มือมีขั้น "เมนูหลัก" แบบรวมอยู่แล้ว -- แทนด้วยขั้นแนะนำทีละกลุ่ม
+      own = own.filter(function (s) { return s.target[0] !== '[data-tour="sidebar"]'; });
+    }
+    var menuSteps = menu.filter(function (s) { return resolve(s); });
+    includesMenu = menuSteps.length > 0;
+    return menuSteps.concat(own.filter(function (s) { return resolve(s); }));
   }
 
   // ---------------------------------------------------------------- UI
@@ -203,13 +324,13 @@
   }
 
   function build() {
-    overlay = el('div', 'fixed inset-0 z-[80]');
+    overlay = el('div', 'fixed inset-0 z-[80] print:hidden');
     overlay.setAttribute('aria-hidden', 'true');
     overlay.addEventListener('click', end);
 
     // ช่องส่องไฟ -- เงาขนาดใหญ่รอบกรอบทำให้ส่วนอื่นของจอมืดลง และเลื่อนตามขั้นแบบนุ่มนวล
     // ห้ามใช้ class ring-* ของ Tailwind ที่ตัวนี้ -- ring เขียน box-shadow ทับเงามืดรอบกรอบ
-    spot = el('div', 'pointer-events-none fixed z-[81] rounded-xl');
+    spot = el('div', 'pointer-events-none fixed z-[81] rounded-xl print:hidden');
     spot.style.border = '2px solid #006767';
     spot.style.boxShadow = '0 0 0 9999px rgba(15, 23, 42, 0.55)';
     if (!reduceMotion) spot.style.transition = 'top .35s ease, left .35s ease, width .35s ease, height .35s ease';
@@ -217,7 +338,7 @@
     if (!reduceMotion) pulse.style.animation = 'cmsTourPulse 1.6s ease-out infinite';
     spot.appendChild(pulse);
 
-    card = el('div', 'fixed z-[82] w-[min(22rem,calc(100vw-2rem))] rounded-2xl bg-white p-5 shadow-2xl ring-1 ring-gray-900/10');
+    card = el('div', 'print:hidden fixed z-[82] w-[min(22rem,calc(100vw-2rem))] rounded-2xl bg-white p-5 shadow-2xl ring-1 ring-gray-900/10');
     card.setAttribute('role', 'dialog');
     card.setAttribute('aria-modal', 'true');
     card.setAttribute('aria-labelledby', 'cmsTourTitle');
@@ -329,6 +450,7 @@
 
   function end() {
     storeSet(STORE_PREFIX + page, '1');
+    if (includesMenu) storeSet(MENU_SEEN_KEY, '1');
     document.removeEventListener('keydown', onKey, true);
     window.removeEventListener('resize', place);
     window.removeEventListener('scroll', place, true);
@@ -345,7 +467,8 @@
   }
 
   function showOffer() {
-    offer = el('div', 'fixed bottom-4 left-4 z-[60] w-[min(20rem,calc(100vw-2rem))] rounded-2xl border border-brand-100 bg-white p-4 shadow-xl transition duration-300 translate-y-3 opacity-0');
+    if (overlay) return;   // ทัวร์เปิดอยู่แล้ว (เช่นกดปุ่มก่อนการ์ดชวนโผล่) ไม่ต้องชวนซ้อน
+    offer = el('div', 'print:hidden fixed bottom-4 left-4 z-[60] w-[min(20rem,calc(100vw-2rem))] rounded-2xl border border-brand-100 bg-white p-4 shadow-xl transition duration-300 translate-y-3 opacity-0');
     offer.setAttribute('role', 'status');
     offer.innerHTML =
       '<div class="flex items-start gap-3">' +
@@ -375,7 +498,9 @@
     if (!TOURS[page] || !stepsForPage().length) return;
     var button = document.getElementById('tourStart');
     if (button) {
+      // ต้องเอา class hidden ออกด้วย -- attribute hidden อย่างเดียวแพ้ class inline-flex ของ Tailwind
       button.hidden = false;
+      button.classList.remove('hidden');
       button.addEventListener('click', start);
     }
     var params = new URLSearchParams(window.location.search);

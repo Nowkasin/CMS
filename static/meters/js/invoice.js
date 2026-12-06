@@ -13,13 +13,38 @@
   var selectAll = document.getElementById('invoiceSelectAll');
   var printBtn = document.getElementById('invoicePrintBtn');
   var counter = document.getElementById('invoiceSelectedCount');
+  // แถบลอยด้านล่าง (invoice_search.html #invoicePrintBar) -- จำนวน/ยอดรวมที่เลือก + ปุ่มพิมพ์
+  var bar = document.getElementById('invoicePrintBar');
+  var barCount = document.getElementById('invoiceBarCount');
+  var barTotal = document.getElementById('invoiceBarTotal');
+  var barLimit = document.getElementById('invoiceBarLimit');
+  var barClear = document.getElementById('invoiceBarClear');
+  var form = document.getElementById('invoicePrintForm');
+  var maxPrint = form ? parseInt(form.getAttribute('data-max-print') || '0', 10) : 0;
 
   function sync() {
     var docs = {};
-    checks.forEach(function (c) { if (c.checked) docs[c.value] = true; });
+    var total = 0;
+    checks.forEach(function (c) {
+      if (!c.checked || docs[c.value]) return;
+      docs[c.value] = true;
+      total += parseFloat(c.getAttribute('data-amount')) || 0;
+    });
     var count = Object.keys(docs).length;
+    checks.forEach(function (c) {
+      var row = c.closest('[data-invoice-row]');
+      if (row) row.classList.toggle('bg-brand-50', c.checked);
+    });
     if (counter) counter.textContent = count;
     if (printBtn) printBtn.disabled = count === 0;
+    if (bar) {
+      bar.classList.toggle('hidden', count === 0);  // class ไม่ใช่ attribute -- .flex ทับ [hidden]
+      if (barCount) barCount.textContent = count.toLocaleString('th-TH');
+      if (barTotal) {
+        barTotal.textContent = total.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      }
+      if (barLimit) barLimit.classList.toggle('hidden', !(maxPrint && count > maxPrint));
+    }
     if (selectAll) {
       var checked = checks.filter(function (c) { return c.checked; }).length;
       selectAll.checked = checked > 0 && checked === checks.length;
@@ -37,6 +62,26 @@
   if (selectAll) {
     selectAll.addEventListener('change', function () {
       checks.forEach(function (c) { c.checked = selectAll.checked; });
+      sync();
+    });
+  }
+  // กดที่แถวไหนก็ได้ = ติ๊ก/เอาติ๊กออกของแถวนั้น (บนมือถือช่องสี่เหลี่ยมเล็ก จิ้มพลาดง่าย)
+  // คลิกที่ตัวช่องเองปล่อยให้เบราว์เซอร์จัดการ ไม่งั้นจะสลับสองรอบ; ลากเลือกข้อความไว้คัดลอกเลขเอกสารไม่นับเป็นคลิก
+  document.querySelectorAll('[data-invoice-row]').forEach(function (row) {
+    var box = row.querySelector('[data-invoice-check]');
+    if (!box) return;
+    row.addEventListener('click', function (e) {
+      if (e.target.closest('input, a, button, label')) return;
+      var sel = window.getSelection && window.getSelection();
+      if (sel && String(sel).trim()) return;
+      box.checked = !box.checked;
+      box.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+  });
+
+  if (barClear) {
+    barClear.addEventListener('click', function () {
+      checks.forEach(function (c) { c.checked = false; });
       sync();
     });
   }

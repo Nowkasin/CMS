@@ -253,3 +253,20 @@
     init();
   }
 })();
+
+// เมนูผู้ดูแลระบบบนแถบบน (top_nav.html [data-admin-menu] เป็น details/summary)
+// ปิดเมื่อคลิกที่อื่นหรือกด Esc -- details ปกติจะค้างเปิดจนกว่าจะกดป้ายซ้ำ
+(function () {
+  var menu = document.querySelector('[data-admin-menu]');
+  if (!menu) return;
+  document.addEventListener('click', function (e) {
+    if (menu.open && !menu.contains(e.target)) menu.open = false;
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && menu.open) {
+      menu.open = false;
+      var summary = menu.querySelector('summary');
+      if (summary) summary.focus();
+    }
+  });
+})();

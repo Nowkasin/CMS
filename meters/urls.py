@@ -65,6 +65,7 @@ urlpatterns = [
 
     # --- Master ระบบไฟฟ้า (1 เฟส / 3 เฟส) ---
     path('phases/', views.phase_list, name='phase_list'),
+    path('ct-ratios/', views.ct_master, name='ct_master'),
     path('phases/new/', views.phase_form, name='phase_new'),
     path('phases/<int:phase_id>/edit/', views.phase_form, name='phase_edit'),
 
@@ -79,4 +80,5 @@ urlpatterns = [
     path('admin/view-as/', views.view_as, name='view_as'),
     path('admin/view-as/start/', views.view_as_start, name='view_as_start'),
     path('admin/view-as/stop/', views.view_as_stop, name='view_as_stop'),
+    path('admin/permissions/', views.group_permissions, name='group_permissions'),
 ]

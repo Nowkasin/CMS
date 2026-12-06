@@ -104,8 +104,8 @@
   {% endif %}
 
   {% if not errors and not load_error %}
-  <form method="get" action="{% url 'invoice_print' %}" id="invoicePrintForm"
-        class="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
+  <form method="get" action="{% url 'invoice_print' %}" id="invoicePrintForm" data-max-print="{{ max_print }}"
+        class="overflow-clip rounded-xl border border-gray-200 bg-white shadow-sm">
     <div class="flex flex-col gap-3 border-b border-gray-100 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
       <div>
         <h2 class="font-semibold text-gray-900">
@@ -120,10 +120,6 @@
       </div>
       {% if invoices %}
       <div class="flex flex-wrap items-center gap-3">
-        <label class="inline-flex cursor-pointer items-center gap-2 text-sm text-gray-600">
-          <input type="checkbox" id="invoiceSelectAll" class="h-4 w-4 rounded border-gray-300 text-brand-500">
-          เลือกทั้งหมด
-        </label>
         <button type="submit" id="invoicePrintBtn" data-tour="print" disabled
                 class="inline-flex items-center gap-2 rounded-lg bg-brand-500 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-brand-600 disabled:cursor-not-allowed disabled:bg-gray-200 disabled:text-gray-400 disabled:shadow-none">
           <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6.72 13.829c-.24.03-.48.062-.72.096m.72-.096a42.415 42.415 0 0 1 10.56 0m-10.56 0L6.34 18m10.94-4.171c.24.03.48.062.72.096m-.72-.096L17.66 18m0 0 .229 2.523a1.125 1.125 0 0 1-1.12 1.227H7.231c-.662 0-1.18-.568-1.12-1.227L6.34 18m11.318 0h1.091A2.25 2.25 0 0 0 21 15.75V9.456c0-1.081-.768-2.015-1.837-2.175a48.055 48.055 0 0 0-1.913-.247M6.34 18H5.25A2.25 2.25 0 0 1 3 15.75V9.456c0-1.081.768-2.015 1.837-2.175a48.041 48.041 0 0 1 1.913-.247m10.5 0a48.536 48.536 0 0 0-10.5 0m10.5 0V3.375c0-.621-.504-1.125-1.125-1.125h-8.25c-.621 0-1.125.504-1.125 1.125v3.659M18 10.5h.008v.008H18V10.5Zm-3 0h.008v.008H15V10.5Z" /></svg>
@@ -144,7 +140,10 @@
       <table class="min-w-[760px] w-full text-left text-sm">
         <thead class="border-b border-gray-200 bg-gray-50 text-xs text-gray-500">
           <tr>
-            <th class="w-10 px-4 py-3"><span class="sr-only">เลือก</span></th>
+            <th class="w-10 px-4 py-3">
+              <input type="checkbox" id="invoiceSelectAll" title="เลือกทั้งหมด" aria-label="เลือกใบแจ้งหนี้ทั้งหมด"
+                     class="h-4 w-4 rounded border-gray-300 text-brand-500">
+            </th>
             <th class="px-4 py-3 font-semibold whitespace-nowrap">วันที่ตั้งหนี้ / เลขเอกสาร</th>
             <th class="px-4 py-3 font-semibold">สัญญา / ผู้เช่า</th>
             <th class="px-4 py-3 font-semibold">งวด / รายการ</th>
@@ -153,9 +152,11 @@
         </thead>
         <tbody class="divide-y divide-gray-100">
           {% for inv in invoices %}
-          <tr class="align-top transition-colors hover:bg-brand-50/40">
+          {# กดตรงไหนของแถวก็เลือก/ยกเลิกได้ (invoice.js) ไม่ต้องเล็งช่องสี่เหลี่ยม #}
+          <tr class="cursor-pointer align-top transition-colors hover:bg-brand-50/40" data-invoice-row>
             <td class="px-4 py-3">
               <input type="checkbox" name="doc" value="{{ inv.doc_key }}" data-invoice-check
+                     data-amount="{{ inv.total|stringformat:'s' }}"
                      aria-label="เลือกใบแจ้งหนี้ {{ inv.contract_code }} วันที่ {{ inv.fi_date_label|default:inv.docs.0 }}"
                      class="h-4 w-4 rounded border-gray-300 text-brand-500">
             </td>
@@ -194,6 +195,27 @@
           {% endfor %}
         </tbody>
       </table>
+    </div>
+    {# แถบลอยติดขอบล่าง โผล่เมื่อเลือกอย่างน้อย 1 ใบ -- รายการยาวแล้วไม่ต้องเลื่อนกลับขึ้นไปกดพิมพ์ (invoice.js) #}
+    <div id="invoicePrintBar"
+         class="sticky bottom-0 z-20 hidden flex flex-col gap-2 border-t border-gray-200 bg-white/95 px-4 py-3 shadow-[0_-4px_12px_rgba(0,0,0,0.06)] backdrop-blur sm:flex-row sm:items-center sm:justify-between sm:px-5">
+      <div class="text-sm text-gray-700" aria-live="polite">
+        เลือก <b id="invoiceBarCount" class="text-gray-900">0</b> ใบ
+        · ยอดรวม <b id="invoiceBarTotal" class="text-gray-900">0.00</b> บาท
+        <span id="invoiceBarLimit" class="mt-0.5 block hidden text-xs font-medium text-red-600">
+          เกิน {{ max_print }} ใบ -- ระบบจะพิมพ์เฉพาะ {{ max_print }} ใบแรก
+        </span>
+      </div>
+      <div class="grid grid-cols-2 gap-2 sm:flex">
+        <button type="button" id="invoiceBarClear"
+                class="rounded-lg border border-gray-200 bg-white px-4 py-2.5 text-sm font-medium text-gray-600 hover:bg-gray-50 sm:py-2">
+          ล้างที่เลือก
+        </button>
+        <button type="submit"
+                class="rounded-lg bg-brand-500 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-brand-600 sm:py-2">
+          พิมพ์ใบแจ้งหนี้
+        </button>
+      </div>
     </div>
     {% else %}
       <div class="px-4 py-12 text-center">

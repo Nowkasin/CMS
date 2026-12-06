@@ -1,0 +1,513 @@
+"""CT ไฟฟ้า / ราคาต่อหน่วย / คิดหน่วยและยอดเงินจากเลขอ่าน -- SQL Server mock ทั้งหมด"""
+import importlib
+from decimal import Decimal
+from unittest import mock
+
+from django.contrib.auth.models import User
+from django.contrib.sessions.backends.signed_cookies import SessionStore
+from django.test import RequestFactory
+
+from meters import services
+from meters.services import billing
+from meters.services import ct_master as ct_master_service
+from meters.services import meters as meter_service
+
+from .helpers import NoDbTestCase, fake_connection
+
+dashboard_view = importlib.import_module('meters.views.dashboard')
+invoice_view = importlib.import_module('meters.views.invoice')
+meter_view = importlib.import_module('meters.views.meter_master')
+
+
+def make_request(method, path, data=None):
+    req = getattr(RequestFactory(), method)(path, data or {}, HTTP_HOST='localhost')
+    req.user = User(username='bob')
+    req.session = SessionStore()
+    return req
+
+
+class CalculationTests(NoDbTestCase):
+    def test_multiplier(self):
+        self.assertEqual(billing.ct_multiplier(1, 800), Decimal('160.00'))
+        self.assertEqual(billing.ct_multiplier(1, 1600), Decimal('320.00'))
+        self.assertEqual(billing.ct_multiplier(0, 800), Decimal('1.00'))
+        self.assertEqual(billing.ct_multiplier(1, None), Decimal('1.00'))
+
+    def test_compute_with_and_without_ct(self):
+        ct = billing.compute_reading(12450, 12512, Decimal('160'), Decimal('6'))
+        self.assertEqual(ct, {'dial_diff': 62, 'loss_units': Decimal('0.00'),
+                              'units': Decimal('9920.00'), 'amount': Decimal('59520.00')})
+        plain = billing.compute_reading(100, 150, Decimal('1'), Decimal('20'))
+        self.assertEqual(plain['units'], Decimal('50.00'))
+        self.assertEqual(plain['amount'], Decimal('1000.00'))
+
+    def test_compute_incomplete_or_backwards(self):
+        self.assertIsNone(billing.compute_reading(None, 10, 1, 6)['units'])
+        backwards = billing.compute_reading(100, 90, 1, 6)
+        self.assertEqual(backwards['dial_diff'], -10)
+        self.assertIsNone(backwards['units'])
+        self.assertIsNone(backwards['amount'])
+
+    def test_default_unit_price(self):
+        self.assertEqual(billing.effective_unit_price(9, None), Decimal('20.00'))
+        self.assertEqual(billing.effective_unit_price(8, None), Decimal('6.00'))
+        self.assertEqual(billing.effective_unit_price(8, Decimal('4.5')), Decimal('4.50'))
+
+    def test_unusual_reason(self):
+        self.assertIn('เป็น 0', billing.unusual_reason(Decimal('0'), Decimal('50')))
+        self.assertIn('สูงกว่าค่าเฉลี่ย', billing.unusual_reason(Decimal('9920'), Decimal('61')))
+        self.assertIsNone(billing.unusual_reason(Decimal('70'), Decimal('61')))
+        self.assertIsNone(billing.unusual_reason(Decimal('70'), None))   # ยังไม่มีประวัติ
+
+
+class ParseSettingsTests(NoDbTestCase):
+    def parse(self, type_cd, ct, primary='', price='', allowed=None):
+        errors = []
+        return billing.parse_ct_settings(type_cd, ct, primary, price, errors, allowed=allowed), errors
+
+    def test_water_never_has_ct(self):
+        (flag, primary, price), errors = self.parse('9', '1', '800', price='20')
+        self.assertEqual((flag, primary, price, errors), (0, None, Decimal('20.00'), []))
+
+    def test_electric_ratio_must_be_in_master(self):
+        self.assertEqual(self.parse('8', '1', '800', allowed=[500, 800])[0], (1, 800, None))
+        (flag, primary, _), errors = self.parse('8', '1', '1000', allowed=[500, 800])
+        self.assertIsNone(primary)
+        self.assertIn('เพิ่มอัตรานี้ที่เมนูอัตรา CT ก่อน', errors[0])
+
+    def test_no_ct_ignores_ratio(self):
+        self.assertEqual(self.parse('8', '0', '800')[0], (0, None, None))
+
+    def test_invalid_values(self):
+        for args, text in (
+            (('8', '1', '5'), 'ต้องมากกว่า 5'),
+            (('8', '1', 'abc'), 'จำนวนเต็ม'),
+            (('8', '0', '', '-1'), 'ไม่ติดลบ'),
+            (('8', '0', '', '1.234'), 'ไม่เกิน 2 ตำแหน่ง'),
+            (('8', '0', '', 'x'), 'ต้องเป็นตัวเลข'),
+        ):
+            with self.subTest(args=args):
+                _, errors = self.parse(*args)
+                self.assertTrue(any(text in e for e in errors), errors)
+
+
+class ApplyBillingTests(NoDbTestCase):
+    def test_updates_reading_from_meter_ct(self):
+        def handler(sql, params):
+            if 'SELECT rd.Reading_before' in sql:
+                return (12450, 12512, None, 8, True, 800, None, None)
+            return None
+        _, cursor = fake_connection(handler)
+        result = billing.apply_reading_billing(cursor, 77)
+        self.assertEqual(result['units'], Decimal('9920.00'))
+        sql, params = cursor.executed[1]
+        self.assertIn('UPDATE dbo.Contract_meter_reading_tr', sql)
+        self.assertIn('Contract_fi_doc IS NULL', sql)
+        self.assertEqual(params, (62, Decimal('160.00'), Decimal('9920.00'), Decimal('6.00'),
+                                  Decimal('59520.00'), Decimal('0.00'), Decimal('0.00'), 77))
+
+    def test_posted_row_is_not_recalculated(self):
+        _, cursor = fake_connection(lambda sql, params: (1, 2, '2100000001', 8, True, 800, None, Decimal('2')))
+        self.assertIsNone(billing.apply_reading_billing(cursor, 77))
+        self.assertEqual(len(cursor.executed), 1)
+
+    def test_save_meter_reading_applies_billing_in_same_transaction(self):
+        def handler(sql, params):
+            if 'sp_Contract_Meter_Reading_Save' in sql:
+                return (77,)
+            if 'SELECT rd.Reading_before' in sql:
+                return (100, 150, None, 9, False, None, None, None)
+            return None
+        conn, cursor = fake_connection(handler)
+        with mock.patch.object(meter_service, 'get_db_connection', return_value=conn):
+            meter_service.save_meter_reading(1, 2569, 11, 100, 150, 'bob')
+        self.assertTrue(any('UPDATE dbo.Contract_meter_reading_tr' in sql for sql, _ in cursor.executed))
+        conn.commit.assert_called_once()
+
+    def test_standalone_meter_saves_ct_settings(self):
+        def handler(sql, params):
+            if 'Contract_location_subarea_ms' in sql:
+                return ('L1', 'A1')
+            if 'sp_Contract_Meter_Save' in sql:
+                return (5,)
+            return None
+        conn, cursor = fake_connection(handler)
+        with mock.patch.object(meter_service, 'get_db_connection', return_value=conn):
+            meter_service.save_standalone_meter('S1', 8, 'E1', None, 'bob', meter_id=5,
+                                                billing=(1, 800, Decimal('6.00')))
+        sql, params = cursor.executed[-1]
+        self.assertIn('SET Ct_flag = ?, Ct_primary = ?, Unit_price = ?', sql)
+        self.assertEqual(params, (1, 800, Decimal('6.00'), 'bob', 5))
+
+
+class LossTests(NoDbTestCase):
+    """ค่าสูญเสียของส่วนพัฒนาความยั่งยืน -- ตัวอย่างจากไฟล์ "การคิดหน่วยที่ใช้ไป.xlsx" ชีตแรก"""
+
+    def test_examples_from_sustainability_sheet(self):
+        # บริษัท ไทยอิงเกอร์: 1290-1176 = 114, สูญเสีย 2.28, CT 250/5 = 50, 10 บาท
+        r = billing.compute_reading(1176, 1290, billing.ct_multiplier(1, 250), Decimal('10'), Decimal('2'))
+        self.assertEqual((r['loss_units'], r['units'], r['amount']),
+                         (Decimal('2.28'), Decimal('5814.00'), Decimal('58140.00')))
+        # วิมลจันทร์: ไม่มี CT แต่ยังคิด 2%
+        r = billing.compute_reading(1508, 1646, Decimal('1'), Decimal('6'), Decimal('2'))
+        self.assertEqual((r['units'], r['amount']), (Decimal('140.76'), Decimal('844.56')))
+
+    def test_physical_unit_unchanged(self):
+        r = billing.compute_reading(18368, 18450, Decimal('1'), Decimal('6'), Decimal('0'))
+        self.assertEqual((r['units'], r['amount']), (Decimal('82.00'), Decimal('492.00')))
+
+    def test_parse_defaults_by_owner(self):
+        errors = []
+        self.assertEqual(billing.parse_loss_settings(8, 'SUS', '', errors), ('SUS', Decimal('2.00')))
+        self.assertEqual(billing.parse_loss_settings(8, 'PHY', '', errors), ('PHY', Decimal('0.00')))
+        self.assertEqual(billing.parse_loss_settings(8, '', '', errors), ('PHY', Decimal('0.00')))
+        self.assertEqual(billing.parse_loss_settings(8, 'SUS', '1.5', errors), ('SUS', Decimal('1.50')))
+        # มิเตอร์น้ำไม่คิดค่าสูญเสียเสมอ แม้ส่งค่ามา
+        self.assertEqual(billing.parse_loss_settings(9, 'SUS', '5', errors), ('SUS', Decimal('0.00')))
+        self.assertEqual(errors, [])
+
+    def test_parse_rejects_bad_values(self):
+        for raw in ('abc', '-1', '0.005', '25'):
+            errors = []
+            billing.parse_loss_settings(8, 'SUS', raw, errors)
+            self.assertEqual(len(errors), 1, raw)
+        errors = []
+        billing.parse_loss_settings(8, 'XYZ', '', errors)
+        self.assertIn('หน่วยงาน', errors[0])
+
+    def test_apply_snapshots_loss(self):
+        def handler(sql, params):
+            if 'SELECT rd.Reading_before' in sql:
+                return (1176, 1290, None, 8, True, 250, Decimal('10'), Decimal('2'))
+            return None
+        _, cursor = fake_connection(handler)
+        result = billing.apply_reading_billing(cursor, 9)
+        self.assertEqual(result['units'], Decimal('5814.00'))
+        sql, params = cursor.executed[1]
+        self.assertIn('Loss_pct = ?, Loss_units = ?', sql)
+        self.assertEqual(params[-3:], (Decimal('2.00'), Decimal('2.28'), 9))
+
+    def test_water_meter_never_gets_loss(self):
+        self.assertEqual(billing.effective_loss_pct(9, Decimal('2')), Decimal('0.00'))
+        info = billing.meter_billing_info({'Meter_type_cd': 9, 'Owner_unit': 'SUS', 'Loss_pct': Decimal('2')})
+        self.assertEqual(info['loss_pct'], Decimal('0.00'))
+        self.assertEqual(info['owner_label'], 'ส่วนพัฒนาความยั่งยืน')
+
+    def test_doc_type(self):
+        self.assertEqual(billing.doc_type_of('SUS'), '61')
+        self.assertEqual(billing.doc_type_of(None), 'DR')
+        self.assertEqual(billing.doc_type_of('PHY'), 'DR')
+
+    def test_standalone_meter_saves_owner_and_loss(self):
+        def handler(sql, params):
+            if 'Contract_location_subarea_ms' in sql:
+                return ('L1', 'A1')
+            if 'sp_Contract_Meter_Save' in sql:
+                return (5,)
+            return None
+        conn, cursor = fake_connection(handler)
+        with mock.patch.object(meter_service, 'get_db_connection', return_value=conn):
+            meter_service.save_standalone_meter('S1', 8, 'E1', None, 'bob', meter_id=5,
+                                                billing=(0, None, None), loss=('SUS', Decimal('2.00')))
+        sql, params = cursor.executed[-1]
+        self.assertIn('SET Owner_unit = ?, Loss_pct = ?', sql)
+        self.assertEqual(params, ('SUS', Decimal('2.00'), 5))
+
+
+class MeterFormTests(NoDbTestCase):
+    METER = {'Meter_id': 5, 'Location_id': 'L1', 'Area_id': 'A1', 'SubArea_id': 'S1', 'Meter_type_cd': 8,
+             'Meter_no': 'E1', 'Meter_no_status': 'ปกติ', 'Phase_type': None, 'Meter_remark': None,
+             'UseOrNot': True, 'Ct_flag': True, 'Ct_primary': 800, 'Unit_price': None, 'SubArea_name': 'n'}
+
+    AREA = {'contract_code': 'C-77', 'contract_no': 77, 'customer_name': 'ผู้เช่าทดสอบ', 'Area_name': 'a'}
+    HISTORY = {5: {'last_after': 18450, 'last_period': (10, 2569), 'avg_units': None}}
+
+    def setUp(self):
+        # ตัวเลือกอัตรา CT มาจาก master (deploy/2026-12-ct-master) -- ทุกเทสต์ในคลาสนี้ไม่ต่อฐานข้อมูล
+        patcher = mock.patch.object(ct_master_service, 'fetch_ct_ratios',
+                                    return_value=[{'Ct_primary': p} for p in (500, 600, 800, 1600)])
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def call(self, req, save=None, area=None):
+        # area เป็น Exception = จำลองฐานข้อมูลล้มตอนดึงข้อมูลแผงขวา
+        area_kw = {'side_effect': area} if isinstance(area, Exception) else {'return_value': area or self.AREA}
+        with mock.patch.object(services, 'fetch_meter_by_id', return_value=dict(self.METER)), \
+                mock.patch.object(services, 'fetch_subarea_options', return_value=[]), \
+                mock.patch.object(services, 'fetch_phase_options', return_value=[]), \
+                mock.patch.object(services, 'fetch_subarea_meters', **area_kw), \
+                mock.patch.object(services, 'fetch_reading_history', return_value=self.HISTORY), \
+                mock.patch.object(services, 'save_standalone_meter', return_value=5) as saver:
+            resp = meter_view.meter_form(req, 5)
+        return resp, saver
+
+    def test_edit_header_side_panel_and_locked_subarea(self):
+        req = make_request('get', '/meters/5/edit/')
+        req.session['cms_permissions'] = {'meter_management': True, 'dashboard_view': True}
+        body = self.call(req)[0].content.decode()
+        self.assertIn('<span class="sr-only">แก้ไขมิเตอร์</span>', body)
+        self.assertIn('>E1</span>', body)                       # หัวหน้าเป็นเลขเครื่อง ไม่ใช่ Meter_id
+        self.assertIn('C-77', body)
+        self.assertIn('ผู้เช่าทดสอบ', body)
+        self.assertIn('>18450</span>', body)
+        self.assertIn('รอบ ตุลาคม 2569', body)
+        self.assertIn('href="/dashboard/edit/S1/"', body)
+        self.assertIn('id="subareaMoveBtn"', body)
+        self.assertIn('<div id="subareaPicker" class="hidden">', body)
+        self.assertIn('id="openDisableBtn"', body)
+        self.assertIn('id="meterDirty"', body)
+
+    def test_post_sustain_without_loss_gets_default_two_percent(self):
+        req = make_request('post', '/meters/5/edit/', {
+            'subarea_id': 'S1', 'meter_no': 'E1', 'use_or_not': 'on', 'ct_flag': '0',
+            'owner_unit': 'SUS', 'loss_pct': ''})
+        resp, saver = self.call(req)
+        self.assertEqual(resp.status_code, 302)
+        self.assertEqual(saver.call_args.kwargs['loss'], ('SUS', Decimal('2.00')))
+
+    def test_edit_form_shows_owner_and_loss(self):
+        meter = dict(self.METER, Owner_unit='SUS', Loss_pct=Decimal('1.5'))
+        with mock.patch.object(services, 'fetch_meter_by_id', return_value=meter), \
+                mock.patch.object(services, 'fetch_subarea_options', return_value=[]), \
+                mock.patch.object(services, 'fetch_phase_options', return_value=[]), \
+                mock.patch.object(services, 'fetch_subarea_meters', return_value=self.AREA), \
+                mock.patch.object(services, 'fetch_reading_history', return_value=self.HISTORY):
+            body = meter_view.meter_form(make_request('get', '/meters/5/edit/'), 5).content.decode()
+        self.assertIn('name="owner_unit" value="SUS" checked', body)
+        self.assertIn('value="1.50"', body)
+        self.assertIn('id="lossField"', body)
+        # ส่วนการคิดเงินแสดงทุกช่องไว้เสมอ ไม่พับ
+        self.assertIn('<div id="billingFields">', body)
+        self.assertNotIn('billingEditBtn', body)
+        self.assertNotIn('Document Type', body)
+
+
+    def test_bad_loss_blocks_save(self):
+        req = make_request('post', '/meters/5/edit/', {
+            'subarea_id': 'S1', 'meter_no': 'E1', 'use_or_not': 'on', 'ct_flag': '0',
+            'owner_unit': 'SUS', 'loss_pct': '0.02x'})
+        resp, saver = self.call(req)
+        self.assertEqual(resp.status_code, 200)
+        saver.assert_not_called()
+        self.assertIn('ค่าสูญเสียต้องเป็นตัวเลข', resp.content.decode())
+
+    def test_reading_link_needs_dashboard_permission(self):
+        body = self.call(make_request('get', '/meters/5/edit/'))[0].content.decode()
+        self.assertNotIn('บันทึกเลขอ่านของพื้นที่นี้', body)
+
+    def test_side_panel_failure_still_renders_form(self):
+        resp = self.call(make_request('get', '/meters/5/edit/'), area=RuntimeError('db'))[0]
+        self.assertEqual(resp.status_code, 200)
+        body = resp.content.decode()
+        self.assertIn('id="meterNoInput"', body)
+        self.assertNotIn('เลขอ่านล่าสุด', body)
+
+    def test_failed_post_with_other_subarea_opens_picker(self):
+        req = make_request('post', '/meters/5/edit/', {
+            'subarea_id': 'S2', 'meter_no': '', 'use_or_not': 'on', 'ct_flag': '0'})
+        resp, saver = self.call(req)
+        saver.assert_not_called()
+        body = resp.content.decode()
+        self.assertIn('<div id="subareaPicker" class="">', body)
+        self.assertIn('id="subareaLocked" class="flex items-center gap-2 hidden"', body)
+
+    def test_add_form_has_type_select_and_no_side_panel(self):
+        with mock.patch.object(services, 'fetch_subarea_options', return_value=[]), \
+                mock.patch.object(services, 'fetch_phase_options', return_value=[]):
+            body = meter_view.meter_form(make_request('get', '/meters/new/'), None).content.decode()
+        self.assertIn('id="meterTypeSelect"', body)
+        self.assertNotIn('id="subareaMoveBtn"', body)
+        self.assertNotIn('เลขอ่านล่าสุด', body)
+        self.assertNotIn('id="meterDirty"', body)
+
+    def test_edit_form_shows_current_ct(self):
+        body = self.call(make_request('get', '/meters/5/edit/'))[0].content.decode()
+        self.assertIn('name="ct_flag" value="1" checked', body)
+        self.assertIn('<option value="800" selected>800/5</option>', body)
+        self.assertIn('มี CT 800/5 (×160)', body)
+
+    def test_post_passes_billing_to_service(self):
+        req = make_request('post', '/meters/5/edit/', {
+            'subarea_id': 'S1', 'meter_no': 'E1', 'use_or_not': 'on',
+            'ct_flag': '1', 'ct_primary': '1600', 'unit_price': '5.50'})
+        resp, saver = self.call(req)
+        self.assertEqual(resp.status_code, 302)
+        self.assertEqual(saver.call_args.kwargs['billing'], (1, 1600, Decimal('5.50')))
+
+    def test_ratio_outside_master_is_rejected(self):
+        # ฟอร์มไม่มีช่องพิมพ์เองแล้ว -- ค่าที่ดัดแปลงส่งมาเองต้องไม่ผ่าน
+        req = make_request('post', '/meters/5/edit/', {
+            'subarea_id': 'S1', 'meter_no': 'E1', 'use_or_not': 'on',
+            'ct_flag': '1', 'ct_primary': '1000'})
+        resp, saver = self.call(req)
+        saver.assert_not_called()
+        body = resp.content.decode()
+        self.assertIn('เพิ่มอัตรานี้ที่เมนูอัตรา CT ก่อน', body)
+        self.assertNotIn('ct_primary_other', body)
+        self.assertNotIn('อื่น ๆ (ระบุเอง)', body)
+
+
+class EditMeterReadingTests(NoDbTestCase):
+    SUBAREA = {
+        'Location_id': 'L1', 'Area_id': 'A1', 'SubArea_id': 'S1', 'SubArea_name': 'n',
+        'Area_name': 'a', 'Location_name': 'l', 'contract_code': None, 'contract_no': None,
+        'customer_id': None, 'customer_name': None, 'water': None,
+        'electric': {'Meter_id': 2, 'Meter_type_cd': 8, 'Meter_no': 'E1', 'Phase_type': None,
+                     'Ct_flag': True, 'Ct_primary': 800, 'Unit_price': None},
+    }
+    HISTORY = {2: {'last_after': 12450, 'last_period': (10, 2569), 'units': [], 'avg_units': Decimal('61')}}
+
+    def call(self, req):
+        with mock.patch.object(services, 'fetch_subarea_meters', return_value=self.SUBAREA), \
+                mock.patch.object(services, 'fetch_readings_for_meters', return_value={}), \
+                mock.patch.object(services, 'fetch_reading_history', return_value=self.HISTORY), \
+                mock.patch.object(services, 'fetch_phase_options', return_value=[]), \
+                mock.patch.object(services, 'save_subarea_meters',
+                                  return_value=([], {'water': None, 'electric': 2})) as save_meters, \
+                mock.patch.object(services, 'save_meter_reading', return_value=77) as save_reading:
+            resp = dashboard_view.edit_meter(req, 'S1')
+        return resp, save_meters, save_reading
+
+    def post(self, **extra):
+        data = {'electric_enable': 'on', 'electric_meter_no': 'E1',
+                'electric_reading_before': '12450', 'electric_reading_after': '12512',
+                'billing_year': '2569', 'billing_month': '11'}
+        data.update(extra)
+        return make_request('post', '/dashboard/edit/S1/', data)
+
+    def test_get_prefills_previous_reading_and_shows_ct(self):
+        body = self.call(make_request('get', '/dashboard/edit/S1/?year=2569&month=11'))[0].content.decode()
+        self.assertIn('value="12450" data-reading-before', body)
+        self.assertIn('readonly', body)
+        self.assertIn('ดึงจากเลขหลังรอบ ตุลาคม 2569', body)
+        self.assertIn('CT 800/5 ×160', body)
+        self.assertIn('data-multiplier="160.00"', body)
+
+    def test_get_layout_keeps_form_contract(self):
+        body = self.call(make_request('get', '/dashboard/edit/S1/?year=2569&month=11'))[0].content.decode()
+        # รอบบิล: ฟอร์ม GET + ปุ่มเดือนเป็นลิงก์ เดือนที่เลือกมี aria-current
+        self.assertIn('<form method="get"', body)
+        self.assertIn('href="?year=2569&amp;month=12"', body)
+        self.assertEqual(body.count('aria-current="page"'), 1)
+        self.assertIn('รอบบิล พฤศจิกายน 2569', body)
+        self.assertIn('รอบนี้ยังไม่มีเลขอ่าน', body)
+        self.assertIn('ดึงจากเลขหลังรอบ ตุลาคม 2569', body)     # บอกครั้งเดียวใต้ช่องเลขก่อน
+        self.assertNotIn('เลขก่อนดึงจากเลขหลังรอบ', body)
+        # ชื่อช่อง/ID ที่ view, edit_meter.js และ tour.js ใช้
+        for needle in ('id="waterEnable"', 'id="electricEnable"', 'id="waterFields"', 'id="electricFields"',
+                       'name="water_enable"', 'name="electric_enable"', 'name="electric_meter_no"',
+                       'name="electric_phase"', 'name="electric_reading_after"', 'name="billing_month"',
+                       'data-unlock-before="electricReadingBefore"', 'id="meterTotals"',
+                       'data-confirm-field="เลขมิเตอร์ไฟฟ้า"'):
+            self.assertIn(needle, body)
+        # มิเตอร์ไฟมีเลขแล้ว -> ข้อมูลเครื่องพับไว้ ส่วนน้ำยังไม่มีมิเตอร์ -> เปิดไว้
+        self.assertEqual(body.count('<details class="group border-t border-gray-100" open>'), 1)
+
+    def test_period_already_saved_note(self):
+        with mock.patch.object(services, 'fetch_subarea_meters', return_value=self.SUBAREA), \
+                mock.patch.object(services, 'fetch_readings_for_meters',
+                                  return_value={2: {'Reading_before': 12450, 'Reading_after': 12500,
+                                                    'Contract_id': 9, 'Contract_code': 'C-9'}}), \
+                mock.patch.object(services, 'fetch_reading_history', return_value=self.HISTORY), \
+                mock.patch.object(services, 'fetch_phase_options', return_value=[]):
+            body = dashboard_view.edit_meter(
+                make_request('get', '/dashboard/edit/S1/?year=2569&month=11'), 'S1').content.decode()
+        self.assertIn('รอบนี้บันทึกเลขอ่านไว้แล้ว', body)
+        self.assertIn('เลขอ่านรอบนี้บันทึกใต้สัญญา C-9', body)
+        self.assertNotIn('แก้เลขก่อน</button>', body)
+
+    def test_unusual_units_need_confirmation_and_keep_values(self):
+        resp, save_meters, save_reading = self.call(self.post())
+        self.assertEqual(resp.status_code, 200)
+        save_meters.assert_not_called()
+        save_reading.assert_not_called()
+        body = resp.content.decode()
+        self.assertIn('หน่วยที่ใช้ดูผิดปกติ', body)
+        self.assertIn('name="confirm_unusual"', body)
+        self.assertIn('value="12512"', body)
+
+    def test_confirmed_unusual_units_are_saved(self):
+        resp, save_meters, save_reading = self.call(self.post(confirm_unusual='1'))
+        self.assertEqual(resp.status_code, 302)
+        save_reading.assert_called_once()
+
+
+class PlaceLabelTests(NoDbTestCase):
+    def test_drops_area_already_in_subarea_name(self):
+        self.assertEqual(dashboard_view._place_label('ภายในโรงอาหารโภชนาคารสีเขียว ชั้น 1',
+                                                     'โรงอาหารโภชนาคารสีเขียว ชั้น 1 (ล็อคที่ 11)'),
+                         'โรงอาหารโภชนาคารสีเขียว ชั้น 1 (ล็อคที่ 11)')
+
+    def test_keeps_both_when_different(self):
+        self.assertEqual(dashboard_view._place_label('อาคารนวัตกรรม', 'ร้านกาแฟ'), 'อาคารนวัตกรรม · ร้านกาแฟ')
+        self.assertEqual(dashboard_view._place_label(None, None), '—')
+        self.assertEqual(dashboard_view._place_label('อาคาร A', None), 'อาคาร A')
+
+
+class InvoiceRowTests(NoDbTestCase):
+    def line(self, **kw):
+        data = {'Line_source': 'M', 'Contract_type_price_id': '9', 'Contract_type_price_desc': 'ค่าไฟฟ้า',
+                'Period': '202611', 'period_label': 'พ.ย. 2569', 'Meter_no': 'E1', 'Amount': Decimal('100'),
+                'Units_used': Decimal('50'), 'Ct_multiplier': Decimal('1'), 'Contract_fi_doc': 'D1'}
+        data.update(kw)
+        data['description'] = data['Contract_type_price_desc']
+        return data
+
+    def test_single_meter_line_gets_meter_number(self):
+        rows = invoice_view.build_invoice_rows([self.line(Contract_type_price_id='8',
+                                                          Contract_type_price_desc='ค่าน้ำประปา', Meter_no='W7')])
+        self.assertEqual(rows[0]['kind'], 'line')
+        self.assertEqual(rows[0]['description'], 'ค่าน้ำประปา (มิเตอร์ W7)')
+
+    def test_multiple_meters_grouped_under_parent(self):
+        rows = invoice_view.build_invoice_rows([
+            self.line(Line_source='I', Contract_type_price_id='1', Contract_type_price_desc='ค่าเช่า',
+                      Meter_no=None, Amount=Decimal('5000')),
+            self.line(Meter_no='E1', Amount=Decimal('59520'), Units_used=Decimal('9920'),
+                      Ct_multiplier=Decimal('160')),
+            self.line(Meter_no='E2', Amount=Decimal('1128')),
+        ])
+        self.assertEqual([r['kind'] for r in rows], ['line', 'group', 'child', 'child'])
+        self.assertEqual([r['no'] for r in rows], [1, 2, None, None])
+        self.assertEqual(rows[1]['description'], 'ค่าไฟฟ้า (2 มิเตอร์)')
+        self.assertEqual(rows[1]['Amount'], Decimal('60648'))
+        self.assertEqual(rows[1]['Contract_fi_doc'], 'D1')   # เลขเอกสารอยู่ที่ตัวแม่ ไม่ซ้ำ
+        self.assertEqual(rows[2]['description'], 'ค่าไฟฟ้า (มิเตอร์ E1)')
+        self.assertEqual(rows[2]['note'], 'CT ×160 · 9,920 หน่วย')
+        self.assertNotIn('note', rows[3])
+
+    def test_loss_note_with_and_without_ct(self):
+        rows = invoice_view.build_invoice_rows([
+            self.line(Meter_no='E1', Units_used=Decimal('5814'), Ct_multiplier=Decimal('50'),
+                      Loss_pct=Decimal('2')),
+        ])
+        self.assertEqual(rows[0]['note'], 'สูญเสีย 2% · CT ×50 · 5,814 หน่วย')
+        rows = invoice_view.build_invoice_rows([
+            self.line(Meter_no='E1', Units_used=Decimal('140.76'), Loss_pct=Decimal('2')),
+        ])
+        self.assertEqual(rows[0]['note'], 'สูญเสีย 2% · 140.76 หน่วย')
+
+
+class K2MeterLookupTests(NoDbTestCase):
+    def test_cte_looks_up_register_for_k2_utility_lines(self):
+        from meters.services import invoice as invoice_service
+        sql = invoice_service._LINES_CTE
+        self.assertIn('FROM dbo.Contract_meter_tr b', sql)
+        self.assertIn('m.SubArea_id = i.SubArea_id', sql)
+        self.assertIn('WHEN mb.cnt = 1 THEN mb.no', sql)        # ใช้เฉพาะเมื่อพบตัวเดียว
+
+    def test_k2_line_with_meter_gets_suffix_and_groups(self):
+        def k2(meter, amount):
+            return {'Line_source': 'I', 'Contract_type_price_id': '9', 'Contract_type_price_desc': 'ค่าไฟฟ้า',
+                    'description': 'ค่าไฟฟ้า', 'Period': '202611', 'period_label': 'พ.ย. 2569',
+                    'Meter_no': meter, 'Amount': Decimal(amount), 'Contract_fi_doc': 'D1'}
+        rows = invoice_view.build_invoice_rows([k2('9424964', '800')])
+        self.assertEqual(rows[0]['description'], 'ค่าไฟฟ้า (มิเตอร์ 9424964)')
+        rows = invoice_view.build_invoice_rows([k2('A', '1'), k2('B', '2')])
+        self.assertEqual([r['kind'] for r in rows], ['group', 'child', 'child'])
+
+    def test_k2_line_without_meter_is_unchanged(self):
+        rows = invoice_view.build_invoice_rows([{
+            'Line_source': 'I', 'Contract_type_price_id': '9', 'Contract_type_price_desc': 'ค่าไฟฟ้า',
+            'description': 'ค่าไฟฟ้า', 'Period': '202611', 'Meter_no': None, 'Amount': Decimal('5')}])
+        self.assertEqual((rows[0]['kind'], rows[0]['description']), ('line', 'ค่าไฟฟ้า'))

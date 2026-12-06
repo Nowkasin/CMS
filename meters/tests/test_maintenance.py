@@ -67,6 +67,12 @@ class MaintenanceTests(NoDbTestCase):
         self.assertIn('ปิดปรับปรุงระบบชั่วคราว', body)
         self.assertIn('ปรับปรุงฐานข้อมูล', body)
         self.assertIn('18:00 น.', body)
+        # ช่วงปิดปรับปรุงเน็ตอาจล่ม -- หน้านี้ต้องไม่โหลดอะไรจากภายนอก (เคยใช้ Tailwind CDN)
+        # ลิงก์ <a> ไปช่องทางติดต่อผู้ดูแลได้ เพราะไม่ได้โหลดตอนเปิดหน้า
+        self.assertNotRegex(body, r'src="https?://')
+        self.assertNotRegex(body, r'<link[^>]+href="https?://')
+        self.assertIn('href="https://erpcore.swu.ac.th/incd/login/"', body)
+        self.assertIn('prefers-reduced-motion', body)
 
     def test_message_is_escaped(self):
         with open(self.flag, 'w', encoding='utf-8') as f:
@@ -138,3 +144,30 @@ class MaintenanceTests(NoDbTestCase):
         self.assertIn('ตามปกติ', self.command('status'))
         self.command('on', '--message', 'abc')
         self.assertIn('abc', self.command('status'))
+
+
+class StatusPagesTests(NoDbTestCase):
+    """404 / no_permission ใช้โครง status_page.html และลิงก์ติดต่อผู้ดูแลจาก partial เดียว"""
+
+    def render(self, template):
+        import time
+        from django.contrib.auth.models import User
+        from django.contrib.sessions.backends.signed_cookies import SessionStore
+        from django.shortcuts import render
+        from meters.permissions import ACCESS_CHECKED_AT_KEY
+        req = RequestFactory().get('/x/', HTTP_HOST='localhost')
+        req.user = User(username='bob')
+        req.session = SessionStore()
+        req.session['cms_permissions'] = {}
+        req.session[ACCESS_CHECKED_AT_KEY] = int(time.time())
+        return render(req, template).content.decode()
+
+    def test_404_and_no_permission_share_shell_and_contact(self):
+        for template, title in (('meters/404.html', 'ไม่พบหน้าที่ต้องการ'),
+                                ('meters/no_permission.html', 'ยังไม่ได้รับสิทธิ์ใช้งานเมนู')):
+            with self.subTest(template=template):
+                body = self.render(template)
+                self.assertIn(f'id="status-title" class="text-xl font-bold text-white sm:text-2xl">{title}</h1>', body)
+                self.assertIn('href="https://erpcore.swu.ac.th/incd/login/"', body)
+                self.assertIn('class="sp-float', body)
+                self.assertEqual(body.count('prefers-reduced-motion'), 2)   # โครงกลาง + ภาพเฉพาะหน้า

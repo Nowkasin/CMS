@@ -47,6 +47,7 @@ SQL Server เป็นแหล่งข้อมูลธุรกิจ ส�
 | ตั้งค่าระบบ › จัดการรอบข้อมูล | /settings/ | system_settings | กลุ่ม Admin + system_settings |
 | คู่มือ | /help/ | help | มีสิทธิ์อย่างน้อยหนึ่งเมนู เนื้อหากรองตามสิทธิ์ |
 | ดูในมุมมองกลุ่ม | /admin/view-as/ | view_as | กลุ่ม Admin จริง |
+| สิทธิ์เมนูตามกลุ่ม | /admin/permissions/ | group_permissions | กลุ่ม Admin จริง (เปิดจากป้ายผู้ดูแลระบบบนแถบบน ไม่อยู่ใน Sidebar) |
 
 - /dashboard/ เดิมส่งต่อไป URL name dashboard พร้อม query string
 - หน้า / ส่งต่อไปเมนูแรกตาม PERMISSION_HOME_ROUTES ไม่มีหน้า Home สำหรับเลือกเมนูซ้ำ
@@ -69,6 +70,8 @@ SQL Server เป็นแหล่งข้อมูลธุรกิจ ส�
 แหล่งสิทธิ์: SysUserGroupAssiciate → SysGroup / SysMenuGroupAssociate → Sysmenu โดยหาเมนูหลักจาก key water_electric_new การอ่านสิทธิ์ใช้ CTE ร่วมกันทั้งบัญชีจริงและโหมดจำลอง รองรับ CMS ลูก และหลาน (รวมสามชั้น) โดยแต่ละเมนูยังต้องมีสิทธิ์ของตัวเอง ไม่ได้รับสิทธิ์อัตโนมัติจากเมนูแม่
 
 Session หลัก: cms_person_id, cms_display_name, cms_groups, cms_has_access, cms_menus, cms_menu_ids, cms_permissions, cms_home_url, cms_access_checked_at
+
+หน้าสิทธิ์เมนูตามกลุ่มเป็นจุดเดียวที่เขียนสิทธิ์ K2 (SysMenuGroupAssociate) ผ่าน services/group_permissions.py: แก้ได้เฉพาะเมนูในต้นไม้ CMS ถอนสิทธิ์ = IsActive 0 ให้สิทธิ์เมนูใดก็เปิดเมนูหลัก water_electric_new ให้กลุ่มนั้นด้วย ถอนจนไม่เหลือเมนู CMS ก็ปิดเมนูหลักด้วย บันทึกเฉพาะช่องที่ผู้ใช้เปลี่ยนจากตอนเปิดหน้า (ไม่เขียนทับสิ่งที่ผู้ดูแลคนอื่นแก้ระหว่างนั้น) ไม่เติมสิทธิ์กลุ่มเมนูแม่ (dashboard_group) ให้อัตโนมัติ แค่ขึ้นเตือนในตาราง ลงประวัติการใช้งานเป็น permission_save (เห็นเฉพาะผู้ดูแลระบบ) และบันทึกไม่ได้ระหว่างโหมดจำลอง
 
 โหมดดูในมุมมองกลุ่มใช้ cms_view_as และ cms_view_as_real เก็บสิทธิ์จำลอง/สิทธิ์จริง แยกจากกลุ่มจริง และ Middleware ปฏิเสธการเขียนระหว่างจำลอง ยกเว้นเส้นทางควบคุมโหมดที่อนุญาตไว้
 
@@ -97,6 +100,8 @@ Session หลัก: cms_person_id, cms_display_name, cms_groups, cms_has_acces
 - เมื่อสำเร็จย้ายผลลัพธ์ไป committed ล้าง staged และเปิด Step 4
 - restart เป็น POST พร้อม CSRF เพื่อเริ่มกระบวนการใหม่
 - หน้า Dashboard มิเตอร์ใช้ทะเบียน/ความสัมพันธ์สัญญาและเลขอ่าน แยกจาก Dashboard พื้นที่เช่า
+- การคิดหน่วยและยอดเงินอยู่ที่ billing.py ที่เดียว: หน่วยจริง = (ผลต่างหน้าปัด + ค่าสูญเสีย) × ตัวคูณ CT ค่าสูญเสียและ CT ตั้งที่ทะเบียนมิเตอร์ (Owner_unit, Loss_pct, Ct_flag, Ct_primary) ไม่ได้ดูจากสิทธิ์ของผู้บันทึก และเก็บสำเนาค่าที่ใช้ลงแถวเลขอ่านทุกครั้ง แถวที่ตั้งหนี้ SAP แล้วไม่ถูกคิดใหม่ (deploy/2026-12-meter-ct, deploy/2026-12-meter-loss)
+- หน่วยงานเจ้าของมิเตอร์กำหนด Document Type ในไฟล์ดาวน์โหลด: กายภาพ = DR ยั่งยืน = 61
 
 อ้างอิง [steppage.py](../meters/views/steppage.py), [meter_import.py](../meters/services/meter_import.py), [download.py](../meters/services/download.py)
 
@@ -168,7 +173,7 @@ Input เลือกค่ากลาง Contract_id = 0 ก่อน หา�
 - โหมดจำลองสิทธิ์ปฏิเสธการเขียนด้วยหน้า view_as_readonly และ HTTP 403
 - Maintenance ใช้หน้า 503 แบบ Standalone และสถานะจาก meters/maintenance.py ควบคุมผ่านคำสั่ง maintenance on/off
 - Activity log มี Middleware, เหตุการณ์ใน Transaction ของงาน และสัญญาณ Login/Logout ห้ามถือว่าเพิ่ม View แล้วจะได้ log เฉพาะงานครบอัตโนมัติ
-- Static ต้อง collectstatic และตรวจ Web server map STATIC_URL ไป STATIC_ROOT การรวม Git ไม่ได้ติดตั้ง SQL หรือกำหนดสิทธิ์ K2 ให้อัตโนมัติ
+- ติดตั้งบนเซิร์ฟเวอร์ตาม DEPLOY.md (IIS → waitress `serve.py` → NSSM แบบ royal_web) Static ต้อง collectstatic แล้ว Django ส่งจาก STATIC_ROOT เอง (route `static_files` ใน config/urls.py) การรวม Git ไม่ได้ติดตั้ง SQL หรือกำหนดสิทธิ์ K2 ให้อัตโนมัติ
 
 ## 9. ช่องว่างที่ตรวจพบ
 

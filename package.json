@@ -1,0 +1,9 @@
+{
+  "devDependencies": {
+    "tailwindcss": "3.4.19"
+  },
+  "private": true,
+  "scripts": {
+    "build:css": "tailwindcss -i tools/tailwind.input.css -o static/meters/css/tailwind.css --minify"
+  }
+}

@@ -1,0 +1,31 @@
+// สร้าง static/meters/css/tailwind.css แทน Tailwind Play CDN (เซิร์ฟเวอร์ไม่ต้องพึ่งอินเทอร์เน็ต)
+// สร้างใหม่ทุกครั้งที่เพิ่ม class ใน template/JS/Python:  npm run build:css
+// ค่าสีและฟอนต์เดิมเคยอยู่ใน tailwind.config ของ base.html -- แก้ Theme ที่นี่ที่เดียว
+/** @type {import('tailwindcss').Config} */
+module.exports = {
+  content: [
+    './templates/**/*.html',
+    './static/meters/js/**/*.js',
+    // view/service บางตัวส่งชื่อ class ให้ template (เช่น สีป้ายสถานะ)
+    './meters/**/*.py',
+  ],
+  // partials/meter_panel.html และ reading_inputs.html ประกอบชื่อสีจาก tone="sky|amber"
+  safelist: [
+    { pattern: /^text-(sky|amber)-800$/ },
+    { pattern: /^border-(sky|amber)-500$/, variants: ['focus'] },
+    { pattern: /^ring-(sky|amber)-200$/, variants: ['focus'] },
+  ],
+  theme: {
+    extend: {
+      colors: {
+        brand: {
+          50: '#ECFBF5', 100: '#D1F5E6', 500: '#006767',
+          600: '#0C8F5E', 700: '#0A7A4F',
+        },
+      },
+      fontFamily: {
+        sans: ['Prompt', 'sans-serif'],
+      },
+    },
+  },
+};
