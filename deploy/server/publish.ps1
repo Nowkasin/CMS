@@ -9,9 +9,7 @@ try {
     $branch = git rev-parse --abbrev-ref HEAD
     $commit = git rev-parse --short HEAD
     # CSS ของ Tailwind ต้องตรงกับ class ใน template ที่ commit ไว้ ไม่งั้นบนเซิร์ฟเวอร์บางหน้าจะไม่มีสี
-    if (-not (Test-Path "node_modules\.bin\tailwindcss.cmd")) { throw "ยังไม่ได้ติดตั้ง Tailwind: รัน npm install ก่อน" }
-    npm run build:css --silent
-    if ($LASTEXITCODE) { throw "npm run build:css ล้มเหลว" }
+    & (Join-Path $app "tools\build_css.ps1")
     git diff --quiet HEAD -- static/meters/css/tailwind.css
     if ($LASTEXITCODE) { throw "tailwind.css เปลี่ยนหลัง build (มี class ใหม่) -- commit static/meters/css/tailwind.css แล้ว publish ใหม่" }
     if (git status --porcelain --untracked-files=no) {

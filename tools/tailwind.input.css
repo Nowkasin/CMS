@@ -1,4 +1,4 @@
-/* ต้นฉบับของ static/meters/css/tailwind.css -- ห้ามแก้ไฟล์ผลลัพธ์ตรง ๆ ให้รัน npm run build:css */
+/* ต้นฉบับของ static/meters/css/tailwind.css -- ห้ามแก้ไฟล์ผลลัพธ์ตรง ๆ ให้รัน .\tools\build_css.ps1 */
 @tailwind base;
 @tailwind components;
 @tailwind utilities;

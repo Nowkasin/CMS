@@ -40,7 +40,7 @@ ARR: IIS Manager > (ชื่อเครื่อง) > Application Request Rou
 ```
 deploy\server\publish.bat
 ```
-ครั้งแรกบนเครื่องพัฒนาต้อง `npm install` (ลง Tailwind CLI ไว้ build CSS) -- publish จะ build `static/meters/css/tailwind.css` ใหม่
+ครั้งแรกบนเครื่องพัฒนาต้อง `.\venv\Scripts\python.exe -m pip install -r requirements-dev.txt` (ลง Tailwind CLI ไว้ build CSS ไม่ต้องมี Node.js) -- publish จะ build `static/meters/css/tailwind.css` ใหม่
 และหยุดถ้าไฟล์เปลี่ยน (มี class ใหม่ที่ยังไม่ commit) เซิร์ฟเวอร์ไม่ต้องมี Node และไม่ต้องออกอินเทอร์เน็ตเพื่อโหลด Tailwind
 ได้ `releases\cms_<วันเวลา>.zip` (มี `VERSION.txt` บอก branch/commit) คัดลอกไปที่ `D:\webapp\cms\releases\`
 ครั้งแรก: แตก zip ไปที่ `D:\webapp\cms\app\` เอง (ครั้งต่อไปใช้ `update_server.bat`)

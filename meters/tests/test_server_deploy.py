@@ -44,7 +44,7 @@ class StaticFilesRouteTests(SimpleTestCase):
 
 
 class TailwindLocalBuildTests(SimpleTestCase):
-    """Tailwind มาจากไฟล์ในโปรเจกต์ (npm run build:css) -- เซิร์ฟเวอร์ไม่ต้องออกอินเทอร์เน็ต"""
+    """Tailwind มาจากไฟล์ในโปรเจกต์ (tools/build_css.ps1) -- เซิร์ฟเวอร์ไม่ต้องออกอินเทอร์เน็ต"""
 
     def test_no_template_loads_the_cdn_and_the_css_exists(self):
         from pathlib import Path

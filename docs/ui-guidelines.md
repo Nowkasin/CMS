@@ -192,7 +192,7 @@ Dashboard ใช้หัวหน้าไล่สี brand พร้อมข
 
 มี Partial/Script กลางสำหรับ Top Nav, Sidebar, Stepper, Dropdown, ยืนยัน Form, Sidebar collapse และทัวร์ ส่วน Card, Badge, ปุ่ม และ Table จำนวนมากยังเขียน Tailwind class อยู่ในแต่ละ Template เอกสารนี้กำหนดรูปแบบร่วม ไม่ได้หมายความว่ามี Component file สำหรับทุกชนิดแล้ว
 
-Tailwind (v3) สร้างเป็นไฟล์ `static/meters/css/tailwind.css` ด้วย `npm run build:css` ไม่โหลดจาก CDN แล้ว (2026-12-04) base/login ลิงก์ไฟล์นี้ และ Prompt โหลดจากไฟล์ในโปรเจกต์ เพิ่ม class ใหม่แล้วต้อง Build และ commit ไฟล์ CSS ใหม่
+Tailwind (v3) สร้างเป็นไฟล์ `static/meters/css/tailwind.css` ด้วย `.\tools\build_css.ps1` (pytailwindcss ล็อก v3.4.19) ไม่โหลดจาก CDN แล้ว (2026-12-04) base/login ลิงก์ไฟล์นี้ และ Prompt โหลดจากไฟล์ในโปรเจกต์ เพิ่ม class ใหม่แล้วต้อง Build และ commit ไฟล์ CSS ใหม่
 
 ## 10. ตรวจหน้าที่เพิ่มหรือแก้
 

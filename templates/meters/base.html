@@ -60,7 +60,7 @@
 </style>
 
 {% block extra_css %}{% endblock %}
-{# Tailwind สร้างเป็นไฟล์ในโปรเจกต์ (npm run build:css) ไม่โหลด CDN -- ค่าสี brand อยู่ที่ tailwind.config.js
+{# Tailwind สร้างเป็นไฟล์ในโปรเจกต์ (tools\build_css.ps1) ไม่โหลด CDN -- ค่าสี brand อยู่ที่ tailwind.config.js
    ต้องอยู่ท้าย head เหมือนที่ CDN เคยแทรก style ไว้ท้ายสุด class ของ Tailwind จึงยังทับ CSS ในหน้า (เช่น .wrap) ได้เหมือนเดิม #}
 <link rel="stylesheet" href="{% static 'meters/css/tailwind.css' %}">
 </head>
