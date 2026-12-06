@@ -3,6 +3,7 @@ from django.views.generic import RedirectView
 
 from . import views
 from .views.space_profile import space_profile_preview
+from .views.space_comparison import space_period_comparison
 from .views.system_settings import system_settings
 from .views.space_dashboard import space_dashboard
 
@@ -10,6 +11,7 @@ urlpatterns = [
     path('dashboard/spaces/', space_dashboard, name='space_dashboard'),
     path('settings/', system_settings, name='system_settings'),
     path('spaces/form-preview/', space_profile_preview, name='space_profile_preview'),
+    path('spaces/comparison/', space_period_comparison, name='space_period_comparison'),
     path('spaces/details/<str:subarea_id>/', space_profile_preview, name='space_profile_detail'),
     path('login/', views.login_view, name='login'),
     path('logout/', views.logout_view, name='logout'),

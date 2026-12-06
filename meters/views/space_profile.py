@@ -10,10 +10,13 @@ from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 
 from .dashboard import THAI_MONTHS
-from ..services.space_profile import load_space_period, save_space_details, close_space_period, get_period_navigation, SpaceProfileError, space_filter_options, filter_space_rows, visible_space_rows
+from ..services.space_profile import (
+    load_space_period, save_space_details, close_space_period, get_period_navigation, SpaceProfileError,
+    space_filter_options, filter_space_rows, cancelled_space_details, is_cancelled_row, space_fill_status,
+    FILL_STATUS_COMPLETE, FILL_STATUS_INCOMPLETE, FILL_STATUS_TEMPORARY, FILL_STATUS_CANCELLED,
+)
 from ..forms import SpacePeriodForm, SpaceDetailsForm, SpaceFilterForm, SpacePeriodActionForm
-from ..services.business_types import fetch_business_types
-from ..services.space_objectives import fetch_space_objectives
+from ..services.space_detail_options import fetch_space_detail_suggestions
 
 
 logger = logging.getLogger(__name__)
@@ -43,9 +46,17 @@ def space_profile_preview(request, subarea_id=None):
     month, year_be = default_date.month, default_date.year + 543
     period_error = ''
     params = request.POST if request.method == 'POST' else request.GET
-    filter_params = {name: params.get(name, '') for name in ('business', 'location', 'area_status', 'q')}
+    # สถานที่ตั้งเลือกได้หลายค่า จึงเก็บเป็น list และต้อง urlencode แบบ doseq ทุกจุด
+    filter_params = {
+        name: [value for value in params.getlist(name) if value] if name == 'location' else params.get(name, '')
+        for name in ('business', 'location', 'area_status', 'fill_status', 'q')
+    }
     if not filter_params['q'].strip():
         filter_params.pop('q')
+    if not filter_params['fill_status']:
+        filter_params.pop('fill_status')
+    filter_hidden = [(name, value) for name, values in filter_params.items()
+                     for value in (values if isinstance(values, list) else [values])]
     tab = 'history' if params.get('tab') == 'history' else 'work'
     if tab == 'history':
         requested = params.get('period', '')
@@ -69,6 +80,7 @@ def space_profile_preview(request, subarea_id=None):
     closed = editable = False
     period_open = reopened = False
     pending_start = False
+    cancelled_rows = []
     action_error = ''
     details_form = None
     if request.method == 'POST' and not period_error and not data_error:
@@ -88,14 +100,20 @@ def space_profile_preview(request, subarea_id=None):
             elif action == 'save':
                 if subarea_id is None:
                     raise SpaceProfileError('กรุณาเปิดพื้นที่ที่ต้องการแก้ไขจากรายการ')
-                details_form = SpaceDetailsForm(request.POST)
-                if details_form.is_valid():
-                    save_space_details(target_date, subarea_id, details_form.as_details(), request.user.get_username())
+                cancel_area = request.POST.get('cancel_area') == '1'
+                if cancel_area:
+                    # ปุ่ม "ยกเลิกพื้นที่": ไม่อ่านค่าที่กรอกในฟอร์ม ใช้ค่า "ยกเลิก" ทั้ง 5 ช่องจาก server
+                    save_space_details(target_date, subarea_id, cancelled_space_details(), request.user.get_username())
                 else:
-                    raise SpaceProfileError('กรุณาตรวจสอบข้อมูลที่กรอกให้ครบและไม่เกินความยาวที่กำหนด')
+                    details_form = SpaceDetailsForm(request.POST)
+                    if details_form.is_valid():
+                        save_space_details(target_date, subarea_id, details_form.as_details(), request.user.get_username())
+                    else:
+                        raise SpaceProfileError('กรุณาตรวจสอบข้อมูลที่กรอกให้ครบและไม่เกินความยาวที่กำหนด')
             else:
                 raise SpaceProfileError('ไม่พบการดำเนินการที่ระบุ')
-            query = urlencode({'month': month, 'year': year_be, 'page': params.get('page', '1'), 'result': action, **filter_params})
+            result = {'result': 'cancel_area', 'area': subarea_id} if action == 'save' and cancel_area else {'result': action}
+            query = urlencode({'month': month, 'year': year_be, 'page': params.get('page', '1'), **result, **filter_params}, doseq=True)
             return redirect(f"{reverse('space_profile_preview')}?{query}")
         except SpaceProfileError as exc:
             action_error = str(exc)
@@ -108,11 +126,12 @@ def space_profile_preview(request, subarea_id=None):
                 raise SpaceProfileError('กรุณาจัดทำรอบปัจจุบันให้เสร็จก่อนเริ่มเดือนถัดไป')
             if tab == 'history' and target_date not in closed_dates:
                 raise SpaceProfileError('ไม่พบรอบที่ปิดแล้ว')
-            period = load_space_period(target_date)
+            period = load_space_period(target_date, report=tab == 'history')
             rows, closed, editable = period['rows'], period['closed'], period['editable']
             period_open = editable
             reopened = period.get('reopened', False)
             pending_start = period.get('pending_start', False)
+            cancelled_rows = period.get('cancelled_rows', []) if tab == 'history' else []
             if tab == 'history':
                 editable = False
             editable = editable and can_edit
@@ -121,17 +140,20 @@ def space_profile_preview(request, subarea_id=None):
         except Exception as exc:
             logger.error('Space snapshot query failed error_type=%s', type(exc).__name__)
             data_error = 'ไม่สามารถโหลดข้อมูลพื้นที่ได้ กรุณาลองใหม่อีกครั้ง'
-    rows.sort(key=lambda row: str(row.get('SubArea_id') or ''))
-    for row in rows:
-        row['details_complete'] = all(str(row.get(field) or '').strip() for field in (
-            'Floor_BI', 'Shop_Sell_BI', 'Business_Types_BI', 'Shop_name_BI', 'Objective_Desc_BI',
-        ))
+    # แท็บประวัติ: รวมรายการยกเลิกจาก Snapshot เพื่อให้เลือกดูได้ แต่ซ่อนไว้จนกว่าจะกรอง "ยกเลิก"
+    display_rows = sorted(rows + cancelled_rows, key=lambda row: str(row.get('SubArea_id') or ''))
+    for row in display_rows:
+        row['fill_status'] = space_fill_status(row)
     selected_id = subarea_id or ''
-    selected_space = next((row for row in rows if str(row['SubArea_id']) == selected_id), None)
-    display_rows = rows if tab == 'work' else visible_space_rows(rows)
-    filter_form = SpaceFilterForm(filter_params, options=space_filter_options(display_rows))
+    selected_space = next((row for row in display_rows if str(row['SubArea_id']) == selected_id), None)
+    filter_form = SpaceFilterForm(filter_params, options=space_filter_options(display_rows), history=tab == 'history')
     filters_valid = filter_form.is_valid()
-    filtered_rows = filter_space_rows(display_rows, filter_form.cleaned_data) if filters_valid else []
+    include_cancelled = tab == 'work'
+    filtered_rows = filter_space_rows(display_rows, filter_form.cleaned_data, include_cancelled=include_cancelled) if filters_valid else []
+    # ยอดแต่ละสถานะคิดจากตัวกรองอื่นทั้งหมด ยกเว้นสถานะการกรอก เพื่อให้กดสลับดูแต่ละกลุ่มได้
+    facet_rows = filter_space_rows(display_rows, {**filter_form.cleaned_data, 'fill_status': ''}) if filters_valid else []
+    status_counts = {status: sum(row['fill_status'] == status for row in facet_rows)
+                     for status in (FILL_STATUS_COMPLETE, FILL_STATUS_INCOMPLETE, FILL_STATUS_TEMPORARY, FILL_STATUS_CANCELLED)}
     page_obj = Paginator(filtered_rows, 20).get_page(params.get('page'))
     if details_form is None:
         selected = selected_space or {}
@@ -140,37 +162,40 @@ def space_profile_preview(request, subarea_id=None):
             'business_type': selected.get('Business_Types_BI'), 'shop_name': selected.get('Shop_name_BI'),
             'purpose': selected.get('Objective_Desc_BI'),
         })
-    business_types_error = False
+    suggestions_error = False
     business_type_selected = str(details_form['business_type'].value() or '').strip()
-    objectives_error = False
     purpose_selected = str(details_form['purpose'].value() or '').strip()
     if subarea_id is not None and selected_space:
-        try:
-            business_types = fetch_business_types() if editable else []
-        except Exception as exc:
-            logger.error('Business type lookup failed error_type=%s', type(exc).__name__)
-            business_types = []
-            business_types_error = True
-        details_form.set_business_types(
-            business_types,
+        # หน้าประวัติแก้ไม่ได้ จึงไม่ต้องโหลดค่าที่เคยกรอก แสดงเฉพาะค่าเดิม
+        suggestions = {}
+        if editable:
+            try:
+                suggestions = fetch_space_detail_suggestions()
+            except Exception as exc:
+                logger.error('Space detail suggestion lookup failed error_type=%s', type(exc).__name__)
+                suggestions_error = True
+        details_form.set_suggestions(
+            'business_type', suggestions.get('business_type', []),
             details_form['business_type'].value() or selected_space.get('Business_Types_BI'),
         )
-        try:
-            objectives = fetch_space_objectives() if editable else []
-        except Exception as exc:
-            logger.error('Space objective lookup failed error_type=%s', type(exc).__name__)
-            objectives = []
-            objectives_error = True
-        details_form.set_objectives(objectives, purpose_selected)
+        details_form.set_suggestions('purpose', suggestions.get('purpose', []), purpose_selected)
     base_query = {'month': month, 'year': year_be, 'tab': tab, 'period': target_date.isoformat()}
-    list_query = urlencode({**base_query, **filter_params})
-    return_query = urlencode({**base_query, **filter_params, 'page': page_obj.number})
+    list_query = urlencode({**base_query, **filter_params}, doseq=True)
+    current_status = filter_params.get('fill_status') or ''
+    status_links = [
+        {'key': key, 'label': label, 'count': status_counts.get(key, 0), 'active': current_status == key,
+         'url': '?' + urlencode({**base_query, **filter_params, 'fill_status': '' if current_status == key else key}, doseq=True)}
+        for key, label in ((FILL_STATUS_COMPLETE, 'กรอกครบ'), (FILL_STATUS_INCOMPLETE, 'ยังไม่ครบ'),
+                           (FILL_STATUS_TEMPORARY, 'รายวัน/ชั่วคราว'), (FILL_STATUS_CANCELLED, 'ยกเลิก'))
+    ]
+    return_query = urlencode({**base_query, **filter_params, 'page': page_obj.number}, doseq=True)
     return render(request, 'meters/space_profile_detail.html' if subarea_id is not None else 'meters/space_profile_preview.html', {
         'return_url': f"{reverse('space_profile_preview')}?{return_query}",
         'list_query': list_query,
         'clear_filter_url': '?' + urlencode(base_query),
         'filter_form': filter_form,
         'filter_params': filter_params,
+        'filter_hidden': filter_hidden,
         'filter_error': not filters_valid,
         'has_filters': any(filter_params.values()),
         'total_count': len(display_rows),
@@ -186,15 +211,17 @@ def space_profile_preview(request, subarea_id=None):
         'reopened': reopened,
         'pending_start': pending_start,
         'period_start_label': f'1 {THAI_MONTHS[month - 1]} {year_be}',
-        'incomplete_count': sum(not row['details_complete'] for row in filtered_rows),
-        'complete_count': sum(row['details_complete'] for row in filtered_rows),
+        'status_links': status_links,
+        'viewing_cancelled': current_status == FILL_STATUS_CANCELLED,
+        'viewing_temporary': current_status == FILL_STATUS_TEMPORARY,
         'action_error': action_error,
         'details_form': details_form,
-        'business_types_error': business_types_error,
+        'suggestions_error': suggestions_error,
         'business_type_selected': business_type_selected,
-        'objectives_error': objectives_error,
         'purpose_selected': purpose_selected,
         'saved': request.GET.get('result') == 'save',
+        'cancelled_area': request.GET.get('area', '') if request.GET.get('result') == 'cancel_area' else '',
+        'area_cancelled': bool(selected_space) and is_cancelled_row(selected_space),
         'page_obj': page_obj,
         'selected_space': selected_space,
         'data_error': data_error,

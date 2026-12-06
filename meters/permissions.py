@@ -34,6 +34,7 @@ URL_PERMISSION_MAP = {
     'space_dashboard': 'space_dashboard_view',
     'space_profile_preview': 'space_profile_view',
     'space_profile_detail': 'space_profile_view',
+    'space_period_comparison': 'space_profile_view',
     # นำเข้า Excel ทุกขั้นใช้สิทธิ์เดียวกัน เพื่อไม่ให้ข้ามขั้นด้วย URL โดยตรง
     'step1': 'excel_upload',
     'step2': 'excel_upload',

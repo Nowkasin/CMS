@@ -78,14 +78,17 @@ def dashboard_reference_data(year):
         cursor.execute('SELECT Location_id, Area_id, Area_name FROM dbo.Contract_location_area_ms')
         areas = {(str(location).strip(), str(area).strip()): str(name or area).strip()
                  for location, area, name in cursor.fetchall()}
-        cursor.execute("""SELECT s.Snapshot_date, s.SubArea_id, s.Status_Area,
+        cursor.execute("""SELECT p.Period_date, s.SubArea_id, s.Status_Area,
                    s.Shop_Sell_BI, s.Business_Types_BI, s.Shop_name_BI, s.Objective_Desc_BI
-            FROM dbo.Contract_Location_Snapshot s
-            JOIN dbo.Contract_Location_Period p ON p.Period_date = s.Snapshot_date
-            WHERE p.Period_status = 'CLOSED' AND s.Snapshot_date >= ? AND s.Snapshot_date < ?""",
+            FROM dbo.Contract_Location_Period p
+            LEFT JOIN dbo.v_Contract_Location_forBI_history s ON s.Snapshot_date = p.Period_date
+            WHERE p.Period_status = 'CLOSED' AND p.Period_date >= ? AND p.Period_date < ?""",
             date(year, 10, 1), date(year + 1, 10, 1))
         months = defaultdict(list)
         for day, subarea, status, products, business, shop, purpose in cursor.fetchall():
+            months.setdefault((day.year, day.month), [])
+            if subarea is None:
+                continue
             months[(day.year, day.month)].append({
                 'SubArea_id': subarea, 'Status_Area': status, 'Shop_Sell_BI': products,
                 'Business_Types_BI': business, 'Shop_name_BI': shop, 'Objective_Desc_BI': purpose,

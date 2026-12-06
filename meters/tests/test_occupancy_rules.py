@@ -16,7 +16,7 @@ class OccupancyRulesTests(SimpleTestCase):
         request.session = {'cms_permissions': {'dashboard_group': True, 'space_dashboard_view': True}}
         with patch('meters.views.space_dashboard.get_period_navigation', return_value=(date(2027, 1, 31), [target])), patch('meters.views.space_dashboard.load_space_period', return_value={'rows': [], 'closed': True}) as load, patch('meters.views.space_dashboard.dashboard_reference_data', return_value=({}, {}, {})), patch('meters.views.space_dashboard.render', return_value=HttpResponse()) as render:
             space_dashboard(request)
-        load.assert_called_once_with(target)
+        load.assert_called_once_with(target, report=True)
         context = render.call_args.args[2]
         self.assertEqual(context['selected_month'], 10)
         self.assertEqual(context['selected_calendar_year'], 2569)
@@ -62,11 +62,14 @@ class OccupancyRulesTests(SimpleTestCase):
                 self.assertEqual(len(set(months)), 12)
 
     def test_view_loads_fiscal_range_and_keeps_unavailable_months_empty(self):
+        today = patch('meters.views.space_dashboard.timezone.localdate', return_value=date(2027, 1, 15))
+        today.start()
+        self.addCleanup(today.stop)
         day = date(2027, 1, 31)
         request = RequestFactory().get('/')
         request.session = {'cms_permissions': {'dashboard_group': True, 'space_dashboard_view': True}}
         rows = [{'SubArea_id': 'A', 'Status_Area': 'เช่าอยู่'}]
-        with patch('meters.views.space_dashboard.get_period_navigation', return_value=(day, [])), patch('meters.views.space_dashboard.load_space_period', return_value={'rows': rows, 'closed': False}), patch('meters.views.space_dashboard.dashboard_reference_data', return_value=({}, {}, {(2026, 10): rows})) as reference, patch('meters.views.space_dashboard.render', return_value=HttpResponse()) as render:
+        with patch('meters.views.space_dashboard.get_period_navigation', return_value=(None, [day, date(2026, 10, 31)])), patch('meters.views.space_dashboard.load_space_period', return_value={'rows': rows, 'closed': True}), patch('meters.views.space_dashboard.dashboard_reference_data', return_value=({}, {}, {(2026, 10): rows})) as reference, patch('meters.views.space_dashboard.render', return_value=HttpResponse()) as render:
             space_dashboard(request)
         reference.assert_called_once_with(2026)
         context = render.call_args.args[2]

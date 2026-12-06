@@ -8,7 +8,7 @@ from django.views.decorators.http import require_http_methods
 from ..access_control import is_cms_admin
 from ..forms import SpacePeriodActionForm
 from ..services.space_profile import (
-    list_space_periods, close_space_period, close_space_period_early, reopen_space_period, SpaceProfileError,
+    list_space_periods, close_space_period, close_space_period_early, reopen_space_period, reopenable_space_period, SpaceProfileError,
 )
 from .dashboard import THAI_MONTHS
 
@@ -47,6 +47,7 @@ def system_settings(request):
     periods = []
     try:
         periods = list_space_periods()
+        reopenable = reopenable_space_period(max((row['Period_date'] for row in periods), default=None))
         working = min((row['Period_date'] for row in periods if row['Period_status'] == 'OPEN'), default=None)
         today = timezone.localdate()
         for row in periods:
@@ -54,6 +55,7 @@ def system_settings(request):
             row['label'] = f'{THAI_MONTHS[day.month - 1]} {day.year + 543}'
             row['date_value'] = day.isoformat()
             row['can_close'] = row['Period_status'] == 'OPEN' and day == working and day <= today
+            row['can_reopen'] = row['Period_status'] == 'CLOSED' and day == reopenable
             row['can_close_early'] = row['Period_status'] == 'OPEN' and day == working and day.replace(day=1) <= today < day
             row['pending_start'] = row['Period_status'] == 'OPEN' and day.replace(day=1) > today
             row['working'] = day == working
