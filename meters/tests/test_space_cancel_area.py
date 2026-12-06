@@ -79,8 +79,7 @@ class CancelAreaPageTests(SimpleTestCase):
         nav = patch('meters.views.space_profile.get_period_navigation', return_value=(DAY, []))
         load = patch('meters.views.space_profile.load_space_period',
                      return_value={'rows': [row], 'closed': not editable, 'editable': editable})
-        with nav, load, patch('meters.views.space_profile.fetch_business_types', return_value=[]), \
-                patch('meters.views.space_profile.fetch_space_objectives', return_value=[]):
+        with nav, load, patch('meters.views.space_profile.fetch_space_detail_suggestions', return_value={}):
             return space_profile_preview(make_request({'month': 12, 'year': 2569}), subarea_id=row['SubArea_id'])
 
     def test_button_opens_danger_confirm_in_separate_form(self):
@@ -122,7 +121,7 @@ class CancelAreaPageTests(SimpleTestCase):
         self.assertIn('ยกเลิก 2', body)
         self.assertIn('fill_status=cancelled', body)
         self.assertNotIn('ร้านที่เลิก', body)
-        self.assertIn('ทั้งหมด (ไม่รวมยกเลิก)', body)
+        self.assertIn('ทั้งหมด (ไม่รวมยกเลิกและรายวัน/ชั่วคราว)', body)
 
     def test_history_cancelled_filter_lists_them_and_combines_with_location(self):
         body = self.render_history({'fill_status': 'cancelled', 'location': ['value:องครักษ์']}).content.decode()

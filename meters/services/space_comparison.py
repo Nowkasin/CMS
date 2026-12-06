@@ -1,5 +1,5 @@
 """เปรียบเทียบรายงานของสองรอบปิด อ่านอย่างเดียว ไม่ใช้ Input ปัจจุบัน"""
-from .space_profile import SpaceProfileError, load_space_period
+from .space_profile import SpaceProfileError, is_cancelled_row, load_space_period
 
 
 COMPARE_FIELDS = (
@@ -19,8 +19,8 @@ COMPARE_FIELDS = (
 def compare_space_rows(current, previous, current_cancelled=()):
     """เทียบรายงานสองรอบ
 
-    current_cancelled คือแถวที่ยกเลิกในรอบล่าสุด (รายงานไม่แสดง) ใช้แยกพื้นที่ที่เพิ่งยกเลิก
-    ออกจาก "ไม่พบในรอบล่าสุด" และแสดงค่าเดิม → "ยกเลิก" ในรายละเอียด
+    current_cancelled คือแถวที่รายงานรอบล่าสุดไม่แสดง (ยกเลิก และรายวัน/ชั่วคราว) ใช้แยกพื้นที่ที่เพิ่งยกเลิก
+    ออกจาก "ไม่พบในรอบล่าสุด" และแสดงค่าเดิม → "ยกเลิก" ส่วนพื้นที่ที่เพิ่งเป็นรายวัน/ชั่วคราวนับเป็นเปลี่ยนแปลง
     """
     def index(rows):
         result = {}
@@ -38,7 +38,8 @@ def compare_space_rows(current, previous, current_cancelled=()):
     for key in sorted(latest.keys() | before.keys()):
         old, new = before.get(key), latest.get(key)
         if new is None and old is not None and key in cancelled_now:
-            kind, new = 'cancelled', cancelled_now[key]
+            new = cancelled_now[key]
+            kind = 'cancelled' if is_cancelled_row(new) else 'changed'
         else:
             kind = 'added' if old is None else 'removed' if new is None else 'changed'
         fields = []

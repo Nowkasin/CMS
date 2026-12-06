@@ -16,12 +16,10 @@ class SpaceProfileTests(SimpleTestCase):
     period = date(2026, 5, 31)
 
     def setUp(self):
-        objectives_patch = patch('meters.views.space_profile.fetch_space_objectives', return_value=['value'])
-        objectives_patch.start()
-        self.addCleanup(objectives_patch.stop)
-        business_patch = patch('meters.views.space_profile.fetch_business_types', return_value=['retail', 'value'])
-        self.business_types_mock = business_patch.start()
-        self.addCleanup(business_patch.stop)
+        suggestions_patch = patch('meters.views.space_profile.fetch_space_detail_suggestions',
+                                  return_value={'business_type': ['retail', 'value'], 'purpose': ['value']})
+        suggestions_patch.start()
+        self.addCleanup(suggestions_patch.stop)
         settings_override = override_settings(SPACE_PROFILE_START_PERIOD='202605')
         settings_override.enable()
         self.addCleanup(settings_override.disable)

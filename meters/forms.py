@@ -3,6 +3,8 @@ import zipfile
 from django import forms
 from django.conf import settings
 
+from .services.space_profile import SPECIAL_DETAIL_VALUES, normalize_detail_text
+
 # นามสกุลที่รับได้ -- ไม่รับ .xls เพราะ openpyxl อ่านรูปแบบ BIFF เก่าไม่ได้เลย
 # (ยืนยันแล้ว: load_workbook ไฟล์ .xls จริงได้ BadZipFile: File is not a zip file)
 # เดิมฟอร์มรับ .xls ผ่าน แล้วไปพังที่ openpyxl เป็นหน้า 500
@@ -80,15 +82,16 @@ class SpaceFilterForm(forms.Form):
     location = forms.MultipleChoiceField(label='สถานที่ตั้ง', required=False)
     area_status = forms.ChoiceField(label='สถานะพื้นที่ย่อย', required=False)
     fill_status = forms.ChoiceField(label='สถานะการกรอก', required=False, choices=[
-        ('', 'ทั้งหมด'), ('complete', 'กรอกครบ'), ('incomplete', 'ยังไม่ครบ'), ('cancelled', 'ยกเลิก'),
+        ('', 'ทั้งหมด'), ('complete', 'กรอกครบ'), ('incomplete', 'ยังไม่ครบ'),
+        ('temporary', 'รายวัน/ชั่วคราว'), ('cancelled', 'ยกเลิก'),
     ])
 
     def __init__(self, *args, options, history=False, **kwargs):
         super().__init__(*args, **kwargs)
         if history:
-            # ประวัติไม่แสดงรายการยกเลิกจนกว่าจะเลือก "ยกเลิก" เอง (ตามกติกาของรายงาน)
+            # ประวัติไม่แสดงรายการยกเลิกและรายวัน/ชั่วคราวจนกว่าจะเลือกสถานะนั้นเอง (ตามกติกาของรายงาน)
             choices = list(self.fields['fill_status'].choices)
-            choices[0] = ('', 'ทั้งหมด (ไม่รวมยกเลิก)')
+            choices[0] = ('', 'ทั้งหมด (ไม่รวมยกเลิกและรายวัน/ชั่วคราว)')
             self.fields['fill_status'].choices = choices
         for name, choices in options.items():
             if isinstance(self.fields[name], forms.MultipleChoiceField):
@@ -121,19 +124,23 @@ class SpaceDetailsForm(forms.Form):
     shop_name = forms.CharField(label='ชื่อร้านค้า', max_length=255)
     purpose = forms.CharField(label='วัตถุประสงค์', max_length=255, widget=forms.Select)
 
-    def set_business_types(self, names, current=''):
-        self._set_master_choices('business_type', names, current)
+    # สองช่องนี้ใช้จัดกลุ่มในตัวกรองและ Dashboard จึงรวมช่องว่างซ้ำก่อนบันทึก
+    def clean_business_type(self):
+        return normalize_detail_text(self.cleaned_data['business_type'])
 
-    def set_objectives(self, names, current=''):
-        self._set_master_choices('purpose', names, current)
+    def clean_purpose(self):
+        return normalize_detail_text(self.cleaned_data['purpose'])
 
-    def _set_master_choices(self, field, names, current):
+    def set_suggestions(self, field, names, current=''):
+        """ตัวเลือกจากค่าที่เคยกรอก ผู้ใช้ยังพิมพ์ค่าใหม่ได้ (ฟิลด์เป็น CharField)"""
+        # ค่าพิเศษ (รายวัน/ชั่วคราว, ยกเลิก) ต่อท้ายรายการเสมอ แม้ยังไม่เคยมีใครใช้
+        special = SPECIAL_DETAIL_VALUES
         choices = [('', f'-- เลือก{self.fields[field].label} --')]
-        choices.extend((name, name) for name in names if name != 'ยกเลิก')
+        choices.extend((name, name) for name in names if name not in special)
         current = str(current or '').strip()
-        if current and current not in names and current != 'ยกเลิก':
+        if current and current not in names and current not in special:
             choices.append((current, f'{current} (ค่าเดิม)'))
-        choices.append(('ยกเลิก', 'ยกเลิก'))
+        choices.extend((value, value) for value in special)
         self.fields[field].widget.choices = choices
 
     def as_details(self):

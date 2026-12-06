@@ -13,11 +13,10 @@ from .dashboard import THAI_MONTHS
 from ..services.space_profile import (
     load_space_period, save_space_details, close_space_period, get_period_navigation, SpaceProfileError,
     space_filter_options, filter_space_rows, cancelled_space_details, is_cancelled_row, space_fill_status,
-    FILL_STATUS_COMPLETE, FILL_STATUS_INCOMPLETE, FILL_STATUS_CANCELLED,
+    FILL_STATUS_COMPLETE, FILL_STATUS_INCOMPLETE, FILL_STATUS_TEMPORARY, FILL_STATUS_CANCELLED,
 )
 from ..forms import SpacePeriodForm, SpaceDetailsForm, SpaceFilterForm, SpacePeriodActionForm
-from ..services.business_types import fetch_business_types
-from ..services.space_objectives import fetch_space_objectives
+from ..services.space_detail_options import fetch_space_detail_suggestions
 
 
 logger = logging.getLogger(__name__)
@@ -154,7 +153,7 @@ def space_profile_preview(request, subarea_id=None):
     # ยอดแต่ละสถานะคิดจากตัวกรองอื่นทั้งหมด ยกเว้นสถานะการกรอก เพื่อให้กดสลับดูแต่ละกลุ่มได้
     facet_rows = filter_space_rows(display_rows, {**filter_form.cleaned_data, 'fill_status': ''}) if filters_valid else []
     status_counts = {status: sum(row['fill_status'] == status for row in facet_rows)
-                     for status in (FILL_STATUS_COMPLETE, FILL_STATUS_INCOMPLETE, FILL_STATUS_CANCELLED)}
+                     for status in (FILL_STATUS_COMPLETE, FILL_STATUS_INCOMPLETE, FILL_STATUS_TEMPORARY, FILL_STATUS_CANCELLED)}
     page_obj = Paginator(filtered_rows, 20).get_page(params.get('page'))
     if details_form is None:
         selected = selected_space or {}
@@ -163,35 +162,31 @@ def space_profile_preview(request, subarea_id=None):
             'business_type': selected.get('Business_Types_BI'), 'shop_name': selected.get('Shop_name_BI'),
             'purpose': selected.get('Objective_Desc_BI'),
         })
-    business_types_error = False
+    suggestions_error = False
     business_type_selected = str(details_form['business_type'].value() or '').strip()
-    objectives_error = False
     purpose_selected = str(details_form['purpose'].value() or '').strip()
     if subarea_id is not None and selected_space:
-        try:
-            business_types = fetch_business_types() if editable else []
-        except Exception as exc:
-            logger.error('Business type lookup failed error_type=%s', type(exc).__name__)
-            business_types = []
-            business_types_error = True
-        details_form.set_business_types(
-            business_types,
+        # หน้าประวัติแก้ไม่ได้ จึงไม่ต้องโหลดค่าที่เคยกรอก แสดงเฉพาะค่าเดิม
+        suggestions = {}
+        if editable:
+            try:
+                suggestions = fetch_space_detail_suggestions()
+            except Exception as exc:
+                logger.error('Space detail suggestion lookup failed error_type=%s', type(exc).__name__)
+                suggestions_error = True
+        details_form.set_suggestions(
+            'business_type', suggestions.get('business_type', []),
             details_form['business_type'].value() or selected_space.get('Business_Types_BI'),
         )
-        try:
-            objectives = fetch_space_objectives() if editable else []
-        except Exception as exc:
-            logger.error('Space objective lookup failed error_type=%s', type(exc).__name__)
-            objectives = []
-            objectives_error = True
-        details_form.set_objectives(objectives, purpose_selected)
+        details_form.set_suggestions('purpose', suggestions.get('purpose', []), purpose_selected)
     base_query = {'month': month, 'year': year_be, 'tab': tab, 'period': target_date.isoformat()}
     list_query = urlencode({**base_query, **filter_params}, doseq=True)
     current_status = filter_params.get('fill_status') or ''
     status_links = [
         {'key': key, 'label': label, 'count': status_counts.get(key, 0), 'active': current_status == key,
          'url': '?' + urlencode({**base_query, **filter_params, 'fill_status': '' if current_status == key else key}, doseq=True)}
-        for key, label in ((FILL_STATUS_COMPLETE, 'กรอกครบ'), (FILL_STATUS_INCOMPLETE, 'ยังไม่ครบ'), (FILL_STATUS_CANCELLED, 'ยกเลิก'))
+        for key, label in ((FILL_STATUS_COMPLETE, 'กรอกครบ'), (FILL_STATUS_INCOMPLETE, 'ยังไม่ครบ'),
+                           (FILL_STATUS_TEMPORARY, 'รายวัน/ชั่วคราว'), (FILL_STATUS_CANCELLED, 'ยกเลิก'))
     ]
     return_query = urlencode({**base_query, **filter_params, 'page': page_obj.number}, doseq=True)
     return render(request, 'meters/space_profile_detail.html' if subarea_id is not None else 'meters/space_profile_preview.html', {
@@ -218,11 +213,11 @@ def space_profile_preview(request, subarea_id=None):
         'period_start_label': f'1 {THAI_MONTHS[month - 1]} {year_be}',
         'status_links': status_links,
         'viewing_cancelled': current_status == FILL_STATUS_CANCELLED,
+        'viewing_temporary': current_status == FILL_STATUS_TEMPORARY,
         'action_error': action_error,
         'details_form': details_form,
-        'business_types_error': business_types_error,
+        'suggestions_error': suggestions_error,
         'business_type_selected': business_type_selected,
-        'objectives_error': objectives_error,
         'purpose_selected': purpose_selected,
         'saved': request.GET.get('result') == 'save',
         'cancelled_area': request.GET.get('area', '') if request.GET.get('result') == 'cancel_area' else '',
