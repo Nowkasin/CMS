@@ -143,7 +143,7 @@
 - ก่อนเปลี่ยน ID หรือ Class ให้ค้นหาการอ้างอิงใน JavaScript ก่อนเสมอ
 - รูปภาพอยู่ใน `static/meters/images/`
 - ฟอนต์ Prompt อยู่ใน `static/meters/webfonts/`
-- Tailwind ไม่โหลดจาก CDN แล้ว: `static/meters/css/tailwind.css` สร้างจาก `tailwind.config.js` ด้วย `.\tools\build_css.ps1` (Tailwind v3.4.19 แบบไฟล์เดียวผ่าน `pytailwindcss` ใน `requirements-dev.txt` ไม่ต้องมี Node.js) เมื่อเพิ่มหรือเปลี่ยน class ใน Template, JavaScript หรือ Python ต้องรันคำสั่งนี้แล้ว commit ไฟล์ CSS ด้วย ห้ามแก้ไฟล์ CSS ผลลัพธ์ตรง ๆ และห้ามประกอบชื่อ class จากชิ้นส่วน (เช่น `bg-{{ x }}-500`) ถ้าจำเป็นให้เพิ่มใน `safelist`
+- Tailwind ไม่โหลดจาก CDN แล้ว: `static/meters/css/tailwind.css` สร้างจาก `tailwind.config.js` ด้วย `.\tools\build_css.ps1` (Tailwind v3.4.19 แบบไฟล์เดียวผ่าน `pytailwindcss` ใน `requirements.txt` ไม่ต้องมี Node.js) เมื่อเพิ่มหรือเปลี่ยน class ใน Template, JavaScript หรือ Python ต้องรันคำสั่งนี้แล้ว commit ไฟล์ CSS ด้วย ห้ามแก้ไฟล์ CSS ผลลัพธ์ตรง ๆ และห้ามประกอบชื่อ class จากชิ้นส่วน (เช่น `bg-{{ x }}-500`) ถ้าจำเป็นให้เพิ่มใน `safelist`
 - เมื่อเพิ่มหรือแก้ JavaScript, CSS, รูปภาพ หรือ Static file ให้รัน `collectstatic` และตรวจว่า Web server ของ Production map ค่า `STATIC_URL` (เช่น `/cms/static/`) ไปยัง `STATIC_ROOT` ถูกต้อง
 
 ## การตรวจสอบก่อนส่งงาน

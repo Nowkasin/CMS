@@ -1,4 +1,0 @@
-# เครื่องมือฝั่งพัฒนาเท่านั้น -- เซิร์ฟเวอร์ใช้ requirements.txt (ไม่ต้องติดตั้งไฟล์นี้)
-# ติดตั้ง: .\venv\Scripts\python.exe -m pip install -r requirements-dev.txt
-# Tailwind CLI แบบไฟล์เดียวผ่าน pip ไม่ต้องมี Node.js -- เวอร์ชัน Tailwind ล็อกไว้ใน tools/build_css.ps1
-pytailwindcss==0.3.0

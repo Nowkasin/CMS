@@ -7,7 +7,7 @@ $TailwindVersion = "v3.4.19"
 $app = Split-Path -Parent $PSScriptRoot
 $cli = Join-Path $app "venv\Scripts\tailwindcss.exe"
 if (-not (Test-Path $cli)) {
-    throw "ยังไม่ได้ติดตั้ง Tailwind: รัน .\venv\Scripts\python.exe -m pip install -r requirements-dev.txt ก่อน"
+    throw "ยังไม่ได้ติดตั้ง Tailwind: รัน .\venv\Scripts\python.exe -m pip install -r requirements.txt ก่อน"
 }
 # pytailwindcss อ่านเวอร์ชันจากตัวแปรนี้ ครั้งแรกจะดาวน์โหลดไฟล์ Tailwind เวอร์ชันนี้จาก GitHub (ต้องออกอินเทอร์เน็ตครั้งเดียว)
 $env:TAILWINDCSS_VERSION = $TailwindVersion
