@@ -16,12 +16,10 @@ class SpaceProfileTests(SimpleTestCase):
     period = date(2026, 5, 31)
 
     def setUp(self):
-        objectives_patch = patch('meters.views.space_profile.fetch_space_objectives', return_value=['value'])
-        objectives_patch.start()
-        self.addCleanup(objectives_patch.stop)
-        business_patch = patch('meters.views.space_profile.fetch_business_types', return_value=['retail', 'value'])
-        self.business_types_mock = business_patch.start()
-        self.addCleanup(business_patch.stop)
+        suggestions_patch = patch('meters.views.space_profile.fetch_space_detail_suggestions',
+                                  return_value={'business_type': ['retail', 'value'], 'purpose': ['value']})
+        suggestions_patch.start()
+        self.addCleanup(suggestions_patch.stop)
         settings_override = override_settings(SPACE_PROFILE_START_PERIOD='202605')
         settings_override.enable()
         self.addCleanup(settings_override.disable)
@@ -65,7 +63,7 @@ class SpaceProfileTests(SimpleTestCase):
         request.user = MagicMock(username='tester')
         with patch('meters.views.space_profile.get_period_navigation', return_value=(date(2026, 6, 30), [self.period])), patch('meters.views.space_profile.load_space_period', return_value={'rows': rows, 'closed': True, 'editable': False}) as load:
             response = space_profile_preview(request)
-        load.assert_called_once_with(self.period)
+        load.assert_called_once_with(self.period, report=True)
         self.assertContains(response, 'พบ 22 จาก 22 รายการ')
         self.assertContains(response, 'business=value%3Aretail&amp;location=value%3Acampus&amp;area_status=value%3Aoccupied&amp;page=2')
         self.assertContains(response, 'data-custom-select-label="สถานที่ตั้ง"')
@@ -102,7 +100,7 @@ class SpaceProfileTests(SimpleTestCase):
         self.assertEqual(service._active_date(date(2026, 12, 31)), date(2027, 1, 31))
 
     def test_reopen_keeps_snapshot_and_records_reason(self):
-        self.cursor.fetchone.return_value = (0,)
+        self.cursor.fetchone.side_effect = [(0,), (date(2026, 6, 30),)]
         with patch.object(service, '_period_status', return_value='CLOSED'), patch.object(service, '_snapshot_rows', return_value=[self.live_row()]):
             service.reopen_space_period(self.period, 'correct data', 'admin')
         queries = [c.args[0] for c in self.cursor.execute.call_args_list]
@@ -171,7 +169,7 @@ class SpaceProfileTests(SimpleTestCase):
         request = RequestFactory().get('/')
         request.session = session
         request.user = MagicMock(username='admin', is_authenticated=True)
-        with patch('meters.views.system_settings.list_space_periods', return_value=[row]):
+        with patch('meters.views.system_settings.list_space_periods', return_value=[row, {'Period_date': date(2026, 6, 30), 'Period_status': 'OPEN'}]):
             response = system_settings(request)
         self.assertContains(response, '>เปิดรอบให้แก้ไข</span>')
         self.assertContains(response, 'data-confirm-yes="ยืนยันเปิดรอบ"')
@@ -256,7 +254,7 @@ class SpaceProfileTests(SimpleTestCase):
         request.session = {'cms_permissions': ALL_PERMISSIONS.copy()}
         with patch('meters.views.space_profile.get_period_navigation', return_value=nav), patch('meters.views.space_profile.load_space_period', return_value=loaded) as load:
             response = space_profile_preview(request)
-        load.assert_called_once_with(self.period)
+        load.assert_called_once_with(self.period, report=True)
         self.assertContains(response, 'อ่านได้อย่างเดียว')
         payload = {'tab': 'history', 'period': '2026-05-31', 'action': 'save'}
         request = RequestFactory().post('/', payload)

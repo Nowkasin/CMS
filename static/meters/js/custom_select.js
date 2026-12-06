@@ -2,7 +2,11 @@
 //
 // วิธีใช้: เพิ่ม data-custom-select ให้ select เดิม โดย select ยังคงเป็น form control
 // ที่ส่งค่าเข้า server ตามปกติ หาก JavaScript ไม่ทำงานจะเห็น native select เป็น fallback
+//
+// select ที่มี multiple จะแสดงเป็นรายการ checkbox เลือกได้หลายค่าโดยรายการไม่ปิด
+// แถวบนสุดคือ "ทั้งหมด" (ล้างการเลือก) ข้อความเมื่อไม่เลือกเลยกำหนดด้วย data-custom-select-empty
 (function () {
+  const CHECK_ICON = '<svg class="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m5 13 4 4L19 7"></path></svg>';
   const instances = [];
 
   const closeOthers = (except) => {
@@ -58,23 +62,53 @@
     list.style.zIndex = '1000';
     button.setAttribute('aria-controls', list.id);
 
+    const multiple = select.multiple;
+    if (multiple) list.setAttribute('aria-multiselectable', 'true');
+    const emptyText = select.dataset.customSelectEmpty || 'ทั้งหมด';
+
     let open = false;
     let rows = [];
+    // แถว "ทั้งหมด" ของโหมดเลือกหลายค่า ไม่ผูกกับ option จริง (option: null)
+    let allRow = null;
 
-    const selectableRows = () => rows.filter((row) => !row.option.disabled && !row.option.hidden);
+    const selectableRows = () => rows.filter((row) => !row.option || (!row.option.disabled && !row.option.hidden));
+
+    const paintCheckbox = (row, checked) => {
+      if (!row.box) return;
+      row.box.classList.toggle('bg-brand-500', checked);
+      row.box.classList.toggle('border-brand-500', checked);
+      row.box.classList.toggle('text-white', checked);
+      row.box.classList.toggle('bg-white', !checked);
+      row.box.classList.toggle('border-gray-300', !checked);
+      row.box.innerHTML = checked ? CHECK_ICON : '';
+    };
+
+    const buttonText = () => {
+      if (!multiple) {
+        const selected = select.options[select.selectedIndex];
+        return selected ? selected.textContent.trim() : 'เลือกรายการ';
+      }
+      const chosen = Array.from(select.selectedOptions);
+      if (!chosen.length) return emptyText;
+      if (chosen.length === 1) return chosen[0].textContent.trim();
+      return `เลือก ${chosen.length} รายการ`;
+    };
 
     const sync = () => {
-      const selected = select.options[select.selectedIndex];
-      valueLabel.textContent = selected ? selected.textContent.trim() : 'เลือกรายการ';
+      valueLabel.textContent = buttonText();
+      button.title = multiple ? Array.from(select.selectedOptions).map((o) => o.textContent.trim()).join(', ') : '';
       button.disabled = select.disabled;
       rows.forEach((row) => {
-        row.element.hidden = row.option.hidden;
-        row.element.setAttribute('aria-disabled', row.option.disabled ? 'true' : 'false');
-        const isSelected = row.option.selected;
+        const isSelected = row.option ? row.option.selected : select.selectedOptions.length === 0;
+        if (row.option) {
+          row.element.hidden = row.option.hidden;
+          row.element.setAttribute('aria-disabled', row.option.disabled ? 'true' : 'false');
+        }
         row.element.setAttribute('aria-selected', isSelected ? 'true' : 'false');
         row.element.classList.toggle('bg-brand-50', isSelected);
         row.element.classList.toggle('font-semibold', isSelected);
         row.element.classList.toggle('text-brand-700', isSelected);
+        paintCheckbox(row, isSelected);
       });
       if (select.disabled) close();
     };
@@ -87,7 +121,7 @@
     };
 
     const focusSelected = () => {
-      const selectedRow = rows.find((row) => row.option.selected && !row.option.disabled);
+      const selectedRow = rows.find((row) => row.option && row.option.selected && !row.option.disabled);
       const firstRow = selectableRows()[0];
       const target = selectedRow || firstRow;
       if (target) target.element.focus();
@@ -135,7 +169,16 @@
     };
 
     const pick = (row) => {
-      if (!row || row.option.disabled || row.option.hidden) return;
+      if (!row || (row.option && (row.option.disabled || row.option.hidden))) return;
+      if (multiple) {
+        // เลือกหลายค่า: สลับเฉพาะแถวนั้น รายการยังเปิดอยู่เพื่อเลือกต่อได้
+        if (row.option) row.option.selected = !row.option.selected;
+        else Array.from(select.options).forEach((option) => { option.selected = false; });
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+        sync();
+        row.element.focus();
+        return;
+      }
       select.value = row.option.value;
       select.dispatchEvent(new Event('change', { bubbles: true }));
       sync();
@@ -143,19 +186,40 @@
       button.focus();
     };
 
-    const addOption = (option) => {
+    const addRow = (option, text) => {
       const item = document.createElement('li');
       item.setAttribute('role', 'option');
       item.tabIndex = -1;
-      item.textContent = option.textContent.trim();
-      item.className = option.disabled
+      const disabled = option && option.disabled;
+      item.className = disabled
         ? 'cursor-not-allowed px-3 py-2 text-sm text-gray-300'
         : 'cursor-pointer px-3 py-2 text-sm text-gray-700 outline-none hover:bg-brand-50 hover:text-brand-700 focus:bg-brand-50 focus:text-brand-700';
-      const row = { option: option, element: item };
+      const row = { option: option, element: item, box: null };
+      if (multiple) {
+        item.classList.add('flex', 'items-center', 'gap-2.5');
+        row.box = document.createElement('span');
+        row.box.setAttribute('aria-hidden', 'true');
+        row.box.className = 'flex h-4 w-4 shrink-0 items-center justify-center rounded border';
+        const label = document.createElement('span');
+        label.className = 'min-w-0';
+        label.textContent = text;
+        item.appendChild(row.box);
+        item.appendChild(label);
+      } else {
+        item.textContent = text;
+      }
       rows.push(row);
       item.addEventListener('click', () => pick(row));
       list.appendChild(item);
+      return row;
     };
+
+    const addOption = (option) => addRow(option, option.textContent.trim());
+
+    if (multiple) {
+      allRow = addRow(null, emptyText);
+      allRow.element.classList.add('border-b', 'border-gray-100');
+    }
 
     Array.from(select.children).forEach((child) => {
       if (child.tagName === 'OPTGROUP') {

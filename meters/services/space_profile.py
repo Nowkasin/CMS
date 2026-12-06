@@ -7,6 +7,25 @@ from .db import get_db_connection
 
 
 DETAIL_FIELDS = ('Floor_BI', 'Shop_Sell_BI', 'Business_Types_BI', 'Shop_name_BI', 'Objective_Desc_BI')
+# พื้นที่ที่ยกเลิกแล้วเก็บเป็นคำว่า "ยกเลิก" ในทุกช่องรายละเอียด (รูปแบบเดิมของรายงาน BI)
+# ไม่มีคอลัมน์สถานะแยก Dashboard และ View ประวัติจึงตัดแถวด้วยค่านี้
+CANCELLED_VALUE = 'ยกเลิก'
+# พื้นที่ให้เช่ารายวัน/ชั่วคราวใช้รูปแบบเดียวกัน (คำนี้ในทุกช่องรายละเอียด ไม่นับชั้น) ไม่ใช่ค่าใน Master
+TEMPORARY_VALUE = 'รายวัน/ชั่วคราว'
+# ค่าพิเศษที่ระบบเติมให้เลือกในช่องประเภทธุรกิจและวัตถุประสงค์เสมอ
+SPECIAL_DETAIL_VALUES = (TEMPORARY_VALUE, CANCELLED_VALUE)
+
+
+def normalize_detail_text(value):
+    """ตัดช่องว่างหัวท้ายและรวมช่องว่างที่ติดกันเหลือช่องเดียว
+
+    Dashboard จัดกลุ่มประเภทธุรกิจตามข้อความตรง ๆ คำที่ต่างกันแค่การเว้นวรรคจึงต้องเป็นค่าเดียวกัน
+    """
+    return ' '.join(str(value or '').split())
+
+
+def cancelled_space_details():
+    return {field: CANCELLED_VALUE for field in DETAIL_FIELDS}
 SNAPSHOT_FIELDS = (
     'SubArea_id', 'Location_id', 'Area_id', 'SubArea_name', 'SubArea_size_meters',
     'Status_Area', 'Contract_id', 'Contract_code', 'Contract_year', 'Memo_Location',
@@ -31,11 +50,44 @@ def _filter_token(value):
     return 'value:' + value if value else 'missing'
 
 
+# กติกาเดียวกับ View v_Contract_Location_forBI_history: 4 ช่องนี้เป็น "ยกเลิก" (ไม่นับชั้น)
+CANCELLED_RULE_FIELDS = ('Shop_Sell_BI', 'Business_Types_BI', 'Shop_name_BI', 'Objective_Desc_BI')
+
+FILL_STATUS_COMPLETE = 'complete'
+FILL_STATUS_INCOMPLETE = 'incomplete'
+FILL_STATUS_CANCELLED = 'cancelled'
+FILL_STATUS_TEMPORARY = 'temporary'
+
+
+def _all_rule_fields_are(row, value):
+    return all(str(row.get(field) or '').strip() == value for field in CANCELLED_RULE_FIELDS)
+
+
+def is_cancelled_row(row):
+    return _all_rule_fields_are(row, CANCELLED_VALUE)
+
+
+def is_temporary_row(row):
+    return _all_rule_fields_are(row, TEMPORARY_VALUE)
+
+
+def space_fill_status(row):
+    if is_cancelled_row(row):
+        return FILL_STATUS_CANCELLED
+    if is_temporary_row(row):
+        return FILL_STATUS_TEMPORARY
+    if all(str(row.get(field) or '').strip() for field in DETAIL_FIELDS):
+        return FILL_STATUS_COMPLETE
+    return FILL_STATUS_INCOMPLETE
+
+
+def is_hidden_report_row(row):
+    """รายการที่ไม่นับในประวัติและ Dashboard: ยกเลิก และรายวัน/ชั่วคราว (ผู้ใช้กำหนด 2026-12-06)"""
+    return is_cancelled_row(row) or is_temporary_row(row)
+
+
 def visible_space_rows(rows):
-    return [row for row in rows if not all(
-        str(row.get(field) or '').strip() == 'ยกเลิก'
-        for field in ('Shop_Sell_BI', 'Business_Types_BI', 'Shop_name_BI', 'Objective_Desc_BI')
-    )]
+    return [row for row in rows if not is_hidden_report_row(row)]
 
 
 def space_filter_options(rows):
@@ -49,12 +101,28 @@ def space_filter_options(rows):
     return options
 
 
-def filter_space_rows(rows, filters):
+def _matches_filter(token, selected):
+    # ตัวกรองแบบเลือกหลายค่า (list) ผ่านเมื่อค่าของแถวตรงกับค่าใดค่าหนึ่ง
+    if isinstance(selected, (list, tuple, set)):
+        return token in selected
+    return token == selected
+
+
+def filter_space_rows(rows, filters, *, include_cancelled=True):
+    """กรองรายการพื้นที่
+
+    fill_status เลือกสถานะการกรอก (กรอกครบ/ยังไม่ครบ/รายวัน-ชั่วคราว/ยกเลิก) ถ้าไม่เลือกและ include_cancelled=False
+    (แท็บประวัติ) จะไม่แสดงรายการยกเลิกและรายวัน/ชั่วคราว ตามกติกาของรายงาน
+    """
     terms = str(filters.get('q') or '').casefold().split()
     search_fields = ('SubArea_id', 'SubArea_name', 'Contract_code', 'CompanyName',
                      'Memo_Location', *DETAIL_FIELDS)
-    return [row for row in rows if all(
-        not filters.get(name) or _filter_token(row.get(column)) == filters[name]
+    fill_status = filters.get('fill_status') or ''
+    return [row for row in rows if (
+        space_fill_status(row) == fill_status if fill_status
+        else include_cancelled or not is_hidden_report_row(row)
+    ) and all(
+        not filters.get(name) or _matches_filter(_filter_token(row.get(column)), filters[name])
         for name, column in SPACE_FILTER_FIELDS.items()
     ) and all(term in ' '.join(str(row.get(field) or '') for field in search_fields).casefold()
               for term in terms)]
@@ -171,12 +239,29 @@ def _snapshot_rows(cursor, target_date):
     return _rows(cursor)
 
 
-def load_space_period(target_date):
+def load_space_period(target_date, *, report=False):
     conn = get_db_connection()
     try:
         conn.timeout = 30
         cursor = conn.cursor()
         status = _period_status(cursor, target_date)
+        if report and status != 'CLOSED':
+            raise SpaceProfileError('รอบนี้ยังไม่ปิดหรือเปิดกลับมาแก้ไข กรุณาโหลดรายงานใหม่')
+        if report and status == 'CLOSED':
+            cursor.execute('SELECT * FROM dbo.v_Contract_Location_forBI_history WHERE Snapshot_date = ?', target_date)
+            rows = _rows(cursor)
+            snapshot = _snapshot_rows(cursor, target_date)
+            if not snapshot:
+                # รอบที่ยกเลิกทุกพื้นที่ยังเป็นประวัติที่ถูกต้อง แม้ View ไม่มีแถว
+                raise SpaceProfileError('รอบปิดแล้วแต่ไม่พบข้อมูลประวัติ กรุณาติดต่อผู้ดูแล')
+            # View ตัดรายการยกเลิก (และรายวัน/ชั่วคราว หลังติดตั้ง deploy/2026-12-space-temporary) ออกแล้ว
+            # กรองซ้ำใน Django เพื่อให้ถูกต้องแม้ View ยังเป็นนิยามเดิม แถวใน Snapshot ที่ไม่อยู่ในรายงาน
+            # คือรายการที่ซ่อน (cancelled_rows รวมทั้งยกเลิกและรายวัน/ชั่วคราว)
+            rows = visible_space_rows(rows)
+            reported = {str(row.get('SubArea_id')) for row in rows}
+            cancelled = [row for row in snapshot if str(row.get('SubArea_id')) not in reported]
+            return {'rows': rows, 'closed': True, 'editable': False,
+                    'cancelled_rows': cancelled, 'cancelled_count': len(cancelled)}
         rows = _snapshot_rows(cursor, target_date)
         if status == 'OPEN' and target_date.replace(day=1) > timezone.localdate():
             return {'rows': rows, 'closed': False, 'editable': False, 'pending_start': True}
@@ -333,6 +418,14 @@ def _close_space_period(target_date, user, allow_early=False):
         conn.close()
 
 
+def reopenable_space_period(latest_date):
+    """อิงรอบล่าสุดในระบบ ไม่เลื่อนขอบเขตย้อนหลังตามรอบที่กำลังแก้ไข"""
+    if latest_date is None:
+        return None
+    year, month = (latest_date.year - 1, 12) if latest_date.month == 1 else (latest_date.year, latest_date.month - 1)
+    return date(year, month, calendar.monthrange(year, month)[1])
+
+
 def reopen_space_period(target_date, reason, user):
     reason = (reason or '').strip()
     if not reason or len(reason) > 500:
@@ -344,6 +437,10 @@ def reopen_space_period(target_date, reason, user):
         _lock(cursor)
         if _period_status(cursor, target_date) != 'CLOSED':
             raise SpaceProfileError('รอบนี้เปิดอยู่แล้ว กรุณาโหลดรายการใหม่')
+        cursor.execute('SELECT MAX(Period_date) FROM dbo.Contract_Location_Period WITH (UPDLOCK, HOLDLOCK)')
+        latest_date = cursor.fetchone()[0]
+        if target_date != reopenable_space_period(latest_date):
+            raise SpaceProfileError('เปิดย้อนหลังได้เฉพาะเดือนก่อนรอบล่าสุดของระบบ 1 เดือนเท่านั้น')
         if not _snapshot_rows(cursor, target_date):
             raise SpaceProfileError('ไม่พบข้อมูลประวัติของเดือนนี้')
         cursor.execute('''UPDATE dbo.Contract_Location_Period

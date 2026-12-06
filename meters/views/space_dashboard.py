@@ -2,6 +2,7 @@ import logging
 
 from django.shortcuts import render
 from django.views.decorators.http import require_GET
+from django.utils import timezone
 
 from ..services.space_profile import get_period_navigation, load_space_period, SpaceProfileError
 from ..services.space_dashboard import summarize_spaces, grouped_spaces, dashboard_reference_data, fiscal_year_start, fiscal_months, occupancy_performance
@@ -33,17 +34,34 @@ def space_dashboard(request):
     try:
         active, closed = get_period_navigation()
         dates = sorted(set(closed + ([active] if active else [])), reverse=True)
+        started_dates = [day for day in dates if day.replace(day=1) <= timezone.localdate()]
+        fiscal_years = sorted({fiscal_year_start(day) + 544 for day in started_dates}, reverse=True)
+        context['fiscal_years'] = fiscal_years
         selected = request.GET.get('period')
-        if 'month' in request.GET or 'year' in request.GET:
+        selected_fiscal = None
+        if 'fiscal_year' in request.GET:
+            try:
+                selected_fiscal = int(request.GET['fiscal_year'])
+            except (TypeError, ValueError):
+                raise SpaceProfileError('กรุณาเลือกปีงบประมาณที่ถูกต้อง')
+            if selected_fiscal not in fiscal_years:
+                raise SpaceProfileError('ไม่พบข้อมูลของปีงบประมาณที่เลือก')
+            target = next((day for day in started_dates if day in closed and fiscal_year_start(day) + 544 == selected_fiscal), None)
+        elif 'month' in request.GET or 'year' in request.GET:
             try:
                 month, year = int(request.GET.get('month', '')), int(request.GET.get('year', '')) - 543
             except (TypeError, ValueError):
                 raise SpaceProfileError('กรุณาเลือกเดือนและปีที่ถูกต้อง')
-            target = next((day for day in dates if (day.year, day.month) == (year, month)), None)
+            target = next((day for day in closed if (day.year, day.month) == (year, month)), None)
             if target is None:
                 raise SpaceProfileError('ไม่พบรอบข้อมูลของเดือนและปีที่เลือก')
         else:
-            target = next((day for day in dates if day.isoformat() == selected), None) if selected else (active or next(iter(dates), None))
+            latest_closed = next((day for day in started_dates if day in closed), None)
+            default_day = latest_closed or next(iter(started_dates), None)
+            selected_fiscal = fiscal_year_start(default_day) + 544 if default_day else None
+            target = next((day for day in closed if day.isoformat() == selected), None) if selected else next((day for day in started_dates if day in closed and fiscal_year_start(day) + 544 == selected_fiscal), None)
+        if target is None:
+            context['fiscal_year_be'] = selected_fiscal
         context['periods'] = [{'value': day.isoformat(), 'label': f'{THAI_MONTHS[day.month - 1]} {day.year + 543}'} for day in dates]
         context['calendar_periods'] = [
             {'year': day.year + 543, 'month': day.month, 'label': THAI_MONTHS[day.month - 1]}
@@ -54,16 +72,20 @@ def space_dashboard(request):
         if selected and target is None:
             raise SpaceProfileError('ไม่พบรอบข้อมูลที่เลือก')
         if target:
-            period = load_space_period(target)
+            period = load_space_period(target, report=True)
+            if not period['closed']:
+                raise SpaceProfileError('รอบนี้เปิดกลับมาแก้ไข กรุณาโหลดรายงานใหม่')
             rows = period['rows']
             summary = summarize_spaces(rows)
             start_year = fiscal_year_start(target)
             locations, areas, months = dashboard_reference_data(start_year)
-            if not period['closed']:
-                months[(target.year, target.month)] = rows
+            months[(target.year, target.month)] = rows
+            closed_months = {(day.year, day.month) for day in closed}
             trend = [{'label': f'{THAI_MONTHS[month - 1]} {year + 543}', 'month': month,
+                      'month_label': THAI_MONTHS[month - 1], 'year_be': year + 543,
                       'selected': (year, month) == (target.year, target.month),
-                      'summary': summarize_spaces(months[(year, month)]) if (year, month) in months else None}
+                      'summary': summarize_spaces(months[(year, month)]) if (year, month) in closed_months and (year, month) in months else None,
+                      'empty_label': 'อยู่ระหว่างแก้ไข / ยังไม่ปิดรอบ' if active and (year, month) == (active.year, active.month) and active not in closed else 'ยังไม่มีข้อมูล'}
                      for year, month in fiscal_months(target)]
             short_months = ('ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.',
                             'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.')

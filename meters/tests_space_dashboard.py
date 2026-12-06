@@ -46,14 +46,14 @@ class SpaceDashboardTests(SimpleTestCase):
             self.assertEqual(response.status_code, 404)
             query.assert_not_called()
 
-    def test_render_open_period_and_distinguish_missing_month_from_zero(self):
+    def test_render_closed_period_and_distinguish_missing_month_from_zero(self):
         day = date(2026, 11, 30)
-        with patch('meters.views.space_dashboard.get_period_navigation', return_value=(day, [])), patch('meters.views.space_dashboard.load_space_period', return_value={'rows': self.rows(), 'closed': False}), patch('meters.views.space_dashboard.dashboard_reference_data', return_value=({}, {}, {(2026, 10): [{'SubArea_id': 'B', 'Status_Area': 'ว่าง'}]})):
+        with patch('meters.views.space_dashboard.get_period_navigation', return_value=(None, [day, date(2026, 10, 31)])), patch('meters.views.space_dashboard.load_space_period', return_value={'rows': self.rows(), 'closed': True}), patch('meters.views.space_dashboard.dashboard_reference_data', return_value=({}, {}, {(2026, 10): [{'SubArea_id': 'B', 'Status_Area': 'ว่าง'}]})):
             response = space_dashboard(self.request(permissions={'dashboard_group': True, 'space_dashboard_view': True}))
         self.assertContains(response, '33.33%')
         self.assertContains(response, '0.00%')
         self.assertContains(response, 'ยังไม่มีข้อมูล')
-        self.assertContains(response, 'อยู่ระหว่างจัดทำ')
+        self.assertContains(response, 'ปิดรอบแล้ว')
         self.assertContains(response, 'ประเภทธุรกิจ')
         self.assertNotContains(response, 'สรุปตาม')
         self.assertContains(response, 'ภาพรวมพื้นที่เช่า')

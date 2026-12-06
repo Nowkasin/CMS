@@ -58,6 +58,10 @@ class SpaceDashboardVisibilityTests(SimpleTestCase):
             with patch('meters.views.space_dashboard.get_period_navigation', return_value=(day, [day])), patch('meters.views.space_dashboard.load_space_period', return_value={'rows': rows, 'closed': closed}), patch('meters.views.space_dashboard.dashboard_reference_data', return_value=({}, {}, {(2026, 10): rows})), patch('meters.views.space_dashboard.render', return_value=HttpResponse()) as render:
                 space_dashboard(request)
             context = render.call_args.args[2]
+            if not closed:
+                self.assertIn('error', context)
+                self.assertNotIn('summary', context)
+                continue
             self.assertEqual(context['summary']['total'], 2)
             self.assertEqual(context['trend'][0]['summary']['total'], 2)
             for group in context['groups']:

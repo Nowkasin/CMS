@@ -17,6 +17,8 @@
 //         data-confirm-message="ข้อความอธิบายผลของการบันทึก">
 //     <input name="x" data-confirm-field="ป้ายชื่อที่จะโชว์ในกล่องยืนยัน">
 //
+// ตัวเลือกเพิ่ม: data-confirm-yes="ข้อความปุ่มยืนยัน" และ data-confirm-danger (ปุ่มยืนยันสีแดง)
+//
 // ช่องที่ติด data-confirm-field จะถูกเอามาสรุปในกล่องยืนยันให้อ่านทบทวนก่อนกดจริง
 //
 // หมายเหตุ: การเรียก form.submit() ด้วย JS ไม่ยิง event 'submit' ปุ่มที่ทำงานแบบนั้นอยู่แล้ว
@@ -105,7 +107,23 @@
       msgEl.textContent = form.dataset.confirmMessage
         || 'ข้อมูลนี้จะถูกบันทึกลงฐานข้อมูลทันที ต้องการดำเนินการต่อหรือไม่?';
     }
-    if (btnYes) btnYes.textContent = form.dataset.confirmYes || 'ยืนยันบันทึก';
+    if (btnYes) {
+      btnYes.textContent = form.dataset.confirmYes || 'ยืนยันบันทึก';
+      // data-confirm-danger: การกระทำที่ทำลาย/ยกเลิกข้อมูล ใช้ปุ่มยืนยันสีแดงตามกฎสีของระบบ
+      const danger = form.dataset.confirmDanger !== undefined;
+      btnYes.classList.toggle('bg-red-600', danger);
+      btnYes.classList.toggle('hover:bg-red-700', danger);
+      btnYes.classList.toggle('bg-brand-500', !danger);
+      btnYes.classList.toggle('hover:bg-brand-600', !danger);
+      const icon = document.getElementById('submitConfirmIcon');
+      const dangerIcon = document.getElementById('submitConfirmIconDanger');
+      if (icon && dangerIcon) {
+        icon.classList.toggle('hidden', danger);
+        icon.classList.toggle('flex', !danger);
+        dangerIcon.classList.toggle('hidden', !danger);
+        dangerIcon.classList.toggle('flex', danger);
+      }
+    }
     buildSummary(form);
 
     modal.classList.remove('hidden');
