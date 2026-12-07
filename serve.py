@@ -21,7 +21,7 @@ from config.wsgi import application  # noqa: E402
 
 def main():
     host = config("WAITRESS_HOST", default="127.0.0.1")
-    port = config("WAITRESS_PORT", default=5010, cast=int)
+    port = config("WAITRESS_PORT", default=5007, cast=int)
     threads = config("WAITRESS_THREADS", default=8, cast=int)
     print(f"CMS: http://{host}:{port}/ (threads={threads})", flush=True)
     serve(
