@@ -1,6 +1,6 @@
 ﻿# แพ็กโค้ด CMS เป็น zip หนึ่งเวอร์ชัน (บนเครื่องพัฒนา) เก็บไว้ที่ CMS\releases -- แบบเดียวกับ royal_web
 # ใช้ git archive: zip มีเฉพาะไฟล์ที่ commit แล้ว จึงไม่มี .env, db.sqlite3, venv, var\, เอกสาร Excel/Word หรือ sql\ ติดไปแน่นอน
-# ใช้: deploy\server\publish.bat  แล้วนำ zip ไปวางที่ D:\webapp\cms\releases บนเซิร์ฟเวอร์ แล้วรัน update_server.bat
+# ใช้: deploy\server\publish.bat  แล้วนำ zip ไปวางที่ D:\webapps\cms\releases บนเซิร์ฟเวอร์ แล้วรัน update_server.bat
 param([string]$Note = "")
 $ErrorActionPreference = "Stop"
 $app = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
@@ -28,4 +28,4 @@ try {
 } finally { Pop-Location }
 $size = [math]::Round((Get-Item (Join-Path $releases $name)).Length / 1KB)
 Write-Host "สร้างเวอร์ชัน $name ($size KB) จาก $branch@$commit ที่ $releases"
-Write-Host "ขั้นถัดไป: คัดลอกไฟล์นี้ไปที่ D:\webapp\cms\releases บนเซิร์ฟเวอร์ แล้วรัน D:\webapp\cms\app\deploy\server\update_server.bat (Run as administrator)"
+Write-Host "ขั้นถัดไป: คัดลอกไฟล์นี้ไปที่ D:\webapps\cms\releases บนเซิร์ฟเวอร์ แล้วรัน D:\webapps\cms\CMS\deploy\server\update_server.bat (Run as administrator)"

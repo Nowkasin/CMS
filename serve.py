@@ -2,7 +2,7 @@
 รัน CMS แบบ production ด้วย waitress (Windows Service ผ่าน NSSM หลัง IIS reverse proxy) -- แบบเดียวกับ royal_web
 ค่าอ่านจาก .env:
   WAITRESS_HOST           ที่อยู่ที่ฟัง (ค่าเริ่มต้น 127.0.0.1 รับเฉพาะจาก IIS บนเครื่องเดียวกัน)
-  WAITRESS_PORT           port ที่ฟัง (ค่าเริ่มต้น 5010 -- 5005/5006 เป็นของ royal_web)
+  WAITRESS_PORT           port ที่ฟัง (ค่าเริ่มต้น 5007 -- 5005/5006 เป็นของ royal_web)
   WAITRESS_THREADS        จำนวน thread (ค่าเริ่มต้น 8)
   WAITRESS_TRUSTED_PROXY  proxy ที่เชื่อถือ (ค่าเริ่มต้น 127.0.0.1 คือ IIS เครื่องเดียวกัน)
 ไม่ใช้ url_prefix ของ waitress: URLconf ของ CMS รับ /cms/... เองจาก DJANGO_SCRIPT_NAME

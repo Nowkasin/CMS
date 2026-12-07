@@ -3,7 +3,7 @@
   เพิ่มใน web.config ของเว็บไซต์บนเซิร์ฟเวอร์ ภายใต้ <system.webServer><rewrite><rules>
   ตัด prefix /cms ออกก่อนส่งต่อแบบเดียวกับระบบอื่นบน erpcore -- .env ต้องตั้ง
     DJANGO_SCRIPT_NAME=cms และ DJANGO_PROXY_STRIPS_PREFIX=True
-  (ถ้าอยากส่ง path เต็ม ให้ใช้ url="http://127.0.0.1:5010/cms/{R:1}" และตั้ง DJANGO_PROXY_STRIPS_PREFIX=False)
+  (ถ้าอยากส่ง path เต็ม ให้ใช้ url="http://127.0.0.1:5007/cms/{R:1}" และตั้ง DJANGO_PROXY_STRIPS_PREFIX=False)
   port ต้องตรงกับ WAITRESS_PORT ใน .env (5005/5006 เป็นของ royal_web)
 -->
 <rule name="CMS Reverse Proxy" stopProcessing="true">
@@ -12,7 +12,7 @@
     <set name="HTTP_X_FORWARDED_PROTO" value="https" replace="true" />
     <set name="HTTP_X_FORWARDED_FOR" value="{REMOTE_ADDR}" replace="true" />
   </serverVariables>
-  <action type="Rewrite" url="http://127.0.0.1:5010/{R:1}" appendQueryString="true" />
+  <action type="Rewrite" url="http://127.0.0.1:5007/{R:1}" appendQueryString="true" />
 </rule>
 
 <!-- ระบบทดสอบ (ไม่บังคับ): /cms-test -> 127.0.0.1:5011 (service Python-CMSTest ต่อฐาน DBDEV)
