@@ -172,6 +172,7 @@ git diff --check
 
 ```powershell
 .\venv\Scripts\python.exe manage.py collectstatic --noinput
+.\tools\build_css.ps1    
 ```
 
 เมื่อแก้ Template ให้ตรวจว่า Template Compile ได้ และ Render หน้าที่เกี่ยวข้องเมื่อมี Context พร้อมใช้งาน

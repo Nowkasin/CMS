@@ -26,6 +26,21 @@ def performance_context(summary):
     return {**result, **PERFORMANCE_STYLES[result['status']]}
 
 
+# พิกัดกราฟอัตราการเช่ารายเดือน (SVG ใน space_dashboard.html): ฐาน 0% ที่ y=180, 1% สูง 1.4 หน่วย
+# เส้นประเป้าหมาย 95% อยู่ที่ y=47 -- ต้องแก้คู่กับ path "M30 47h630" ใน Template
+CHART_BASE_Y = 180
+CHART_UNIT = 1.4
+CHART_TARGET_Y = 47
+
+
+def chart_bar_geometry(rate):
+    """ตำแหน่งแท่งและป้ายตัวเลขเหนือแท่ง -- อัตราราว 84-92% ป้ายจะตรงกับเส้นเป้าหมาย Template จึงใส่ขอบสีพื้นหลัง
+    (paint-order stroke) รอบตัวเลขให้อ่านได้ ไม่ย้ายเข้าในแท่งเพราะตัวเลขกว้างกว่าแท่ง"""
+    height = (rate or 0) * CHART_UNIT
+    bar_y = CHART_BASE_Y - height
+    return {'bar_y': bar_y, 'bar_height': height, 'label_y': bar_y - 7}
+
+
 @require_GET
 def space_dashboard(request):
     if not has_menu_permission(request.session.get('cms_permissions', {}), 'space_dashboard_view'):
@@ -91,10 +106,8 @@ def space_dashboard(request):
                             'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.')
             for index, point in enumerate(trend):
                 rate = point['summary']['rate'] if point['summary'] else None
-                height = (rate or 0) * 1.4
                 point.update({'short_label': short_months[point['month'] - 1], 'x': 52 + index * 51,
-                              'bar_x': 39 + index * 51, 'bar_y': 180 - height,
-                              'label_y': 173 - height, 'bar_height': height})
+                              'bar_x': 39 + index * 51, **chart_bar_geometry(rate)})
                 point['performance'] = performance_context(point['summary']) if point['summary'] else None
             context.update({
                 'pending_start': period.get('pending_start', False),

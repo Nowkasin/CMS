@@ -66,7 +66,7 @@
           <rect x="{{ point.bar_x }}" y="{{ point.bar_y|unlocalize }}" width="26" height="{{ point.bar_height|unlocalize }}" rx="3" fill="currentColor" class="{{ point.performance.chart }}">
             <title>{{ point.label }}: {{ point.summary.rate|floatformat:2 }}% · {{ point.performance.label }} · เช่าอยู่ {{ point.summary.occupied }} จาก {{ point.summary.total }} พื้นที่</title>
           </rect>
-          <text x="{{ point.x }}" y="{{ point.label_y|unlocalize }}" text-anchor="middle" fill="currentColor" class="text-gray-600" font-size="9">{{ point.summary.rate|floatformat:2 }}%</text>
+          <text x="{{ point.x }}" y="{{ point.label_y|unlocalize }}" text-anchor="middle" fill="currentColor" stroke-width="3" stroke-linejoin="round" paint-order="stroke" class="stroke-slate-50 text-gray-600" font-size="9">{{ point.summary.rate|floatformat:2 }}%</text>
           {% else %}<text x="{{ point.x }}" y="173" text-anchor="middle" fill="currentColor" class="text-gray-400" font-size="12">—<title>{{ point.label }}: {{ point.empty_label }}</title></text>{% endif %}
           <text x="{{ point.x }}" y="204" text-anchor="middle" fill="currentColor" class="{% if point.selected %}text-brand-500 font-semibold{% else %}text-gray-500{% endif %}" font-size="10">{{ point.short_label }}</text>
           {% endfor %}
