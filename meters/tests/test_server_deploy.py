@@ -23,6 +23,21 @@ class DbPasswordTests(SimpleTestCase):
         unprotect.assert_called_once_with('token')
 
 
+class CookieNameTests(SimpleTestCase):
+    """cookie ของ CMS ใช้ชื่อ cms_* ให้แยกจากระบบ Django อื่นบนโดเมนเดียวกัน (เช่น incd_* ของ Incident)"""
+
+    def test_cookie_names(self):
+        from django.conf import settings
+
+        self.assertEqual(settings.SESSION_COOKIE_NAME, 'cms_sessionid')
+        self.assertEqual(settings.CSRF_COOKIE_NAME, 'cms_csrftoken')
+
+    def test_login_page_sets_cms_csrf_cookie(self):
+        response = self.client.get('/login/')
+        self.assertIn('cms_csrftoken', response.cookies)
+        self.assertNotIn('csrftoken', response.cookies)
+
+
 class TrustServerCertTests(SimpleTestCase):
     """ODBC Driver 18 ต้องเปิด TrustServerCertificate เมื่อ certificate ของ SQL Server ไม่ผ่านการตรวจ"""
 

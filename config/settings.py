@@ -135,6 +135,10 @@ SESSION_ENGINE = 'django.contrib.sessions.backends.db'
 SESSION_COOKIE_AGE = 60 * 60 * 2  # 2 ชั่วโมง พอสำหรับทำ wizard ให้จบ
 SESSION_COOKIE_PATH = f'{SCRIPT_NAME_PREFIX}/' if SCRIPT_NAME_PREFIX else '/'
 CSRF_COOKIE_PATH = SESSION_COOKIE_PATH
+# ตั้งชื่อ cookie ของ CMS เอง (แบบเดียวกับ incd_* ของ Incident) ให้แยกจากระบบ Django อื่นบนโดเมนเดียวกัน
+# ดูใน F12 ได้ว่าเป็นของระบบไหน -- เปลี่ยนชื่อแล้วผู้ใช้ที่ล็อกอินค้างอยู่ต้องล็อกอินใหม่หนึ่งครั้ง
+SESSION_COOKIE_NAME = config('DJANGO_SESSION_COOKIE_NAME', default='cms_sessionid')
+CSRF_COOKIE_NAME = config('DJANGO_CSRF_COOKIE_NAME', default='cms_csrftoken')
 
 # -----------------------------------------------------------------------
 # ความปลอดภัยเมื่อเปิดใช้ผ่าน HTTPS (Production)
