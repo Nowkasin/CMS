@@ -23,6 +23,36 @@ class DbPasswordTests(SimpleTestCase):
         unprotect.assert_called_once_with('token')
 
 
+class TrustServerCertTests(SimpleTestCase):
+    """ODBC Driver 18 ต้องเปิด TrustServerCertificate เมื่อ certificate ของ SQL Server ไม่ผ่านการตรวจ"""
+
+    BASE = {'DB_HOST': 'h', 'DB_NAME': 'n', 'DB_USER': 'u', 'DB_PASSWORD': 'p'}
+
+    def _connect_string(self, extra):
+        values = {**self.BASE, **extra}
+
+        def config(key, default=None, cast=None):
+            # แปลง bool แบบเดียวกับ decouple (True/yes/1/on)
+            value = values.get(key, default)
+            if cast is bool and isinstance(value, str):
+                return value.strip().lower() in ('1', 'true', 'yes', 'on')
+            return value
+
+        with mock.patch.object(db, 'config', config), \
+                mock.patch.object(db.pyodbc, 'connect') as connect:
+            db.get_db_connection()
+        return connect.call_args.args[0]
+
+    def test_off_by_default(self):
+        self.assertNotIn('TrustServerCertificate', self._connect_string({}))
+
+    def test_on_when_set(self):
+        conn_str = self._connect_string({'DB_TRUST_SERVER_CERT': 'True',
+                                         'DB_ODBC_DRIVER': 'ODBC Driver 18 for SQL Server'})
+        self.assertIn('DRIVER={ODBC Driver 18 for SQL Server};', conn_str)
+        self.assertTrue(conn_str.endswith('TrustServerCertificate=yes;'))
+
+
 class StaticFilesRouteTests(SimpleTestCase):
     """waitress บนเซิร์ฟเวอร์ไม่ส่ง static เอง -- Django ส่งจาก STATIC_ROOT โดยไม่ต้องล็อกอิน"""
 

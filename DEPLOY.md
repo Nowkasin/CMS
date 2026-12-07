@@ -26,7 +26,7 @@ D:\webapp\cms\
 | ต้องมี | ตรวจ |
 |---|---|
 | Python 64-bit รุ่นเดียวกับเครื่องพัฒนา (ตอนนี้ 3.14) | `py -3.14 --version` |
-| ODBC Driver 17 for SQL Server (หรือ 18 แล้วตั้ง `DB_ODBC_DRIVER`) | Control Panel > ODBC Data Sources > Drivers |
+| ODBC Driver 17 for SQL Server (หรือ 18 แล้วตั้ง `DB_ODBC_DRIVER` และ `DB_TRUST_SERVER_CERT=True` ถ้า certificate ของ SQL Server ไม่ผ่านการตรวจ) | Control Panel > ODBC Data Sources > Drivers |
 | NSSM (`nssm` ใน PATH หรือ `C:\Tools\NSSM\nssm.exe`) | `nssm version` |
 | IIS + URL Rewrite + Application Request Routing (ARR) | IIS Manager มีไอคอน URL Rewrite |
 | เครื่องต่อ SQL Server (1433) และ LDAP บัวศรี (389) ได้ | `Test-NetConnection <DB_HOST> -Port 1433` |
@@ -141,5 +141,7 @@ D:\webapp\cms-test\app   (แตก zip ชุดเดียวกัน)   D:\
 | 403 CSRF ตอนกดปุ่ม | `DJANGO_CSRF_TRUSTED_ORIGINS` ไม่ตรงกับที่อยู่ที่เปิด (http/https) |
 | ล็อกอินแล้วเด้งกลับหน้าเข้าสู่ระบบ | เปิดผ่าน http แต่ตั้ง `DJANGO_HTTPS=True` |
 | ล็อกอินบัวศรีไม่ได้ | เครื่องต่อ LDAP ไม่ได้ หรือ `LDAP_*` ใน .env ผิด |
+| ล็อกอินไม่ได้ log มี `IM002 Data source name not found` | เครื่องไม่มี ODBC Driver ชื่อตาม `DB_ODBC_DRIVER` ดูด้วย `Get-OdbcDriver` |
+| ล็อกอินไม่ได้ log มี `certificate chain was issued by an authority that is not trusted` | ใช้ Driver 18 -- ตั้ง `DB_TRUST_SERVER_CERT=True` แล้วรีสตาร์ต service |
 | ถอดรหัส DB_PASSWORD_ENC ไม่ได้ | `.env` คัดลอกมาจากเครื่องอื่น ให้รัน `encrypt_db_password.bat --ask` ใหม่ |
 | log ของแอป | `D:\webapp\cms\app\var\logs\cms.log` |
