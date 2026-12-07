@@ -1,25 +1,27 @@
 <!--
-  Rule ของ IIS URL Rewrite + ARR สำหรับ CMS แบบเดียวกับ royal_web
+  Rule ของ IIS URL Rewrite + ARR สำหรับ CMS
   เพิ่มใน web.config ของเว็บไซต์บนเซิร์ฟเวอร์ ภายใต้ <system.webServer><rewrite><rules>
-  ต่างจาก royal_web: ส่ง path เต็ม /cms/... ไปให้ waitress (ไม่ตัด prefix) เพราะ URLconf ของ CMS
-  รับ prefix เองจาก DJANGO_SCRIPT_NAME=cms ใน .env
-  port 5010/5011 ต้องตรงกับ WAITRESS_PORT ใน .env (5005/5006 เป็นของ royal_web)
+  ตัด prefix /cms ออกก่อนส่งต่อแบบเดียวกับระบบอื่นบน erpcore -- .env ต้องตั้ง
+    DJANGO_SCRIPT_NAME=cms และ DJANGO_PROXY_STRIPS_PREFIX=True
+  (ถ้าอยากส่ง path เต็ม ให้ใช้ url="http://127.0.0.1:5007/cms/{R:1}" และตั้ง DJANGO_PROXY_STRIPS_PREFIX=False)
+  port ต้องตรงกับ WAITRESS_PORT ใน .env (5005/5006 เป็นของ royal_web)
 -->
 <rule name="CMS Reverse Proxy" stopProcessing="true">
-  <match url="^cms(/.*)?$" />
+  <match url="^cms(?:/(.*))?$" />
   <serverVariables>
     <set name="HTTP_X_FORWARDED_PROTO" value="https" replace="true" />
     <set name="HTTP_X_FORWARDED_FOR" value="{REMOTE_ADDR}" replace="true" />
   </serverVariables>
-  <action type="Rewrite" url="http://127.0.0.1:5010/cms{R:1}" appendQueryString="true" />
+  <action type="Rewrite" url="http://127.0.0.1:5007/{R:1}" appendQueryString="true" />
 </rule>
 
-<!-- ระบบทดสอบ (ไม่บังคับ): /cms-test -> 127.0.0.1:5011 (service Python-CMSTest ต่อฐาน DBDEV) .env ใช้ DJANGO_SCRIPT_NAME=cms-test -->
+<!-- ระบบทดสอบ (ไม่บังคับ): /cms-test -> 127.0.0.1:5011 (service Python-CMSTest ต่อฐาน DBDEV)
+     .env ใช้ DJANGO_SCRIPT_NAME=cms-test และ DJANGO_PROXY_STRIPS_PREFIX=True -->
 <rule name="CMS Test Reverse Proxy" stopProcessing="true">
-  <match url="^cms-test(/.*)?$" />
+  <match url="^cms-test(?:/(.*))?$" />
   <serverVariables>
     <set name="HTTP_X_FORWARDED_PROTO" value="https" replace="true" />
     <set name="HTTP_X_FORWARDED_FOR" value="{REMOTE_ADDR}" replace="true" />
   </serverVariables>
-  <action type="Rewrite" url="http://127.0.0.1:5011/cms-test{R:1}" appendQueryString="true" />
+  <action type="Rewrite" url="http://127.0.0.1:5011/{R:1}" appendQueryString="true" />
 </rule>

@@ -86,6 +86,20 @@ class TourDefinitionTests(NoDbTestCase):
                 self.assertIn(page, url_names)
         self.assertGreater(len(pages), 10)
 
+    def test_space_comparison_tour_anchors_exist(self):
+        # ทัวร์หน้าพื้นที่อ้าง id/aria-label เดิมแทน data-tour -- ตรวจว่ายังมีในเทมเพลตของหน้านั้น
+        base = os.path.join(settings.BASE_DIR, 'templates', 'meters')
+        html = ''.join(open(os.path.join(base, *p), encoding='utf-8').read() for p in (
+            ('space_period_comparison.html',),
+            ('partials', 'space_period_comparison.html'),
+            ('partials', 'space_profile_tabs.html'),
+        ))
+        for anchor in ('aria-label="ประเภทข้อมูลพื้นที่"', 'id="comparison-title"',
+                       'aria-label="กรองตามการเปลี่ยนแปลง"', 'id="comparison-search"',
+                       'aria-label="รายการเปรียบเทียบรอบ"'):
+            with self.subTest(anchor=anchor):
+                self.assertIn(anchor, html)
+
 
 class AdminHelpSectionTests(NoDbTestCase):
     def test_permission_section_only_for_admins(self):

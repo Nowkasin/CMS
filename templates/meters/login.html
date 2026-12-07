@@ -42,7 +42,8 @@
   {# ท้าย head ลำดับเดียวกับที่ CDN เคยแทรก style #}
   <link rel="stylesheet" href="{% static 'meters/css/tailwind.css' %}">
 </head>
-<body class="flex min-h-screen items-center justify-center bg-[#e5f1ef] p-4 text-slate-900 sm:p-8" style="font-family: 'Prompt', sans-serif;">
+<body class="flex min-h-screen flex-col bg-[#e5f1ef] text-slate-900" style="font-family: 'Prompt', sans-serif;">
+  <div class="flex flex-1 items-center justify-center p-4 sm:p-8">
   <main class="w-full max-w-[1180px] overflow-hidden rounded-[28px] bg-white shadow-2xl ring-1 ring-slate-900/5 lg:grid lg:grid-cols-[minmax(0,1fr)_clamp(360px,39%,460px)]">
     <section class="flex min-h-[280px] items-center justify-center bg-[#dff1ef] p-4 lg:min-h-0"
              aria-label="ขั้นตอนการบริหารสัญญา">
@@ -113,6 +114,16 @@
       </div>
     </section>
   </main>
+  </div>
+
+  {# footer แบบเดียวกับหน้าล็อกอินของ Incident; ลิงก์ไปเว็บภายนอกจึงเปิดแท็บใหม่ #}
+  <footer class="shrink-0 border-t border-slate-200 bg-white px-4 py-4 text-center text-xs leading-5 text-slate-500">
+    <p>
+      &copy; {% now "Y" %} | SWU | CMS Powered by
+      <a href="https://erp.op.swu.ac.th" target="_blank" rel="noopener noreferrer"
+         class="font-medium text-[#087f78] transition hover:text-[#066a65] hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[#087f78]/40">SWU-ERP Division</a>
+    </p>
+  </footer>
 
   <script>
     (function () {

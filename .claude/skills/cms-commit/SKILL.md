@@ -28,7 +28,8 @@ description: Safe commit-and-push checklist for this CMS project. Use whenever t
    git diff --cached -U0 | grep -iE '^\+.*(ngrok|[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3})' || echo "NO HOSTS"
    ```
    ถ้าเจอ ให้แสดงบรรทัดนั้นให้ผู้ใช้ตัดสินก่อน (ห้ามแสดงค่ารหัสผ่านเต็ม)
-5. **ถ้าแก้ไฟล์ใน `static/`** รัน `./venv/Scripts/python.exe manage.py collectstatic --noinput` แล้วเตือนผู้ใช้ให้ทำแบบเดียวกันบนเครื่อง Production
+5. **ถ้าเพิ่มหรือเปลี่ยน class ใน template/JS/Python** รัน `powershell -ExecutionPolicy Bypass -File tools/build_css.ps1` แล้ว `git add static/meters/css/tailwind.css` (ห้ามใช้ npm แล้ว เพราะเรียงลำดับใน CSS ต่างกัน ไฟล์จะชนกัน)
+   **ถ้าแก้ไฟล์ใน `static/`** รัน `./venv/Scripts/python.exe manage.py collectstatic --noinput` แล้วเตือนผู้ใช้ให้ทำแบบเดียวกันบนเครื่อง Production
 6. **Commit**: ข้อความภาษาอังกฤษ บรรทัดแรกสรุปสั้น ตามด้วยรายการสิ่งที่เปลี่ยน และลงท้ายด้วย
    `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`
 7. **ทดสอบแบบ CI ก่อน push** (จับไฟล์ที่ลืม add / พึ่ง `.env` หรือไฟล์ที่ถูก .gitignore): checkout commit นี้ลงโฟลเดอร์ชั่วคราว ไม่มี `.env` แล้วรันเทสต์ที่นั่น

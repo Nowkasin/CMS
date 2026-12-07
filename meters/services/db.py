@@ -48,4 +48,8 @@ def get_db_connection():
         f"UID={user};"
         f"PWD={{{safe_password}}};"
     )
+    # ODBC Driver 18 เข้ารหัสและตรวจ certificate เป็นค่าเริ่มต้น -- SQL Server ของมหาวิทยาลัยใช้ certificate
+    # ที่ Windows ไม่เชื่อถือ ถ้าเปิดค่านี้การเชื่อมต่อยังเข้ารหัส แต่ไม่ตรวจผู้ออก certificate
+    if config('DB_TRUST_SERVER_CERT', default=False, cast=bool):
+        conn_str += "TrustServerCertificate=yes;"
     return pyodbc.connect(conn_str)

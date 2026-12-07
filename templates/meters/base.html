@@ -56,12 +56,15 @@
       font-size: 0; height: 1px; padding: 0; margin: .5rem .5rem; background: #E5E7EB; }
     html.sidebar-collapsed #sidebarPanel nav > div:first-child > [data-sidebar-heading]:first-child { display: none; }
     html.sidebar-collapsed #sidebarCollapse svg { transform: rotate(180deg); }
+    html.sidebar-collapsed #sidebarFooter { display: none; }
   }
 </style>
 
 {% block extra_css %}{% endblock %}
-{# Tailwind สร้างเป็นไฟล์ในโปรเจกต์ (npm run build:css) ไม่โหลด CDN -- ค่าสี brand อยู่ที่ tailwind.config.js
-   ต้องอยู่ท้าย head เหมือนที่ CDN เคยแทรก style ไว้ท้ายสุด class ของ Tailwind จึงยังทับ CSS ในหน้า (เช่น .wrap) ได้เหมือนเดิม #}
+{% comment %}
+Tailwind สร้างเป็นไฟล์ในโปรเจกต์ (tools\build_css.ps1) ไม่โหลด CDN -- ค่าสี brand อยู่ที่ tailwind.config.js
+   ต้องอยู่ท้าย head เหมือนที่ CDN เคยแทรก style ไว้ท้ายสุด class ของ Tailwind จึงยังทับ CSS ในหน้า (เช่น .wrap) ได้เหมือนเดิม
+{% endcomment %}
 <link rel="stylesheet" href="{% static 'meters/css/tailwind.css' %}">
 </head>
 <body class="min-h-screen bg-slate-50 font-sans text-gray-900" data-page="{{ request.resolver_match.url_name|default:'' }}">
@@ -95,6 +98,16 @@
         <span data-sidebar-label>ย่อเมนู</span>
       </button>
     </div>
+    {# footer เล็กท้ายแถบเมนูแทนแถบเต็มความกว้าง ไม่กินพื้นที่ตาราง/หน้าพิมพ์ -- ซ่อนตอนย่อเมนู (CSS ด้านบน) #}
+    {# จอ lg อยู่กลุ่มเดียวกับปุ่มย่อเมนู (ไม่มีเส้นคั่นซ้อน) px-7 = p-3 + px-4 ของปุ่ม ให้ชิดซ้ายแนวเดียวกับลูกศร « #}
+    {# มือถือไม่มีปุ่มนั้นจึงมีเส้นคั่นเอง #}
+    <footer id="sidebarFooter" class="border-t border-gray-100 px-7 py-3 text-[11px] leading-4 text-gray-400 lg:border-t-0 lg:pt-0">
+      <p>&copy; {% now "Y" %} | SWU | CMS</p>
+      <p>Powered by
+        <a href="https://erp.op.swu.ac.th" target="_blank" rel="noopener noreferrer"
+           class="font-medium text-brand-500 hover:text-brand-600 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">SWU-ERP Division</a>
+      </p>
+    </footer>
   </aside>
   <main class="min-w-0 flex-1">
     <div class="wrap px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8">

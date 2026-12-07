@@ -80,3 +80,33 @@ class OccupancyRulesTests(SimpleTestCase):
         self.assertIsNone(context['trend'][1]['summary'])
         self.assertIn('2569', context['trend'][0]['label'])
         self.assertIn('2570', context['trend'][-1]['label'])
+
+
+class ChartBarGeometryTests(SimpleTestCase):
+    """ป้ายตัวเลขอยู่เหนือแท่งเสมอ และแท่ง 95% แตะเส้นประเป้าหมายพอดี"""
+
+    def test_label_always_above_bar(self):
+        from meters.views.space_dashboard import chart_bar_geometry
+
+        for rate in (0, 50, 80, 86.14, 95, 100):
+            geometry = chart_bar_geometry(rate)
+            self.assertAlmostEqual(geometry['label_y'], geometry['bar_y'] - 7)
+
+    def test_target_rate_meets_target_line(self):
+        from meters.views.space_dashboard import CHART_TARGET_Y, chart_bar_geometry
+
+        self.assertAlmostEqual(chart_bar_geometry(95)['bar_y'], CHART_TARGET_Y)
+
+    def test_label_has_background_halo_over_target_line(self):
+        # ป้ายราว 84-92% ตรงกับเส้นประ -- ต้องมีขอบสีพื้นหลังบังเส้นใต้ตัวเลข
+        from pathlib import Path
+
+        from django.conf import settings
+
+        html = (Path(settings.BASE_DIR) / 'templates/meters/space_dashboard.html').read_text(encoding='utf-8')
+        self.assertIn('paint-order="stroke" class="stroke-slate-50', html)
+
+    def test_empty_month_has_zero_height(self):
+        from meters.views.space_dashboard import chart_bar_geometry
+
+        self.assertEqual(chart_bar_geometry(None)['bar_height'], 0)

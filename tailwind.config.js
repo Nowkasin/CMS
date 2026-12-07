@@ -1,5 +1,5 @@
 // สร้าง static/meters/css/tailwind.css แทน Tailwind Play CDN (เซิร์ฟเวอร์ไม่ต้องพึ่งอินเทอร์เน็ต)
-// สร้างใหม่ทุกครั้งที่เพิ่ม class ใน template/JS/Python:  npm run build:css
+// สร้างใหม่ทุกครั้งที่เพิ่ม class ใน template/JS/Python:  .\tools\build_css.ps1
 // ค่าสีและฟอนต์เดิมเคยอยู่ใน tailwind.config ของ base.html -- แก้ Theme ที่นี่ที่เดียว
 /** @type {import('tailwindcss').Config} */
 module.exports = {

@@ -10,6 +10,8 @@ Django settings สำหรับโปรเจกต์ CMS
 from pathlib import Path
 from decouple import config
 
+from config.url_prefix import url_prefix_settings
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 SECRET_KEY = config('DJANGO_SECRET_KEY')
@@ -19,12 +21,13 @@ CSRF_TRUSTED_ORIGINS = [
     o.strip() for o in config('DJANGO_CSRF_TRUSTED_ORIGINS', default='').split(',') if o.strip()
 ]
 
-# รองรับการวางระบบใต้ URL prefix เช่น https://server.example/cms/
-# URLconf จะรับ prefix นี้โดยตรง จึงใช้ได้ทั้ง runserver และ Web server ที่ส่ง
-# path /cms/... เข้า Django โดยไม่ตัด prefix ออก
-_script_name_value = config('DJANGO_SCRIPT_NAME', default='').strip().strip('/')
-URL_PREFIX = _script_name_value
-SCRIPT_NAME_PREFIX = f'/{_script_name_value}' if _script_name_value else ''
+# รองรับการวางระบบใต้ URL prefix เช่น https://server.example/cms/ -- รายละเอียดสองโหมดอยู่ใน config/url_prefix.py
+# ค่าเริ่มต้น URLconf รับ /cms/... เอง (runserver และ IIS ที่ส่ง path เต็ม)
+# DJANGO_PROXY_STRIPS_PREFIX=True เมื่อ rule ของ IIS ตัด /cms ออกก่อนส่งต่อแบบระบบอื่นบน erpcore
+URL_PREFIX, SCRIPT_NAME_PREFIX, FORCE_SCRIPT_NAME = url_prefix_settings(
+    config('DJANGO_SCRIPT_NAME', default=''),
+    config('DJANGO_PROXY_STRIPS_PREFIX', default=False, cast=bool),
+)
 
 INSTALLED_APPS = [
     'django.contrib.auth',
@@ -135,6 +138,10 @@ SESSION_ENGINE = 'django.contrib.sessions.backends.db'
 SESSION_COOKIE_AGE = 60 * 60 * 2  # 2 ชั่วโมง พอสำหรับทำ wizard ให้จบ
 SESSION_COOKIE_PATH = f'{SCRIPT_NAME_PREFIX}/' if SCRIPT_NAME_PREFIX else '/'
 CSRF_COOKIE_PATH = SESSION_COOKIE_PATH
+# ตั้งชื่อ cookie ของ CMS เอง (แบบเดียวกับ incd_* ของ Incident) ให้แยกจากระบบ Django อื่นบนโดเมนเดียวกัน
+# ดูใน F12 ได้ว่าเป็นของระบบไหน -- เปลี่ยนชื่อแล้วผู้ใช้ที่ล็อกอินค้างอยู่ต้องล็อกอินใหม่หนึ่งครั้ง
+SESSION_COOKIE_NAME = config('DJANGO_SESSION_COOKIE_NAME', default='cms_sessionid')
+CSRF_COOKIE_NAME = config('DJANGO_CSRF_COOKIE_NAME', default='cms_csrftoken')
 
 # -----------------------------------------------------------------------
 # ความปลอดภัยเมื่อเปิดใช้ผ่าน HTTPS (Production)
