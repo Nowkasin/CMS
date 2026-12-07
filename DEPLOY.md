@@ -15,7 +15,9 @@ D:\webapp\cms\
 ต่างจาก royal_web:
 - ข้อมูลธุรกิจอยู่ใน SQL Server `SWU_contract` เดิม ไม่มี `migrate_royal` และสคริปต์ deploy ไม่แตะ SQL Server เลย
 - `db.sqlite3` เก็บแค่ผู้ใช้ Django และ session (ผู้ใช้ถูกสร้างใหม่ตอนล็อกอินผ่าน LDAP) **ไม่ต้องคัดลอกจากเครื่องพัฒนา** ให้ `migrate` สร้างใหม่บนเซิร์ฟเวอร์
-- IIS ส่ง path เต็ม `/cms/...` ให้ waitress (ไม่ตัด prefix) เพราะ URLconf ของ CMS รับ prefix เองจาก `DJANGO_SCRIPT_NAME`
+- rule ของ IIS ใช้ได้สองแบบ ต้องตั้ง `.env` ให้ตรงกับ rule
+  - ตัด prefix แบบระบบอื่นบน erpcore (`url="http://127.0.0.1:<port>/{R:1}"`) → ตั้ง `DJANGO_PROXY_STRIPS_PREFIX=True`
+  - ส่ง path เต็ม `/cms/...` (`url="http://127.0.0.1:<port>/cms{R:1}"`) → ไม่ต้องตั้ง (ค่าเริ่มต้น False)
 - port 5010 (ระบบทดสอบ 5011) เพราะ 5005/5006 เป็นของ royal_web
 - zip สร้างด้วย `git archive` จึงมีเฉพาะไฟล์ที่ commit แล้ว ต้อง commit ก่อน publish ทุกครั้ง
 
@@ -135,7 +137,8 @@ D:\webapp\cms-test\app   (แตก zip ชุดเดียวกัน)   D:\
 | อาการ | ดูที่ |
 |---|---|
 | 502 | service หยุด: `nssm status Python-CMS` และ `D:\webapp\cms\logs\waitress-stderr.log` |
-| 404 ทุกหน้า | `DJANGO_SCRIPT_NAME` ไม่ตรงกับ path ใน rule IIS หรือ rule ตัด `/cms` ออก |
+| 404 ทุกหน้า | `DJANGO_SCRIPT_NAME` ไม่ตรงกับ path ใน rule IIS |
+| ERR_TOO_MANY_REDIRECTS | rule ของ IIS ตัด `/cms` ออกแต่ `.env` ไม่ได้ตั้ง `DJANGO_PROXY_STRIPS_PREFIX=True` (หรือกลับกัน) แก้แล้วรีสตาร์ท service และลบ cookie |
 | หน้าเว็บไม่มีสี/ฟอนต์ | ยังไม่ได้ `collectstatic` |
 | 400 Bad Request | ชื่อเซิร์ฟเวอร์ไม่อยู่ใน `DJANGO_ALLOWED_HOSTS` |
 | 403 CSRF ตอนกดปุ่ม | `DJANGO_CSRF_TRUSTED_ORIGINS` ไม่ตรงกับที่อยู่ที่เปิด (http/https) |

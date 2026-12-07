@@ -12,7 +12,7 @@
 
 | ส่วน | หน้าที่ | แหล่งอ้างอิง |
 | --- | --- | --- |
-| URL และ prefix | ผูกเส้นทางตาม URL_PREFIX ที่ได้จาก DJANGO_SCRIPT_NAME | [config/urls.py](../config/urls.py), [meters/urls.py](../meters/urls.py) |
+| URL และ prefix | ผูกเส้นทางตาม URL_PREFIX ที่ได้จาก DJANGO_SCRIPT_NAME ถ้า IIS ตัด prefix ออก (DJANGO_PROXY_STRIPS_PREFIX=True) ใช้ FORCE_SCRIPT_NAME แทน | [config/url_prefix.py](../config/url_prefix.py), [config/urls.py](../config/urls.py), [meters/urls.py](../meters/urls.py) |
 | Authentication | ตรวจ Buasri LDAP และเชื่อมตัวตนกับ K2 | [auth_backend.py](../meters/auth_backend.py) |
 | สิทธิ์ | ตรวจเมนูและดึงสิทธิ์ใหม่เป็นระยะ | [permissions.py](../meters/permissions.py), [permission_middleware.py](../meters/permission_middleware.py) |
 | Views | รับ Request ตรวจ Input เรียก Service ส่ง Context | [views](../meters/views) |

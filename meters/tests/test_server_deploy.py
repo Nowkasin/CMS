@@ -38,6 +38,67 @@ class CookieNameTests(SimpleTestCase):
         self.assertNotIn('csrftoken', response.cookies)
 
 
+class UrlPrefixSettingsTests(SimpleTestCase):
+    """สองโหมดของ IIS: ส่ง path เต็ม /cms/... (ค่าเริ่มต้น) หรือตัด prefix ออกแบบระบบอื่นบน erpcore"""
+
+    def test_full_path_mode_is_default(self):
+        from config.url_prefix import url_prefix_settings
+
+        self.assertEqual(url_prefix_settings('/cms', False), ('cms', '/cms', None))
+        self.assertEqual(url_prefix_settings('cms/', False), ('cms', '/cms', None))
+
+    def test_stripped_mode_uses_force_script_name(self):
+        from config.url_prefix import url_prefix_settings
+
+        self.assertEqual(url_prefix_settings('/cms', True), ('', '/cms', '/cms'))
+
+    def test_no_prefix_ignores_strip_flag(self):
+        from config.url_prefix import url_prefix_settings
+
+        self.assertEqual(url_prefix_settings('', True), ('', '', None))
+        self.assertEqual(url_prefix_settings('/', False), ('', '', None))
+
+
+class StrippedPrefixRequestTests(SimpleTestCase):
+    """IIS ส่ง /login/ มา (ตัด /cms แล้ว) -- หน้าต้องเปิดได้ และ redirect ต้องกลับไปที่ /cms/... ไม่วน"""
+
+    def _get(self, path):
+        # เรียก WSGIHandler ตัวจริงที่ waitress ใช้ (test client ของ Django ไม่ตั้ง script prefix จาก FORCE_SCRIPT_NAME)
+        from wsgiref.util import setup_testing_defaults
+
+        from django.core.handlers.wsgi import WSGIHandler
+        from django.urls import set_script_prefix
+
+        environ = {'PATH_INFO': path, 'HTTP_HOST': 'localhost'}
+        setup_testing_defaults(environ)
+        status = {}
+
+        def start_response(code, headers, exc_info=None):
+            status['code'] = int(code.split()[0])
+            status['headers'] = dict(headers)
+
+        try:
+            body = b''.join(WSGIHandler()(environ, start_response)).decode()
+        finally:
+            set_script_prefix('/')
+        return status['code'], status['headers'], body
+
+    def test_login_page_and_redirect_keep_prefix(self):
+        from django.test import override_settings
+
+        with override_settings(FORCE_SCRIPT_NAME='/cms', STATIC_URL='/cms/static/'):
+            login_code, _, login_body = self._get('/login/')
+            home_code, home_headers, _ = self._get('/')
+            _, unknown_headers, _ = self._get('/no-such-page/')
+        self.assertEqual(login_code, 200)
+        self.assertIn('action="/cms/login/"', login_body)
+        self.assertIn('/cms/static/meters/css/tailwind.css', login_body)
+        self.assertEqual(home_code, 302)
+        self.assertTrue(home_headers['Location'].startswith('/cms/login/'))
+        # URL ที่ไม่มีอยู่จริงพาไปหน้าล็อกอินครั้งเดียว และหน้าล็อกอินตอบ 200 จึงไม่วน
+        self.assertTrue(unknown_headers['Location'].startswith('/cms/login/'))
+
+
 class TrustServerCertTests(SimpleTestCase):
     """ODBC Driver 18 ต้องเปิด TrustServerCertificate เมื่อ certificate ของ SQL Server ไม่ผ่านการตรวจ"""
 
