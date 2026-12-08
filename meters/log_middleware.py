@@ -396,6 +396,14 @@ def _permission_build(request, kwargs, before, response):
             'detail': '\n'.join(lines)}
 
 
+def _announce_build(request, kwargs, before, response):
+    """ตั้ง/ยกเลิกประกาศปิดปรับปรุง -- view ฝากสรุปไว้เมื่อทำสำเร็จ (ยกเลิกตอนไม่มีประกาศไม่ลง)"""
+    text = _result(request).get('announce')
+    if not text or not _is_redirect(response):
+        return None
+    return {'action': activity.ACTION_ANNOUNCE_SAVE, 'ref_text': text[:200], 'detail': text}
+
+
 # --------------------------------------------------------------------------
 # POST ที่ไม่อยู่ในตารางลงทะเบียน -> ลงเป็น "การดำเนินการอื่น" (กันเมนูใหม่หลุดเงียบ)
 # --------------------------------------------------------------------------
@@ -441,6 +449,7 @@ REGISTRY = {
     'view_as_stop':   {'methods': ('POST',), 'before': None, 'build': _view_as_build},
     'ct_master': {'methods': ('POST',), 'before': None, 'build': _ct_master_build},
     'group_permissions': {'methods': ('POST',), 'before': None, 'build': _permission_build},
+    'maintenance_announce': {'methods': ('POST',), 'before': None, 'build': _announce_build},
 }
 FALLBACK = {'methods': ('POST',), 'before': None, 'build': _fallback_build}
 

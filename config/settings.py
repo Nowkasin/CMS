@@ -65,6 +65,7 @@ TEMPLATES = [
                 'django.contrib.auth.context_processors.auth',
                 'meters.context_processors.cms_ui',
                 'meters.context_processors.cms_environment',
+                'meters.context_processors.cms_announcement',
             ],
         },
     },
@@ -259,6 +260,11 @@ CMS_ADMIN_GROUP_IDS = [
     g.strip().upper() for g in config(
         'CMS_ADMIN_GROUP_IDS', default='9B148353-6383-40D7-B3B8-F04FC8C5A4C5',
     ).split(',') if g.strip()
+]
+
+# รหัสหน่วยงาน (CUR_DEPT_CD ใน v_sarabun_ess_Person) ที่ผู้ดูแลระบบตั้งประกาศปิดปรับปรุงได้ -- 5029 = ฝ่ายบริหารข้อมูลทรัพยากร
+CMS_ANNOUNCE_DEPT_CODES = [
+    c.strip() for c in config('CMS_ANNOUNCE_DEPT_CODES', default='5029').split(',') if c.strip()
 ]
 
 LDAP_SERVER_URI = config('LDAP_SERVER_URI', default='')

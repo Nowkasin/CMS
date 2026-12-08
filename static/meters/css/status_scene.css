@@ -18,7 +18,7 @@
 /* แถบ letterbox -- เลื่อนปิดเข้ามาตอนเปิดหน้า เหมือนเริ่มฉาก */
 .cine::before, .cine::after {
   content: ""; position: absolute; left: 0; right: 0; z-index: 3; height: 22px; background: #000;
-  animation: cine-bars 1.2s cubic-bezier(.2, .7, .2, 1) both;
+  animation: cine-bars .8s cubic-bezier(.2, .7, .2, 1) both;
 }
 .cine::before { top: 0; transform-origin: top; }
 .cine::after { bottom: 0; transform-origin: bottom; }
@@ -28,7 +28,7 @@
   /* ขอบสว่างบาง ๆ + เงาตกลงพื้น ให้วัตถุลอยออกจากฉากมืด */
   filter: drop-shadow(0 0 1px rgb(209 245 230 / .55)) drop-shadow(0 8px 14px rgb(0 0 0 / .5));
   transform-origin: 50% 55%;
-  animation: cine-in 1.6s ease-out both, cine-push 22s ease-in-out 1.6s infinite alternate;
+  animation: cine-in .8s ease-out both, cine-push 22s ease-in-out .8s infinite alternate;
 }
 
 /* ลำแสงเฉียงจากมุมบน แกว่งช้า ๆ */
@@ -53,7 +53,8 @@
 }
 
 @keyframes cine-bars { from { transform: scaleY(0); } to { transform: scaleY(1); } }
-@keyframes cine-in { from { opacity: 0; transform: scale(1.08); } to { opacity: 1; transform: scale(1); } }
+/* ไม่เริ่มจาก 0 -- หน้า 503 รีเฟรชเองเป็นระยะ และถ้า animation ค้าง ภาพยังมองเห็น */
+@keyframes cine-in { from { opacity: .35; transform: scale(1.04); } to { opacity: 1; transform: scale(1); } }
 @keyframes cine-push { from { transform: scale(1); } to { transform: scale(1.06) translateY(-1.5%); } }
 @keyframes cine-beam { 0%, 100% { transform: rotate(-16deg); opacity: .85; } 50% { transform: rotate(-11deg); opacity: 1; } }
 @keyframes cine-grain {

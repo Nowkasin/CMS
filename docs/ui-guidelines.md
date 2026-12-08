@@ -18,7 +18,7 @@
 - เมนูแม่ใช้ details/summary และเปิดอัตโนมัติเมื่ออยู่ในหน้าย่อย
 - ปุ่มย่อ Sidebar ใช้ sidebar.js และ localStorage key cms.sidebarCollapsed
 - Footer "© ปี | SWU | CMS Powered by SWU-ERP Division": หน้าล็อกอินเป็นแถบเต็มความกว้างท้ายหน้า (แบบ Incident) หน้าภายในเป็นข้อความเล็กชิดซ้ายแนวเดียวกับลูกศรปุ่มย่อเมนูใน base.html (#sidebarFooter ซ่อนตอนย่อเมนู) ไม่ใส่แถบ footer ท้ายเนื้อหาเพื่อไม่กินพื้นที่ตารางและหน้าพิมพ์
-- หน้าเฉพาะผู้ดูแลระบบ (สิทธิ์เมนูตามกลุ่ม, ดูในมุมมองกลุ่ม) ไม่อยู่ใน Sidebar เปิดจากป้ายทอง "ผู้ดูแลระบบ" บนแถบบน (details/summary ปิดเมื่อคลิกที่อื่นหรือกด Esc ใน ui.js)
+- หน้าเฉพาะผู้ดูแลระบบ (สิทธิ์เมนูตามกลุ่ม, ดูในมุมมองกลุ่ม, ประกาศปิดปรับปรุง) ไม่อยู่ใน Sidebar เปิดจากป้ายทอง "ผู้ดูแลระบบ" บนแถบบน (details/summary ปิดเมื่อคลิกที่อื่นหรือกด Esc ใน ui.js)
 - ปุ่มกลับขึ้นด้านบน (#backToTop ใน base.html + back_to_top.js) มีทุกหน้าภายใน โผล่เมื่อเลื่อนลงเกิน 400px และยกตัวเหนือแถบคำสั่งลอย (class sticky + bottom-*) เอง หน้าใหม่ที่มีแถบลอยใช้ class แบบเดิมก็พอ ไม่ต้องติดป้ายเพิ่ม
 - Login กับหน้า Maintenance 503 เป็น Standalone; หน้าภายในใช้ header/sidebar ตาม base
 
@@ -184,8 +184,16 @@ Dashboard ใช้หัวหน้าไล่สี brand พร้อมข
 | Login ผ่านแต่ไม่มีเมนู | no_permission.html แยกจาก 404 |
 | บันทึกในโหมดจำลองสิทธิ์ | view_as_readonly.html |
 | ปิดปรับปรุง | 503.html Standalone ไม่ใช้ฐานข้อมูล/Session เพื่อสร้างหน้า |
+| ประกาศปิดปรับปรุงล่วงหน้า | partials/maintenance_announce.html ใน base และหน้าล็อกอิน: amber ปิดได้ (3 วันก่อน) → orange ปิดไม่ได้ (2 ชั่วโมงสุดท้าย) role="status" ข้อความวันเวลาสร้างจากระบบ |
 | บันทึกสำเร็จ | ข้อความ brand อ่อนพร้อม role="status" ตามความเหมาะสม |
 | Input/ระบบผิดพลาด | ข้อความอ่านเข้าใจพร้อม role="alert" ไม่แสดง exception ดิบ |
+
+ภาพประกอบของ 503, 404 และ no_permission ใช้ฉากแบบภาพยนตร์ (Night film) ร่วมกันจาก `static/meters/css/status_scene.css` โครงคือ `<div class="cine"><svg class="cine-art" aria-hidden="true">…</svg><span class="cine-beam"></span><span class="cine-grain"></span></div>` (404 และ no_permission ได้กรอบนี้จาก `status_page.html` แล้ว ใส่เฉพาะ `<svg>` ใน block `status_art`)
+
+- ฉากมืดอยู่ในกรอบภาพเท่านั้น หัวการ์ด ข้อความ และปุ่มยังเป็นพื้นขาวตามมาตรฐาน ภาพเป็นของตกแต่ง ความหมายต้องอยู่ในข้อความเสมอ
+- วัตถุในภาพใช้สีเดิมของระบบ (brand, sky = น้ำ, amber/orange = ไฟ) เส้นหรือข้อความในภาพที่ต้องเห็นบนพื้นมืดใช้ `#0C8F5E` หรือ `#D1F5E6` แทน `brand-500`
+- ภาพเคลื่อนไหวที่กะพริบต้องไม่เกิน 3 ครั้งต่อวินาที (WCAG 2.3.1) และทุก animation ต้องหยุดเมื่อเครื่องตั้ง `prefers-reduced-motion`
+- `status_scene.css` เป็น CSS ล้วน ห้ามโหลดอะไรจากภายนอก เพราะหน้า 503 ต้องแสดงได้ขณะระบบมีปัญหา
 
 ## 9. Component ที่มีแล้วกับสิ่งที่ยังไม่รวมศูนย์
 

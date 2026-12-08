@@ -68,16 +68,20 @@
       {# สีทองไล่เฉด + มงกุฎ = ผู้ดูแลระบบ (ผู้ใช้ขอให้ดูหรูหรา) -- ตั้งใจให้ต่างจากป้าย DEV ที่เป็นส้มทึบ #}
       {# กดป้ายเปิดเมนูผู้ดูแลระบบ (details/summary ใช้ได้แม้ไม่มี JS) -- ไม่อยู่ในแถบเมนูด้านข้างตามที่ผู้ใช้กำหนด #}
       <details class="relative inline-block text-left" data-admin-menu>
-        <summary class="inline-flex cursor-pointer list-none items-center gap-1 whitespace-nowrap rounded-full bg-gradient-to-r from-amber-300 via-yellow-100 to-amber-400 px-2 text-[11px] font-bold leading-[18px] tracking-wide text-amber-900 shadow-sm ring-1 ring-amber-500/60 transition hover:brightness-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-600 [&::-webkit-details-marker]:hidden" title="เมนูผู้ดูแลระบบ" aria-label="เมนูผู้ดูแลระบบ" data-role-badge>
+        <summary class="relative inline-flex cursor-pointer list-none items-center gap-1 overflow-hidden whitespace-nowrap rounded-full bg-gradient-to-r from-amber-300 via-yellow-100 to-amber-400 px-2 text-[11px] font-bold leading-[18px] tracking-wide text-amber-900 shadow-sm ring-1 ring-amber-500/60 transition hover:brightness-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-600 [&::-webkit-details-marker]:hidden" title="เมนูผู้ดูแลระบบ" aria-label="เมนูผู้ดูแลระบบ" data-role-badge>
           <svg class="hidden h-3 w-3 text-amber-700 sm:block" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <path d="M3 7.5l4.5 3.75L12 4.5l4.5 6.75L21 7.5l-1.875 10.5H4.875L3 7.5zM4.875 19.5h14.25v1.5H4.875z"/>
-          </svg><span class="sm:hidden">Admin</span><span class="hidden sm:inline">ผู้ดูแลระบบ</span><span aria-hidden="true">▾</span>
+          </svg><span class="pointer-events-none absolute inset-y-0 -left-1/3 w-1/3 bg-gradient-to-r from-transparent via-white/80 to-transparent animate-shine motion-reduce:hidden" aria-hidden="true"></span><span class="sm:hidden">Admin</span><span class="hidden sm:inline">ผู้ดูแลระบบ</span><span aria-hidden="true">▾</span>
         </summary>
         <div class="absolute right-0 z-50 mt-2 w-56 overflow-hidden rounded-xl border border-gray-200 bg-white py-1 text-sm font-normal shadow-lg">
           <a href="{% url 'group_permissions' %}" class="block px-4 py-2.5 text-gray-700 hover:bg-brand-50 hover:text-brand-700">
             สิทธิ์เมนูตามกลุ่ม<span class="block text-xs text-gray-400">ให้/ถอนสิทธิ์เมนูของกลุ่ม K2</span></a>
           <a href="{% url 'view_as' %}" class="block border-t border-gray-100 px-4 py-2.5 text-gray-700 hover:bg-brand-50 hover:text-brand-700">
             ดูในมุมมองกลุ่ม<span class="block text-xs text-gray-400">ตรวจว่ากลุ่มอื่นเห็นเมนูอะไร</span></a>
+          {% if cms_can_announce %}
+          <a href="{% url 'maintenance_announce' %}" class="block border-t border-gray-100 px-4 py-2.5 text-gray-700 hover:bg-brand-50 hover:text-brand-700">
+            ประกาศปิดปรับปรุง<span class="block text-xs text-gray-400">แจ้งผู้ใช้ล่วงหน้าก่อนปิดระบบ</span></a>
+          {% endif %}
         </div>
       </details>
       {% else %}

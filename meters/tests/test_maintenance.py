@@ -2,16 +2,21 @@ import io
 import json
 import os
 import tempfile
+from unittest import mock
 
-from django.core.management import call_command
+from django.core.management import CommandError, call_command
 from django.http import HttpResponse
+from django.template.loader import render_to_string
 from django.test import RequestFactory, override_settings
 
 from meters.maintenance import (
     BYPASS_COOKIE,
     BYPASS_PARAM,
     MaintenanceModeMiddleware,
+    announce_file_path,
+    announcement,
     maintenance_state,
+    parse_announce_time,
 )
 
 from .helpers import NoDbTestCase
@@ -171,3 +176,83 @@ class StatusPagesTests(NoDbTestCase):
                 self.assertIn('href="https://erpcore.swu.ac.th/incd/login/"', body)
                 self.assertIn('class="sp-float', body)
                 self.assertEqual(body.count('prefers-reduced-motion'), 2)   # โครงกลาง + ภาพเฉพาะหน้า
+
+
+class AnnouncementTests(NoDbTestCase):
+    """ประกาศปิดปรับปรุงล่วงหน้า -- ไฟล์ข้างไฟล์ธง แสดงแถบเฉพาะช่วง ANNOUNCE_DAYS ก่อนเวลาเริ่ม"""
+
+    START = '2099-12-14 08:00'
+    END = '2099-12-14 12:00'
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        override = override_settings(CMS_MAINTENANCE_FLAG_FILE=os.path.join(tmp.name, 'maintenance.json'))
+        override.enable()
+        self.addCleanup(override.disable)
+
+    def command(self, *args):
+        out = io.StringIO()
+        call_command('maintenance', 'announce', *args, stdout=out)
+        return out.getvalue()
+
+    def at(self, text):
+        return parse_announce_time(text)
+
+    def test_nothing_without_file(self):
+        self.assertIsNone(announcement())
+
+    def test_shown_only_in_window(self):
+        self.command(self.START, self.END, '--message', 'ย้ายเซิร์ฟเวอร์')
+        self.assertIsNone(announcement(now=self.at('2099-12-10 08:00')))  # ก่อน 3 วัน
+        notice = announcement(now=self.at('2099-12-12 09:00'))
+        self.assertFalse(notice['urgent'])
+        self.assertEqual(notice['when'], 'วันจันทร์ที่ 14 ธันวาคม 2642 เวลา 08:00–12:00 น.')
+        self.assertEqual(notice['message'], 'ย้ายเซิร์ฟเวอร์')
+        urgent = announcement(now=self.at('2099-12-14 07:15'))
+        self.assertTrue(urgent['urgent'])
+        self.assertEqual(urgent['time_left'], '45 นาที')
+        self.assertEqual(announcement(now=self.at('2099-12-14 06:00'))['time_left'], '2 ชั่วโมง')
+        self.assertIsNone(announcement(now=self.at('2099-12-14 08:00')))  # ถึงเวลาแล้ว หน้า 503 ทำหน้าที่ต่อ
+
+    def test_end_on_another_day_shows_its_date(self):
+        self.command(self.START, '2099-12-15 06:00')
+        self.assertIn('–15 ธันวาคม 2642 06:00 น.', announcement(now=self.at('2099-12-13 09:00'))['when'])
+
+    def test_off_removes(self):
+        self.command(self.START, self.END)
+        self.command('off')
+        self.assertIsNone(announcement(now=self.at('2099-12-13 09:00')))
+
+    def test_rejects_bad_input(self):
+        for args in (
+            [self.START],
+            ['14/12/2569 08:00', self.END],
+            [self.END, self.START],
+            ['2000-01-01 08:00', '2000-01-01 09:00'],
+            [self.START, self.END, '--message', 'x' * 501],
+        ):
+            with self.subTest(args=args), self.assertRaises(CommandError):
+                self.command(*args)
+        self.assertIsNone(announcement(now=self.at('2099-12-13 09:00')))
+
+    def test_broken_file_is_ignored(self):
+        announce_file_path().write_text('{not json', encoding='utf-8')
+        self.assertIsNone(announcement())
+
+    def test_banner_renders_and_escapes_message(self):
+        self.command(self.START, self.END, '--message', '<b>ย้ายเครื่อง</b>')
+        with mock.patch('meters.maintenance.timezone.now', return_value=self.at('2099-12-12 09:00')):
+            html = render_to_string('meters/partials/maintenance_announce.html',
+                                    {'cms_announcement': announcement()})
+        self.assertIn('แจ้งปิดปรับปรุงระบบ วันจันทร์ที่ 14 ธันวาคม 2642', html)
+        self.assertIn('&lt;b&gt;ย้ายเครื่อง&lt;/b&gt;', html)
+        self.assertIn('data-announce-dismissible', html)
+        self.assertIn('aria-label="ปิดประกาศ"', html)
+
+    def test_login_page_shows_banner(self):
+        self.command(self.START, self.END)
+        with mock.patch('meters.maintenance.timezone.now', return_value=self.at('2099-12-14 07:00')):
+            html = self.client.get('/login/').content.decode()
+        self.assertIn('อีก 1 ชั่วโมง ระบบจะปิดปรับปรุง', html)
+        self.assertNotIn('data-announce-dismissible', html)

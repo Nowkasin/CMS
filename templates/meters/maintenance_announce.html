@@ -1,0 +1,68 @@
+{% extends "meters/base.html" %}
+{% comment %}
+  ประกาศปิดปรับปรุงล่วงหน้า (views/maintenance_announce.py) -- ผู้ดูแลระบบหน่วยงาน CMS_ANNOUNCE_DEPT_CODES เท่านั้น
+  ช่องเวลาใช้ datetime-local (ส่งค่า YYYY-MM-DDTHH:MM) ตรวจซ้ำฝั่งเซิร์ฟเวอร์ใน meters/maintenance.py
+{% endcomment %}
+
+{% block title %}ประกาศปิดปรับปรุง{% endblock %}
+
+{% block content %}
+<div class="mx-auto w-full max-w-3xl">
+  <h1 class="text-xl font-bold tracking-tight text-gray-900 sm:text-3xl">ประกาศปิดปรับปรุง</h1>
+  <p class="mt-1 text-sm text-gray-500">แจ้งผู้ใช้ทุกคนล่วงหน้า แถบประกาศขึ้นทุกหน้า {{ announce_days }} วันก่อนเวลาเริ่ม และหายเองเมื่อถึงเวลา</p>
+  <p class="mt-1 text-sm text-gray-500">ประกาศอย่างเดียวไม่ได้ปิดระบบ ถึงเวลาแล้วต้องให้ผู้ดูแลเซิร์ฟเวอร์ปิดระบบด้วย <span class="text-xs text-gray-400">(คำสั่ง <code class="rounded bg-gray-100 px-1">manage.py maintenance on</code>)</span></p>
+
+  {% if saved %}<div class="mt-4 rounded-lg border border-brand-100 bg-brand-50 px-4 py-3 text-sm text-brand-700" role="status">บันทึกประกาศแล้ว</div>{% endif %}
+  {% if cleared %}<div class="mt-4 rounded-lg border border-brand-100 bg-brand-50 px-4 py-3 text-sm text-brand-700" role="status">ยกเลิกประกาศแล้ว</div>{% endif %}
+  {% if error %}<div class="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">{{ error }}</div>{% endif %}
+
+  <section class="mt-5 rounded-xl border border-gray-200 bg-white p-4 shadow-sm sm:p-5" aria-labelledby="announceStateTitle">
+    <h2 id="announceStateTitle" class="text-sm font-semibold text-gray-900">ประกาศตอนนี้</h2>
+    {% if stored %}
+      <p class="mt-1 text-sm text-gray-600">
+        {% if showing_now %}<span class="font-medium text-amber-700">กำลังแสดงแก่ผู้ใช้</span>{% else %}<span class="font-medium text-gray-700">ตั้งไว้แล้ว</span> เริ่มแสดง {{ shown_from }} น.{% endif %}
+      </p>
+      <p class="mb-2 mt-3 text-xs font-medium text-gray-500">ตัวอย่างแถบที่ผู้ใช้จะเห็น · ก่อนเริ่ม {{ announce_days }} วัน (ผู้ใช้กดปิดแถบได้)</p>
+      {% include "meters/partials/maintenance_announce.html" with cms_announcement=preview_banner preview=True %}
+      <p class="mb-2 text-xs font-medium text-gray-500">{{ urgent_hours }} ชั่วโมงสุดท้ายก่อนเริ่ม (ผู้ใช้ปิดแถบไม่ได้)</p>
+      {% include "meters/partials/maintenance_announce.html" with cms_announcement=preview_urgent preview=True %}
+      <form method="post" class="mt-1" data-confirm-submit
+            data-confirm-title="ยกเลิกประกาศ?" data-confirm-message="แถบประกาศจะหายจากทุกหน้าทันที" data-confirm-yes="ยกเลิกประกาศ">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="clear">
+        <button type="submit" class="w-full rounded-lg border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-red-600 hover:bg-red-50 sm:w-auto">ยกเลิกประกาศ</button>
+      </form>
+    {% else %}
+      <p class="mt-1 text-sm text-gray-500">ยังไม่มีประกาศ</p>
+    {% endif %}
+  </section>
+
+  <form method="post" class="mt-4 rounded-xl border border-gray-200 bg-white p-4 shadow-sm sm:p-5">
+    {% csrf_token %}
+    <h2 class="text-sm font-semibold text-gray-900">{% if stored %}แก้ประกาศ{% else %}ตั้งประกาศใหม่{% endif %}</h2>
+    <div class="mt-3 grid gap-4 sm:grid-cols-2">
+      <div>
+        <label for="announceStart" class="mb-1 block text-xs font-medium text-gray-500">เริ่มปิดปรับปรุง</label>
+        <input id="announceStart" name="start" type="datetime-local" value="{{ start_value }}" min="{{ min_value }}" required
+               class="w-full rounded-lg border border-gray-200 px-3 py-2 text-base focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-200 sm:text-sm">
+        <p class="mt-1 min-h-[1rem] text-xs text-brand-700" data-thai-date-for="announceStart" aria-live="polite"></p>
+      </div>
+      <div>
+        <label for="announceEnd" class="mb-1 block text-xs font-medium text-gray-500">คาดว่าจะเปิดระบบ</label>
+        <input id="announceEnd" name="end" type="datetime-local" value="{{ end_value }}" min="{{ min_value }}" required
+               class="w-full rounded-lg border border-gray-200 px-3 py-2 text-base focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-200 sm:text-sm">
+        <p class="mt-1 min-h-[1rem] text-xs text-brand-700" data-thai-date-for="announceEnd" aria-live="polite"></p>
+      </div>
+    </div>
+    {# ระยะเวลาปิด -- ช่องเวลาของเบราว์เซอร์แสดงแบบ ค.ศ./AM-PM ช่วยจับกรณีเลือกวันหรือช่วงเวลาผิด (ui.js) #}
+    <p class="mt-2 min-h-[1.25rem] text-sm font-medium text-gray-700" data-duration-from="announceStart" data-duration-to="announceEnd" aria-live="polite"></p>
+    <div class="mt-3">
+      <label for="announceMessage" class="mb-1 block text-xs font-medium text-gray-500">ข้อความเพิ่มเติม (ไม่บังคับ)</label>
+      <textarea id="announceMessage" name="message" rows="2" maxlength="500" placeholder="ย้ายเซิร์ฟเวอร์ไปห้องใหม่"
+                class="w-full rounded-lg border border-gray-200 px-3 py-2 text-base focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-200 sm:text-sm">{{ message_value }}</textarea>
+      <p class="mt-1 text-xs text-gray-400">วันเวลาและคำเตือนให้บันทึกงานระบบเขียนให้เอง ช่องนี้ใส่เฉพาะสิ่งที่อยากแจ้งเพิ่ม</p>
+    </div>
+    <button type="submit" class="mt-4 w-full rounded-lg bg-brand-500 px-5 py-2 text-sm font-semibold text-white hover:bg-brand-600 sm:w-auto">บันทึกประกาศ</button>
+  </form>
+</div>
+{% endblock %}

@@ -45,7 +45,8 @@ def fetch_user_access(buasri_id):
                 person.PERSON_ID,
                 person.FOA_TH,
                 person.PERSON_FNAME_TH,
-                person.PERSON_LNAME_TH
+                person.PERSON_LNAME_TH,
+                person.CUR_DEPT_CD
             FROM [EMPLOYEE].[SAP_FI].[dbo].[v_sarabun_ess_Person] AS person
             WHERE person.BUASRI_ID COLLATE SQL_Latin1_General_CP1_CI_AS = ?
             """,
@@ -63,6 +64,8 @@ def fetch_user_access(buasri_id):
 
         person_id = person_ids.pop()
         person_row = person_rows[0]
+        # รหัสหน่วยงานปัจจุบัน (เช่น 5029 = ฝ่ายบริหารข้อมูลทรัพยากร) ใช้จำกัดหน้าประกาศปิดปรับปรุง
+        dept_code = str(person_row[4] or '').strip()
         title = str(person_row[1] or '').strip()
         first_name = str(person_row[2] or '').strip()
         last_name = str(person_row[3] or '').strip()
@@ -134,6 +137,7 @@ def fetch_user_access(buasri_id):
         return {
             'person_id': person_id,
             'display_name': display_name or buasri_id,
+            'dept_code': dept_code,
             'groups': groups,
             'has_cms_access': any(
                 row[0] == row[6] for row in menu_rows

@@ -81,4 +81,5 @@ urlpatterns = [
     path('admin/view-as/start/', views.view_as_start, name='view_as_start'),
     path('admin/view-as/stop/', views.view_as_stop, name='view_as_stop'),
     path('admin/permissions/', views.group_permissions, name='group_permissions'),
+    path('admin/announce/', views.maintenance_announce, name='maintenance_announce'),
 ]

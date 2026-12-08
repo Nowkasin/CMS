@@ -10,7 +10,7 @@ def cms_ui(request):
     }
 from django.conf import settings
 
-from .permissions import VIEW_AS_KEY, is_cms_admin
+from .permissions import VIEW_AS_KEY, can_announce, is_cms_admin
 
 
 def cms_environment(request):
@@ -29,6 +29,13 @@ def cms_environment(request):
     return {
         'cms_environment': getattr(settings, 'CMS_ENVIRONMENT', ''),
         'cms_is_admin': is_cms_admin(session),
+        'cms_can_announce': can_announce(session),
         'cms_group_names': ', '.join(str(g.get('name') or '').strip() for g in groups if g.get('name')),
         'cms_view_as': session.get(VIEW_AS_KEY),
     }
+
+
+def cms_announcement(request):
+    """แถบประกาศปิดปรับปรุงล่วงหน้า (partials/maintenance_announce.html) -- อ่านไฟล์ ไม่แตะฐานข้อมูล"""
+    from .maintenance import announcement
+    return {'cms_announcement': announcement()}
