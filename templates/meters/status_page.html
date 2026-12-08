@@ -1,11 +1,13 @@
 {% extends "meters/base.html" %}
 {% comment %}
-  โครงหน้าสถานะ (404, no_permission) -- การ์ดหัวเขียว + ภาพ flat vector + ข้อความ + ปุ่ม
-  หน้าลูกเติม block: status_title, status_art (ทั้ง <svg>), status_text, status_actions
+  โครงหน้าสถานะ (404, no_permission) -- การ์ดหัวเขียว + ฉากภาพยนตร์ (status_scene.css ใช้ร่วมกับ 503) + ข้อความ + ปุ่ม
+  หน้าลูกเติม block: status_title, status_art (ทั้ง <svg class="cine-art">), status_text, status_actions
   และ CSS ภาพเคลื่อนไหวเฉพาะหน้าใน status_css
   .sp-float = จุดลอยของพื้นหลัง ใช้ร่วมกัน -- หน้า 503 เป็น Standalone (ไม่ extends base) จึงมีของตัวเอง
 {% endcomment %}
 {% block content %}
+  {% load static %}
+  <link rel="stylesheet" href="{% static 'meters/css/status_scene.css' %}">
   <style>
     .sp-float { animation: sp-float 4s ease-in-out infinite; }
     .sp-float.f2 { animation-delay: -1.3s; } .sp-float.f3 { animation-delay: -2.6s; }
@@ -21,7 +23,10 @@
       </div>
       <div class="px-5 pb-8 pt-3 text-center sm:px-8 sm:pb-10 sm:pt-4">
         {# ภาพตกแต่ง -- ข้อความจริงอยู่ด้านล่าง หน้าลูกต้องใส่ aria-hidden ที่ <svg> #}
-        {% block status_art %}{% endblock %}
+        <div class="cine">
+          {% block status_art %}{% endblock %}
+          <span class="cine-beam" aria-hidden="true"></span><span class="cine-grain" aria-hidden="true"></span>
+        </div>
         {% block status_text %}{% endblock %}
         {% block status_actions %}{% endblock %}
       </div>

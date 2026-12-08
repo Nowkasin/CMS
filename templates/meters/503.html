@@ -5,8 +5,8 @@
   เพราะระหว่างปรับปรุง ฐานข้อมูลอาจใช้งานไม่ได้ (middleware ทำงานก่อน Session/Auth)
   CSS/JS อยู่ในไฟล์นี้ทั้งหมด ห้ามโหลดจาก CDN -- ช่วงปิดปรับปรุงเน็ตหรือเซิร์ฟเวอร์อาจไม่ปกติ
   (เคยใช้ Tailwind CDN แล้วโหลดไม่ได้ หน้าจะพังทั้งหน้า) ใช้ได้แค่ไฟล์ static ในเครื่อง (ฟอนต์/รูป)
-  ภาพแบบ flat vector สีของ CMS เท่านั้น (brand / sky = น้ำ / amber-orange = ไฟ / gray = เครื่องมือ):
-  ท่อน้ำมีเกจวัดแรงดันและวาล์ว รอยต่อรั่ว ประแจใหญ่กำลังขันน็อต สายไฟจากตู้ไฟเส้นหนึ่งขาดเกิดประกายไฟ
+  ฉากแบบภาพยนตร์ (static/meters/css/status_scene.css ใช้ร่วมกับ 404/ไม่มีสิทธิ์) วัตถุเป็น flat vector สีของ CMS (brand / sky = น้ำ / amber-orange = ไฟ / gray = เครื่องมือ):
+  ท่อน้ำมีเกจวัดแรงดันและวาล์ว รอยต่อรั่ว ประแจกำลังขันน็อต สายไฟจากตู้ไฟเส้นหนึ่งขาดเกิดประกายไฟ
   การหมุน (ประแจ เข็มเกจ วาล์ว) ใช้ SVG SMIL ส่วนน้ำหยด/ประกายไฟ/กระแสไฟ/จุดลอยใช้ CSS
   เครื่องตั้ง "ลดการเคลื่อนไหว": CSS หยุดเอง และ JS สั่ง pauseAnimations() หยุด SMIL
   context: message (ข้อความจากผู้ดูแล), until (เวลาที่คาดว่าจะเปิดระบบ) -- ว่างได้ทั้งคู่
@@ -18,6 +18,8 @@
   <meta name="robots" content="noindex">
   <title>ปิดปรับปรุงระบบชั่วคราว | CMS</title>
   <link rel="icon" type="image/png" href="{% static 'meters/images/Srinakharinwirot_Logo_TH_favicon.png' %}">
+  {# ฉากแบบภาพยนตร์ ใช้ร่วมกับ 404/ไม่มีสิทธิ์ -- ไฟล์ในเครื่อง ถ้าโหลดไม่ขึ้นภาพยังแสดงได้ #}
+  <link rel="stylesheet" href="{% static 'meters/css/status_scene.css' %}">
   <style>
     @font-face { font-family: 'Prompt'; src: url("{% static 'meters/webfonts/Prompt-Regular.ttf' %}") format('truetype'); font-weight: 400; font-display: swap; }
     @font-face { font-family: 'Prompt'; src: url("{% static 'meters/webfonts/Prompt-SemiBold.ttf' %}") format('truetype'); font-weight: 600; font-display: swap; }
@@ -36,7 +38,6 @@
     h1 { margin: 4px 0 0; font-size: 20px; font-weight: 700; color: #fff; }
     .body { padding: 12px 20px 32px; text-align: center; }
 
-    .art { display: block; width: 100%; max-width: 520px; height: auto; margin: 0 auto; }
     .status { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 4px 0 0;
               font-size: 13px; font-weight: 600; color: #92400e; }
     .led { width: 9px; height: 9px; border-radius: 50%; background: #f59e0b; box-shadow: 0 0 0 3px rgb(245 158 11 / .2);
@@ -80,6 +81,8 @@
     .float { animation: float 4s ease-in-out infinite; }
     .float.f2 { animation-delay: -1.3s; } .float.f3 { animation-delay: -2.6s; }
     .lamp { animation: blink 1s steps(2, start) infinite; }
+    /* หลอดไฟใกล้เสีย: ติดค้างแล้ววูบ 2 ครั้งทุก 4 วินาที -- ไม่เกิน 3 ครั้ง/วินาที (WCAG 2.3.1) */
+    .bulb { animation: flicker 4s steps(1, end) infinite; }
     @keyframes current { to { stroke-dashoffset: -16; } }
     @keyframes fall { 0% { transform: translateY(0); opacity: 0; } 10% { opacity: 1; } 88% { opacity: 1; } 100% { transform: translateY(58px); opacity: 0; } }
     @keyframes splash { 0%, 70% { opacity: 0; transform: scale(.3); } 80% { opacity: 1; } 100% { opacity: 0; transform: scale(1.2); } }
@@ -87,8 +90,9 @@
     @keyframes bolt { 0%, 100% { opacity: 0; } 4%, 10%, 52%, 56% { opacity: 1; } 7%, 54% { opacity: 0; } }
     @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
     @keyframes blink { 50% { opacity: .3; } }
+    @keyframes flicker { 0%, 100% { opacity: 1; } 72%, 77% { opacity: .15; } 74%, 80% { opacity: 1; } }
     @media (prefers-reduced-motion: reduce) {
-      .current, .drop, .splash, .spark, .bolt, .float, .lamp, .led { animation: none; }
+      .current, .drop, .splash, .spark, .bolt, .float, .lamp, .led, .bulb { animation: none; }
       .drop.d1, .spark.s1, .bolt { opacity: 1; }
     }
   </style>
@@ -103,19 +107,20 @@
 
       <div class="body">
         {# ภาพตกแต่ง -- สถานะจริงอยู่ใน .status ด้านล่าง จึง aria-hidden #}
-        <svg class="art" id="scene" viewBox="0 0 480 300" aria-hidden="true" focusable="false">
+        <div class="cine">
+        <svg class="cine-art" id="scene" viewBox="0 0 480 300" aria-hidden="true" focusable="false">
           <defs>
             <mask id="jaw"><rect x="-40" y="-40" width="80" height="80" fill="#fff"/><path d="M-40 -11 H-6 V11 H-40 Z" fill="#000"/></mask>
             <mask id="ring"><rect x="-30" y="-30" width="60" height="60" fill="#fff"/><circle r="7" fill="#000"/></mask>
           </defs>
 
-          {# ---------- พื้นหลัง: วงกลมแบรนด์ + จุดลอยแบบภาพเวกเตอร์ ---------- #}
-          <circle cx="240" cy="150" r="128" fill="#ECFBF5"/>
-          <circle cx="240" cy="150" r="96" fill="#D1F5E6" opacity=".55"/>
+          {# ---------- พื้นหลัง: แสงเรืองกลางฉากมืด + จุดลอยเป็นโบเก้ ---------- #}
+          <circle cx="240" cy="150" r="128" fill="#0C8F5E" opacity=".14"/>
+          <circle cx="240" cy="150" r="96" fill="#D1F5E6" opacity=".08"/>
           <g class="float"><circle cx="64" cy="64" r="6" fill="#f59e0b"/><circle cx="420" cy="250" r="5" fill="#38bdf8"/></g>
           <g class="float f2"><circle cx="100" cy="36" r="3.5" fill="#38bdf8"/><circle cx="446" cy="58" r="7" fill="#fbbf24"/><circle cx="36" cy="232" r="4" fill="#fbbf24"/></g>
           <g class="float f3"><circle cx="410" cy="30" r="3.5" fill="#f97316"/><circle cx="58" cy="150" r="3" fill="#0284c7"/><circle cx="460" cy="160" r="3" fill="#f97316"/></g>
-          <ellipse cx="240" cy="282" rx="170" ry="9" fill="#0f172a" opacity=".07"/>
+          <ellipse cx="240" cy="282" rx="170" ry="9" fill="#D1F5E6" opacity=".10"/>
 
           {# ---------- สายไฟจากตู้ (เส้นตั้งฉากแบบวงจร) ---------- #}
           <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="3">
@@ -156,6 +161,15 @@
           <rect x="372" y="123" width="20" height="7" rx="2" fill="#374151"/>
           <circle class="lamp" cx="399" cy="126" r="3.5" fill="#f97316"/>
           <path d="M383 142 l-6 12 h7 l-5 12 l12 -16 h-7 l5 -8 z" fill="#374151"/>
+          {# หลอดไฟห้อยจากปลายสายด้านขวาตู้ ติด ๆ ดับ ๆ (ส่วนแสงคือ .bulb) #}
+          <path d="M450 66 V80" stroke="#475569" stroke-width="2"/>
+          <g class="bulb">
+            <circle cx="450" cy="96" r="24" fill="#fde047" opacity=".22"/>
+            <circle cx="450" cy="96" r="14" fill="#fde047" opacity=".3"/>
+            <circle cx="450" cy="96" r="9" fill="#fef08a"/>
+            <path d="M446 98 l2 -5 l2 5 l2 -5 l2 5" fill="none" stroke="#d97706" stroke-width="1.3" stroke-linejoin="round"/>
+          </g>
+          <rect x="445" y="80" width="10" height="8" rx="1.5" fill="#64748b"/>
 
           {# ---------- ท่อน้ำ (flat 2 เฉด) ---------- #}
           {# ท่อนอนล่าง #}
@@ -185,8 +199,8 @@
           <rect x="289" y="62" width="8" height="20" fill="#475569"/>
           <g>
             <animateTransform attributeName="transform" type="rotate" from="0 293 58" to="360 293 58" dur="6s" repeatCount="indefinite"/>
-            <circle cx="293" cy="58" r="16" fill="none" stroke="#006767" stroke-width="5"/>
-            <g stroke="#006767" stroke-width="3"><line x1="277" y1="58" x2="309" y2="58"/><line x1="293" y1="42" x2="293" y2="74"/></g>
+            <circle cx="293" cy="58" r="16" fill="none" stroke="#0C8F5E" stroke-width="5"/>
+            <g stroke="#0C8F5E" stroke-width="3"><line x1="277" y1="58" x2="309" y2="58"/><line x1="293" y1="42" x2="293" y2="74"/></g>
             <circle cx="293" cy="58" r="4" fill="#0A7A4F"/>
           </g>
 
@@ -215,11 +229,11 @@
           </g>
           <ellipse cx="158" cy="287" rx="22" ry="4" fill="#38bdf8" opacity=".45"/>
 
-          {# ---------- ประแจใหญ่ คาบน็อตแล้วโยกขัน ---------- #}
+          {# ---------- ประแจ คาบน็อตแล้วโยกขัน ---------- #}
           <g transform="translate(158 209)">
             <g>
               <animateTransform attributeName="transform" type="rotate" values="0 0 0; -10 0 0; 0 0 0" dur="1.6s" repeatCount="indefinite" calcMode="spline" keySplines=".45 0 .55 1; .45 0 .55 1"/>
-              <g transform="rotate(22)">
+              <g transform="rotate(22) scale(.7)">
                 {# ด้าม (2 เฉด) #}
                 <rect x="16" y="-9" width="122" height="18" rx="9" fill="#64748b"/>
                 <rect x="16" y="-9" width="122" height="9" rx="4.5" fill="#94a3b8"/>
@@ -236,6 +250,8 @@
             </g>
           </g>
         </svg>
+        <span class="cine-beam" aria-hidden="true"></span><span class="cine-grain" aria-hidden="true"></span>
+        </div>
         <p class="status" role="status"><span class="led" aria-hidden="true"></span>หยุดจดมิเตอร์ชั่วคราว · กำลังซ่อมแซมระบบ</p>
 
         <p class="lead">ระบบค่าน้ำประปา–ค่าไฟฟ้าอยู่ระหว่างการปรับปรุง จึงยังไม่สามารถใช้งานได้ในขณะนี้</p>
