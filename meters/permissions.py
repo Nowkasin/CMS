@@ -129,6 +129,7 @@ def store_access_in_session(session, access):
     session['cms_person_id'] = access.get('person_id') or ''
     session['cms_display_name'] = access.get('display_name') or ''
     session['cms_groups'] = access.get('groups') or []
+    session['cms_dept_code'] = access.get('dept_code') or ''
     session['cms_has_access'] = bool(access.get('has_cms_access'))
     session['cms_menus'] = access.get('menus') or []
     session['cms_menu_ids'] = access.get('menu_ids') or []
@@ -148,6 +149,8 @@ VIEW_AS_KEY = 'cms_view_as'            # {'id', 'name', 'permissions'} ของ
 VIEW_AS_REAL_KEY = 'cms_view_as_real'  # {'permissions', 'home_url'} ของจริงก่อนจำลอง
 # หน้าเฉพาะผู้ดูแลระบบ -- ตรวจจากกลุ่มจริง ไม่ใช่สิทธิ์เมนู (จึงเปิดได้แม้กำลังจำลองกลุ่มอื่น)
 ADMIN_URL_NAMES = frozenset({'view_as', 'view_as_start', 'view_as_stop', 'group_permissions'})
+# ประกาศปิดปรับปรุง -- ผู้ดูแลระบบที่อยู่หน่วยงาน CMS_ANNOUNCE_DEPT_CODES เท่านั้น (ผู้ใช้สั่ง 2026-12-08)
+ANNOUNCE_URL_NAMES = frozenset({'maintenance_announce'})
 VIEW_AS_ALLOWED_POST = frozenset({'view_as_start', 'view_as_stop', 'logout'})
 
 
@@ -157,6 +160,13 @@ def is_cms_admin(session):
 
     admin_ids = set(getattr(settings, 'CMS_ADMIN_GROUP_IDS', []))
     return any(str(g.get('id', '')).upper() in admin_ids for g in session.get('cms_groups') or [])
+
+
+def can_announce(session):
+    """ตั้ง/ยกเลิกประกาศปิดปรับปรุงได้ไหม: กลุ่มผู้ดูแลจริง + หน่วยงานจากข้อมูลบุคลากร (cms_dept_code)"""
+    from django.conf import settings
+
+    return is_cms_admin(session) and session.get('cms_dept_code') in settings.CMS_ANNOUNCE_DEPT_CODES
 
 
 def start_view_as(session, group):

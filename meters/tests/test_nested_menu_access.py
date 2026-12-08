@@ -10,7 +10,7 @@ class NestedMenuAccessTests(SimpleTestCase):
         conn = MagicMock()
         cursor = conn.cursor.return_value
         cursor.fetchall.side_effect = [
-            [('P1', '', 'Test', 'User')],
+            [('P1', '', 'Test', 'User', '5029')],
             [('G1', 'Staff')],
             [
                 (83, 'water_electric_new', 'CMS', '/', 9, 0, 83),

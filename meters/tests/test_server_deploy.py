@@ -84,9 +84,14 @@ class StrippedPrefixRequestTests(SimpleTestCase):
         return status['code'], status['headers'], body
 
     def test_login_page_and_redirect_keep_prefix(self):
+        from pathlib import Path
+
+        from django.conf import settings
         from django.test import override_settings
 
-        with override_settings(FORCE_SCRIPT_NAME='/cms', STATIC_URL='/cms/static/'):
+        # ปิดโหมดปรับปรุงระหว่างเทสต์ -- เครื่องพัฒนาที่เปิด maintenance ค้าง (var/maintenance.json) จะได้ 503
+        with override_settings(FORCE_SCRIPT_NAME='/cms', STATIC_URL='/cms/static/', CMS_MAINTENANCE_MODE=False,
+                               CMS_MAINTENANCE_FLAG_FILE=str(Path(settings.BASE_DIR) / 'var' / 'no-such-flag.json')):
             login_code, _, login_body = self._get('/login/')
             home_code, home_headers, _ = self._get('/')
             _, unknown_headers, _ = self._get('/no-such-page/')

@@ -5,21 +5,30 @@
     python manage.py maintenance status
     python manage.py maintenance off
 
+    python manage.py maintenance announce "2026-12-14 08:00" "2026-12-14 12:00" --message "ย้ายเซิร์ฟเวอร์"
+    python manage.py maintenance announce off
+
 `on` พิมพ์ "ลิงก์ผ่าน" ให้ผู้ดูแลเปิดดูหน้าเว็บจริงระหว่างปรับปรุงได้ (ดู meters/maintenance.py)
 รหัสในลิงก์สุ่มใหม่ทุกครั้งที่สั่ง `on` -- ห้ามส่งลิงก์นี้ให้ผู้ใช้ทั่วไป
 """
 import json
+from datetime import timedelta
 
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
+from django.utils import timezone
 
 from meters.maintenance import (
+    ANNOUNCE_DAYS,
+    ANNOUNCE_FORMAT,
     MAX_MESSAGE_LEN,
     bypass_url,
+    clear_announcement,
     flag_file_path,
     maintenance_state,
     new_bypass_token,
     read_flag_file,
+    save_announcement,
 )
 
 
@@ -27,11 +36,16 @@ class Command(BaseCommand):
     help = 'เปิด/ปิด/ดูสถานะโหมดปรับปรุงระบบ (ทุกหน้าแสดง 503)'
 
     def add_arguments(self, parser):
-        parser.add_argument('action', choices=['on', 'off', 'status'])
-        parser.add_argument('--message', default=None, help='ข้อความแจ้งผู้ใช้บนหน้า 503')
+        parser.add_argument('action', choices=['on', 'off', 'status', 'announce'])
+        parser.add_argument('times', nargs='*', help='announce: "เริ่ม" "สิ้นสุด" (YYYY-MM-DD HH:MM) หรือ off')
+        parser.add_argument('--message', default=None, help='ข้อความแจ้งผู้ใช้บนหน้า 503 / ข้อความเพิ่มในแถบประกาศ')
         parser.add_argument('--until', default=None, help='เวลาที่คาดว่าจะเปิดระบบ (ข้อความอิสระ)')
 
-    def handle(self, *args, action, message, until, **options):
+    def handle(self, *args, action, times, message, until, **options):
+        if action == 'announce':
+            return self.announce(times, message)
+        if times:
+            raise CommandError(f'{action} ไม่รับค่าเวลา -- ใช้ --message / --until')
         path = flag_file_path()
 
         if action == 'on':
@@ -78,3 +92,22 @@ class Command(BaseCommand):
             self.stdout.write(f'  - ลิงก์ผ่าน (เปิดครั้งเดียว ใช้ได้ทั้งเบราว์เซอร์นั้น): {url}')
         if settings.CMS_MAINTENANCE_ALLOW_IPS:
             self.stdout.write(f"  - IP: {', '.join(settings.CMS_MAINTENANCE_ALLOW_IPS)}")
+
+    def announce(self, times, message):
+        if times == ['off']:
+            clear_announcement()
+            self.stdout.write(self.style.SUCCESS('ยกเลิกประกาศปิดปรับปรุงแล้ว'))
+            return
+        if len(times) != 2:
+            raise CommandError('ใช้: maintenance announce "YYYY-MM-DD HH:MM" "YYYY-MM-DD HH:MM" [--message "..."] หรือ announce off')
+        try:
+            stored = save_announcement(times[0], times[1], message)
+        except ValueError as exc:
+            raise CommandError(str(exc)) from None
+        start, end = stored['start'], stored['end']
+        shown_from = start - timedelta(days=ANNOUNCE_DAYS)
+        self.stdout.write(self.style.SUCCESS(
+            f'ตั้งประกาศแล้ว: ปิดปรับปรุง {start:{ANNOUNCE_FORMAT}} ถึง {end:{ANNOUNCE_FORMAT}}'
+        ))
+        self.stdout.write(f'แถบประกาศแสดงตั้งแต่ {timezone.localtime(shown_from):{ANNOUNCE_FORMAT}} จนถึงเวลาเริ่ม')
+        self.stdout.write('ประกาศไม่ได้ปิดระบบให้ -- ถึงเวลาแล้วต้องสั่ง maintenance on เอง')

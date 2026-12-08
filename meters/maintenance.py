@@ -20,16 +20,26 @@ middleware นี้วางไว้ก่อน Session/Auth ใน settings.
 ระหว่างผ่าน หน้าเว็บจะมีแถบสีส้มเตือนว่าระบบยังปิดปรับปรุงสำหรับผู้ใช้ทั่วไป
 (request.cms_maintenance_bypass = True -- base.html / login.html ใช้แสดงแถบนี้)
 ไฟล์ static ผ่านเสมอ (หน้า 503 ต้องใช้ฟอนต์/รูป)
+
+ประกาศล่วงหน้า -- python manage.py maintenance announce "2026-12-14 08:00" "2026-12-14 12:00" [--message "..."]
+  เขียน maintenance_announce.json ข้างไฟล์ธง ทุกหน้าในระบบแสดงแถบเตือน ANNOUNCE_DAYS วันก่อนเริ่ม
+  (สีส้ม ปิดไม่ได้ เมื่อเหลือไม่ถึง ANNOUNCE_URGENT) และหายเองเมื่อถึงเวลาเริ่ม -- ไม่ได้เปิดโหมดปรับปรุงให้
+  ยกเลิกด้วย `maintenance announce off` -- หรือหน้าเว็บ /admin/announce/ (ผู้ดูแลระบบหน่วยงาน CMS_ANNOUNCE_DEPT_CODES)
 """
 import json
 import logging
+import math
 import secrets
+from datetime import datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlencode
 
 from django.conf import settings
 from django.http import HttpResponseRedirect
 from django.shortcuts import render
+from django.utils import timezone
+
+from .utils import thai_date
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +47,10 @@ MAX_MESSAGE_LEN = 500
 BYPASS_PARAM = 'maintenance_bypass'
 BYPASS_COOKIE = 'cms_maintenance_bypass'
 LOCALHOST_IPS = frozenset({'127.0.0.1', '::1'})
+ANNOUNCE_DAYS = 3
+ANNOUNCE_URGENT = timedelta(hours=2)
+ANNOUNCE_FORMAT = '%Y-%m-%d %H:%M'
+THAI_WEEKDAYS = ['จันทร์', 'อังคาร', 'พุธ', 'พฤหัสบดี', 'ศุกร์', 'เสาร์', 'อาทิตย์']
 
 
 def flag_file_path():
@@ -81,6 +95,89 @@ def maintenance_state():
         'until': until[:100],
         'bypass_token': token,
     }
+
+
+def announce_file_path():
+    # วางข้างไฟล์ธง -- ไม่ต้องเพิ่มค่าตั้ง และอยู่ใน var/ ที่ไม่ขึ้น git อยู่แล้ว
+    return flag_file_path().with_name('maintenance_announce.json')
+
+
+def parse_announce_time(text):
+    """'2026-12-14 08:00' หรือ '2026-12-14T08:00' (ช่อง datetime-local) เวลาไทยตาม TIME_ZONE -> datetime มี timezone"""
+    return timezone.make_aware(datetime.strptime(str(text).strip().replace('T', ' '), ANNOUNCE_FORMAT))
+
+
+def stored_announcement():
+    """ประกาศที่ตั้งไว้ {'start','end','message','key'} หรือ None (ไม่มีไฟล์ / ไฟล์เสีย) -- ไม่สนช่วงเวลาแสดง"""
+    try:
+        data = json.loads(announce_file_path().read_text(encoding='utf-8'))
+        start = timezone.localtime(datetime.fromisoformat(data['start']))
+        end = timezone.localtime(datetime.fromisoformat(data['end']))
+    except (OSError, ValueError, TypeError, KeyError):
+        return None
+    return {'start': start, 'end': end, 'key': data['start'],
+            'message': str(data.get('message') or '')[:MAX_MESSAGE_LEN]}
+
+
+def save_announcement(start_text, end_text, message):
+    """
+    ตรวจแล้วเขียนไฟล์ประกาศ -- ใช้ร่วมกันระหว่างคำสั่ง maintenance announce และหน้าเว็บ
+    ค่าผิดโยน ValueError พร้อมข้อความภาษาไทยที่แสดงผู้ใช้ได้
+    """
+    try:
+        start, end = parse_announce_time(start_text), parse_announce_time(end_text)
+    except ValueError:
+        raise ValueError('รูปแบบเวลาไม่ถูกต้อง ต้องเป็น YYYY-MM-DD HH:MM (ค.ศ.) เช่น 2026-12-14 08:00') from None
+    if end <= start:
+        raise ValueError('เวลาสิ้นสุดต้องหลังเวลาเริ่ม')
+    if start <= timezone.now():
+        raise ValueError('เวลาเริ่มผ่านไปแล้ว')
+    message = (message or '').strip()
+    if len(message) > MAX_MESSAGE_LEN:
+        raise ValueError(f'ข้อความยาวเกิน {MAX_MESSAGE_LEN} อักขระ')
+    path = announce_file_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({'start': start.isoformat(), 'end': end.isoformat(), 'message': message},
+                               ensure_ascii=False), encoding='utf-8')
+    return stored_announcement()
+
+
+def clear_announcement():
+    announce_file_path().unlink(missing_ok=True)
+
+
+def _time_left_label(left):
+    minutes = max(1, math.ceil(left.total_seconds() / 60))
+    hours, minutes = divmod(minutes, 60)
+    if not hours:
+        return f'{minutes} นาที'
+    return f'{hours} ชั่วโมง' + (f' {minutes} นาที' if minutes else '')
+
+
+def describe_announcement(stored, now):
+    """ข้อความบนแถบประกาศ ณ เวลา now -- หน้าตั้งประกาศใช้แสดงตัวอย่างด้วย"""
+    start, end = stored['start'], stored['end']
+    end_text = f'{end:%H:%M}' if end.date() == start.date() else f'{thai_date(end)} {end:%H:%M}'
+    return {
+        'key': stored['key'],
+        'when': f'วัน{THAI_WEEKDAYS[start.weekday()]}ที่ {thai_date(start)} เวลา {start:%H:%M}–{end_text} น.',
+        'time_range': f'{start:%H:%M}–{end_text} น.',
+        'time_left': _time_left_label(start - now),
+        'urgent': start - now <= ANNOUNCE_URGENT,
+        'message': stored['message'],
+    }
+
+
+def announcement(now=None):
+    """
+    ประกาศปิดปรับปรุงที่ควรแสดงตอนนี้ หรือ None (ไม่มีไฟล์ / ไฟล์เสีย / ยังไม่ถึงช่วงประกาศ / ถึงเวลาเริ่มแล้ว)
+    อ่านไฟล์ทุก request เหมือนไฟล์ธง -- ไม่แตะฐานข้อมูล
+    """
+    stored = stored_announcement()
+    now = now or timezone.now()
+    if stored is None or not stored['start'] - timedelta(days=ANNOUNCE_DAYS) <= now < stored['start']:
+        return None
+    return describe_announcement(stored, now)
 
 
 def bypass_url(token):

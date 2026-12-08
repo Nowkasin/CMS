@@ -7,7 +7,8 @@
 //   data-copy="ข้อความ"       ปุ่มคัดลอกลงคลิปบอร์ด + แจ้งเตือนมุมจอ
 //   data-relative-time       <time datetime="ISO"> แสดงเป็น "5 นาทีที่แล้ว" (เวลาเต็มอยู่ใน title)
 //                            ถ้ามี [data-relative-full] เป็นพี่น้องถัดไปจะถูกแสดงออกมา
-//   data-thai-date-for="id"  ป้ายวันที่ พ.ศ. ใต้ <input type="date"> (เบราว์เซอร์แสดงตามภาษาเครื่อง)
+//   data-thai-date-for="id"  ป้ายวันที่ พ.ศ. ใต้ <input type="date"> หรือ datetime-local (เบราว์เซอร์แสดงตามภาษาเครื่อง)
+//   data-duration-from/-to="id"  ป้ายระยะเวลาระหว่างช่อง datetime-local สองช่อง ("ปิดระบบประมาณ 4 ชั่วโมง")
 //   data-date-range="N|month" ปุ่มช่วงลัด -- ตั้ง date_from/date_to ในฟอร์มเดียวกันแล้วส่ง
 //
 // และทำให้ทุกหน้าอัตโนมัติ:
@@ -128,9 +129,10 @@
 
   // ---------------------------------------------------------------- Thai date labels
   function thaiDateLabel(value) {
-    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value || '');
+    var m = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}:\d{2}))?/.exec(value || '');
     if (!m) return '';
-    return parseInt(m[3], 10) + ' ' + THAI_MONTHS[parseInt(m[2], 10) - 1] + ' ' + (parseInt(m[1], 10) + 543);
+    return parseInt(m[3], 10) + ' ' + THAI_MONTHS[parseInt(m[2], 10) - 1] + ' ' + (parseInt(m[1], 10) + 543) +
+      (m[4] ? ' เวลา ' + m[4] + ' น.' : '');
   }
 
   function bindThaiDateLabels() {
@@ -140,6 +142,24 @@
       var sync = function () { label.textContent = thaiDateLabel(input.value); };
       input.addEventListener('change', sync);
       input.addEventListener('input', sync);
+      sync();
+    });
+  }
+
+  function bindDurationLabels() {
+    document.querySelectorAll('[data-duration-from]').forEach(function (label) {
+      var from = document.getElementById(label.getAttribute('data-duration-from'));
+      var to = document.getElementById(label.getAttribute('data-duration-to'));
+      if (!from || !to) return;
+      var sync = function () {
+        var minutes = Math.round((new Date(to.value) - new Date(from.value)) / 60000);
+        label.classList.toggle('text-red-700', minutes <= 0);
+        if (isNaN(minutes)) { label.textContent = ''; return; }
+        if (minutes <= 0) { label.textContent = 'เวลาเปิดระบบต้องหลังเวลาเริ่ม'; return; }
+        var h = Math.floor(minutes / 60), m = minutes % 60;
+        label.textContent = 'ปิดระบบประมาณ ' + (h ? h + ' ชั่วโมง' : '') + (h && m ? ' ' : '') + (m ? m + ' นาที' : '');
+      };
+      [from, to].forEach(function (el) { el.addEventListener('input', sync); el.addEventListener('change', sync); });
       sync();
     });
   }
@@ -243,6 +263,7 @@
     refreshRelativeTimes();
     setInterval(refreshRelativeTimes, 60000);
     bindThaiDateLabels();
+    bindDurationLabels();
     var search = document.querySelector('main input[type="search"]');
     if (search && !search.title) search.title = 'กด / เพื่อค้นหา';
   }
@@ -268,5 +289,24 @@
       var summary = menu.querySelector('summary');
       if (summary) summary.focus();
     }
+  });
+})();
+
+// ---------------------------------------------------------------- ประกาศปิดปรับปรุง (partials/maintenance_announce.html)
+// กดปิดแล้วจำใน sessionStorage ตามเวลาเริ่ม -- แท็บ/เบราว์เซอร์ใหม่ หรือประกาศรอบใหม่ จะขึ้นอีก
+// แถบสีส้ม (ใกล้เวลา) ไม่มี data-announce-dismissible จึงปิดไม่ได้
+(function () {
+  document.querySelectorAll('[data-announce-dismissible]').forEach(function (box) {
+    var key = 'cms_announce_closed:' + box.getAttribute('data-announce');
+    try {
+      if (sessionStorage.getItem(key)) { box.remove(); return; }
+    } catch (e) { /* storage ถูกปิด: แสดงแถบตามปกติ */ }
+    var button = box.querySelector('[data-announce-close]');
+    if (!button) return;
+    button.classList.remove('hidden');
+    button.addEventListener('click', function () {
+      try { sessionStorage.setItem(key, '1'); } catch (e) { /* ปิดได้เฉพาะหน้านี้ */ }
+      box.remove();
+    });
   });
 })();

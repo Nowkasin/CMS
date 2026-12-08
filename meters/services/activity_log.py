@@ -63,6 +63,7 @@ ACTION_VIEW_AS_START = 'view_as_start'
 ACTION_VIEW_AS_STOP = 'view_as_stop'
 ACTION_CT_MASTER_SAVE = 'ct_master_save'     # เพิ่ม/เปิด/ปิดอัตรา CT
 ACTION_PERMISSION_SAVE = 'permission_save'   # ผู้ดูแลระบบแก้สิทธิ์เมนูตามกลุ่ม (เขียน K2)
+ACTION_ANNOUNCE_SAVE = 'announce_save'       # ตั้ง/ยกเลิกประกาศปิดปรับปรุงล่วงหน้า (ไฟล์ใน var/)
 
 # --- ใหม่: POST ที่ยังไม่ได้ลงทะเบียนใน middleware ---
 ACTION_OTHER = 'other_action'
@@ -93,6 +94,7 @@ ACTIVITY_ACTIONS = [
     (ACTION_VIEW_AS_START, 'เริ่มดูในมุมมองกลุ่ม'),
     (ACTION_VIEW_AS_STOP, 'เลิกดูในมุมมองกลุ่ม'),
     (ACTION_PERMISSION_SAVE, 'แก้สิทธิ์เมนูตามกลุ่ม'),
+    (ACTION_ANNOUNCE_SAVE, 'ประกาศปิดปรับปรุง'),
     (ACTION_LOGIN, 'เข้าสู่ระบบ'),
     (ACTION_LOGOUT, 'ออกจากระบบ'),
     (ACTION_LOGIN_FAILED, 'เข้าสู่ระบบไม่สำเร็จ'),

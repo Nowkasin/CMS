@@ -11,12 +11,14 @@ from .access_control import is_cms_admin as can_manage_settings
 from .permissions import (
     ACCESS_CHECKED_AT_KEY,
     ADMIN_URL_NAMES,
+    ANNOUNCE_URL_NAMES,
     HOME_URL_NAMES,
     PUBLIC_URL_NAMES,
     URL_PERMISSION_MAP,
     has_menu_permission,
     VIEW_AS_ALLOWED_POST,
     VIEW_AS_KEY,
+    can_announce,
     is_cms_admin,
     reapply_view_as,
     store_access_in_session,
@@ -86,17 +88,23 @@ class CMSMenuPermissionMiddleware:
             logout(request)
             return redirect('login')
 
+        if request.session.get(VIEW_AS_KEY) and request.method not in ('GET', 'HEAD', 'OPTIONS')                 and url_name not in VIEW_AS_ALLOWED_POST:
+            # โหมดดูในมุมมองกลุ่มเป็นแบบอ่านอย่างเดียว -- ปฏิเสธทุกการบันทึก/แก้ไข
+            # ต้องอยู่ก่อนด่านหน้าผู้ดูแลระบบ ไม่งั้นหน้าเหล่านั้น (เช่นสิทธิ์เมนูตามกลุ่ม) บันทึกได้ระหว่างจำลอง
+            logger.info('CMS view-as blocked write user=%s url_name=%s',
+                        request.user.get_username(), url_name)
+            return render(request, 'meters/view_as_readonly.html', status=403)
+
+        if url_name in ANNOUNCE_URL_NAMES:
+            if can_announce(request.session):
+                return None
+            return render(request, 'meters/404.html', status=404)
+
         if url_name in ADMIN_URL_NAMES:
             # ตรวจจากกลุ่มจริง ไม่ใช่สิทธิ์เมนู -- คนที่ไม่ใช่ผู้ดูแลเห็นเป็น 404 ไม่รู้ว่ามีหน้านี้
             if is_cms_admin(request.session):
                 return None
             return render(request, 'meters/404.html', status=404)
-
-        if request.session.get(VIEW_AS_KEY) and request.method not in ('GET', 'HEAD', 'OPTIONS')                 and url_name not in VIEW_AS_ALLOWED_POST:
-            # โหมดดูในมุมมองกลุ่มเป็นแบบอ่านอย่างเดียว -- ปฏิเสธทุกการบันทึก/แก้ไข
-            logger.info('CMS view-as blocked write user=%s url_name=%s',
-                        request.user.get_username(), url_name)
-            return render(request, 'meters/view_as_readonly.html', status=403)
 
         permissions = request.session.get('cms_permissions', {})
         if url_name == 'system_settings':

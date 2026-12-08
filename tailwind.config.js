@@ -26,6 +26,16 @@ module.exports = {
       fontFamily: {
         sans: ['Prompt', 'sans-serif'],
       },
+      // แสงวาบกวาดผ่านป้ายทองผู้ดูแลระบบ (partials/top_nav.html) -- กวาด 40% ของรอบ แล้วพัก
+      keyframes: {
+        shine: {
+          '0%': { transform: 'translateX(0) skewX(-12deg)' },
+          '40%, 100%': { transform: 'translateX(400%) skewX(-12deg)' },
+        },
+      },
+      animation: {
+        shine: 'shine 3.5s ease-in-out infinite',
+      },
     },
   },
 };

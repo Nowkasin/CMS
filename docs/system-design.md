@@ -48,6 +48,7 @@ SQL Server เป็นแหล่งข้อมูลธุรกิจ ส�
 | คู่มือ | /help/ | help | มีสิทธิ์อย่างน้อยหนึ่งเมนู เนื้อหากรองตามสิทธิ์ |
 | ดูในมุมมองกลุ่ม | /admin/view-as/ | view_as | กลุ่ม Admin จริง |
 | สิทธิ์เมนูตามกลุ่ม | /admin/permissions/ | group_permissions | กลุ่ม Admin จริง (เปิดจากป้ายผู้ดูแลระบบบนแถบบน ไม่อยู่ใน Sidebar) |
+| ประกาศปิดปรับปรุง | /admin/announce/ | maintenance_announce | กลุ่ม Admin จริง + หน่วยงาน CMS_ANNOUNCE_DEPT_CODES (5029 ฝ่ายบริหารข้อมูลทรัพยากร จาก CUR_DEPT_CD ใน v_sarabun_ess_Person) เขียนแค่ไฟล์ใน var/ ลงประวัติเป็น announce_save |
 
 - /dashboard/ เดิมส่งต่อไป URL name dashboard พร้อม query string
 - หน้า / ส่งต่อไปเมนูแรกตาม PERMISSION_HOME_ROUTES ไม่มีหน้า Home สำหรับเลือกเมนูซ้ำ
@@ -171,7 +172,7 @@ Input เลือกค่ากลาง Contract_id = 0 ก่อน หา�
 
 - URL ที่ไม่มีหรือไม่มีสิทธิ์ใช้หน้า 404 กลาง ส่วนบัญชีไม่มีเมนูใช้ no_permission และ HTTP 403
 - โหมดจำลองสิทธิ์ปฏิเสธการเขียนด้วยหน้า view_as_readonly และ HTTP 403
-- Maintenance ใช้หน้า 503 แบบ Standalone และสถานะจาก meters/maintenance.py ควบคุมผ่านคำสั่ง maintenance on/off
+- Maintenance ใช้หน้า 503 แบบ Standalone และสถานะจาก meters/maintenance.py ควบคุมผ่านคำสั่ง maintenance on/off; แจ้งล่วงหน้าด้วย maintenance announce "เริ่ม" "สิ้นสุด" [--message] (ไฟล์ข้างไฟล์ธง แถบเหลืองใน 3 วันก่อนเริ่ม แถบส้มปิดไม่ได้ใน 2 ชั่วโมงสุดท้าย หายเองเมื่อถึงเวลา)
 - Activity log มี Middleware, เหตุการณ์ใน Transaction ของงาน และสัญญาณ Login/Logout ห้ามถือว่าเพิ่ม View แล้วจะได้ log เฉพาะงานครบอัตโนมัติ
 - ติดตั้งบนเซิร์ฟเวอร์ตาม DEPLOY.md (IIS → waitress `serve.py` → NSSM แบบ royal_web) Static ต้อง collectstatic แล้ว Django ส่งจาก STATIC_ROOT เอง (route `static_files` ใน config/urls.py) การรวม Git ไม่ได้ติดตั้ง SQL หรือกำหนดสิทธิ์ K2 ให้อัตโนมัติ
 

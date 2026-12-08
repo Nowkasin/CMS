@@ -127,6 +127,7 @@ Startup directory = `D:\webapps\cms\CMS`, Arguments = `serve.py`, แท็บ I
 ## อัปเดตเวอร์ชันภายหลัง
 
 1. เครื่องพัฒนา: commit แล้ว `deploy\server\publish.bat` คัดลอก zip ไป `D:\webapps\cms\releases\`
+   ถ้าต้องปิดระบบ: ประกาศล่วงหน้าบนเซิร์ฟเวอร์ `venv\Scripts\python.exe manage.py maintenance announce "2026-12-14 08:00" "2026-12-14 12:00" --message "..."` (แถบประกาศขึ้น 3 วันก่อน หายเองเมื่อถึงเวลา ยกเลิกด้วย `maintenance announce off`)
 2. ถ้ามีสคริปต์ฐานข้อมูลรอบนั้น: ปิดปรับปรุงก่อน `venv\Scripts\python.exe manage.py maintenance on --message "ปรับปรุงระบบ"` แล้วให้ DBA รัน
 3. เซิร์ฟเวอร์: `D:\webapps\cms\CMS\deploy\server\update_server.bat` (Run as administrator)
    สำรองโค้ดเดิม (รวม .env/db.sqlite3 ไม่รวม venv) เป็น `releases\backup_<วันเวลา>.zip` → หยุด service → แตกเวอร์ชันใหม่ (ไม่ทับ .env, db.sqlite3, var\, venv\)

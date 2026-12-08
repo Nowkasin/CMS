@@ -1,0 +1,72 @@
+/*
+  ฉากภาพแบบภาพยนตร์ (Night film) ของหน้า 503 / 404 / ไม่มีสิทธิ์ -- ใช้ร่วมกันทั้ง 3 หน้า
+  CSS ล้วน ไม่โหลดอะไรจากภายนอก (หน้า 503 ต้องแสดงได้ขณะระบบมีปัญหา) ถ้าไฟล์นี้โหลดไม่ขึ้น ภาพยังแสดงได้แบบไม่มีฉาก
+  โครง:  <div class="cine"> <svg class="cine-art">…</svg> <span class="cine-beam"></span> <span class="cine-grain"></span> </div>
+  ชั้นภาพ: ฟ้ามืดเรืองแสง brand -> ภาพ (ขอบสว่าง) -> ลำแสง -> เกรนฟิล์ม + ขอบมืด -> แถบ letterbox บน/ล่าง
+  เครื่องตั้ง "ลดการเคลื่อนไหว": ทุกอย่างหยุดนิ่ง แถบ letterbox แสดงค้างไว้
+*/
+.cine {
+  position: relative; isolation: isolate; overflow: hidden;
+  max-width: 560px; margin: 4px auto 0; padding: 26px 0;
+  border-radius: 14px;
+  /* แสงเรืองสี brand-500 กลางฉาก ไล่ไปกรมท่าเข้มที่ขอบ */
+  background:
+    radial-gradient(ellipse 60% 55% at 50% 42%, rgb(0 103 103 / .55), transparent 70%),
+    linear-gradient(180deg, #071a26 0%, #0b2a35 55%, #050d16 100%);
+  box-shadow: 0 18px 40px -18px rgb(2 6 23 / .55);
+}
+/* แถบ letterbox -- เลื่อนปิดเข้ามาตอนเปิดหน้า เหมือนเริ่มฉาก */
+.cine::before, .cine::after {
+  content: ""; position: absolute; left: 0; right: 0; z-index: 3; height: 22px; background: #000;
+  animation: cine-bars .8s cubic-bezier(.2, .7, .2, 1) both;
+}
+.cine::before { top: 0; transform-origin: top; }
+.cine::after { bottom: 0; transform-origin: bottom; }
+
+.cine-art {
+  position: relative; z-index: 1; display: block; width: 100%; height: auto;
+  /* ขอบสว่างบาง ๆ + เงาตกลงพื้น ให้วัตถุลอยออกจากฉากมืด */
+  filter: drop-shadow(0 0 1px rgb(209 245 230 / .55)) drop-shadow(0 8px 14px rgb(0 0 0 / .5));
+  transform-origin: 50% 55%;
+  animation: cine-in .8s ease-out both, cine-push 22s ease-in-out .8s infinite alternate;
+}
+
+/* ลำแสงเฉียงจากมุมบน แกว่งช้า ๆ */
+.cine-beam {
+  position: absolute; z-index: 2; top: -20%; left: 18%; width: 46%; height: 150%; pointer-events: none;
+  background: linear-gradient(180deg, rgb(209 245 230 / .20), rgb(209 245 230 / .06) 55%, transparent 80%);
+  clip-path: polygon(42% 0, 58% 0, 100% 100%, 0 100%);
+  transform: rotate(-16deg); transform-origin: 50% 0;
+  mix-blend-mode: screen;
+  animation: cine-beam 9s ease-in-out infinite;
+}
+
+/* เกรนฟิล์ม (noise SVG ในตัว) + ขอบมืด (vignette) */
+.cine-grain {
+  position: absolute; z-index: 2; inset: -10%; pointer-events: none;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.55'/%3E%3C/svg%3E"),
+    radial-gradient(ellipse at 50% 48%, transparent 52%, rgb(0 0 0 / .62) 100%);
+  background-size: 160px 160px, 100% 100%;
+  opacity: .9; mix-blend-mode: overlay;
+  animation: cine-grain .9s steps(4) infinite;
+}
+
+@keyframes cine-bars { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+/* ไม่เริ่มจาก 0 -- หน้า 503 รีเฟรชเองเป็นระยะ และถ้า animation ค้าง ภาพยังมองเห็น */
+@keyframes cine-in { from { opacity: .35; transform: scale(1.04); } to { opacity: 1; transform: scale(1); } }
+@keyframes cine-push { from { transform: scale(1); } to { transform: scale(1.06) translateY(-1.5%); } }
+@keyframes cine-beam { 0%, 100% { transform: rotate(-16deg); opacity: .85; } 50% { transform: rotate(-11deg); opacity: 1; } }
+@keyframes cine-grain {
+  0% { background-position: 0 0, center; } 25% { background-position: -40px 20px, center; }
+  50% { background-position: 30px -30px, center; } 75% { background-position: -20px -50px, center; }
+  100% { background-position: 0 0, center; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cine::before, .cine::after, .cine-art, .cine-beam, .cine-grain { animation: none; }
+}
+@media (max-width: 639px) {
+  .cine { padding: 16px 0; border-radius: 10px; }
+  .cine::before, .cine::after { height: 12px; }
+}
