@@ -3,7 +3,7 @@
 {% block title %}เปรียบเทียบรอบข้อมูลพื้นที่และร้านค้า{% endblock %}
 {% block content %}
 <div class="mx-auto w-full max-w-[1600px] space-y-6">
-  <header class="flex flex-col justify-between gap-3 xl:flex-row xl:items-center"><div><h1 class="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">ข้อมูลพื้นที่และร้านค้า</h1><p class="mt-1 text-sm text-gray-500">เปรียบเทียบข้อมูลรอบปิดล่าสุดกับรอบปิดก่อนหน้า</p></div>
+  <header class="flex flex-col justify-between gap-3 xl:flex-row xl:items-center"><div><h1 class="flex items-center gap-3 text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">{% include "meters/partials/page_icon.html" %}<span>ข้อมูลพื้นที่และร้านค้า</span></h1><p class="mt-1 text-sm text-gray-500">เปรียบเทียบข้อมูลรอบปิดล่าสุดกับรอบปิดก่อนหน้า</p></div>
     {% include "meters/partials/space_profile_tabs.html" %}
   </header>
   {% include "meters/partials/space_period_comparison.html" %}

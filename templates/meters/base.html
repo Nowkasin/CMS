@@ -9,6 +9,8 @@
 <script>
   /* คืนสถานะย่อเมนูก่อนวาดหน้า กันแถบกระพริบ (ปุ่มและตัวจัดการอยู่ใน static/meters/js/sidebar.js) */
   try { if (localStorage.getItem('cms.sidebarCollapsed') === '1') document.documentElement.classList.add('sidebar-collapsed'); } catch (e) {}
+  /* โหมดกลางคืน -- ใส่ก่อนวาดหน้า กันจอขาววาบ (ปุ่มสลับอยู่ใน static/meters/js/theme.js) ค่าเริ่มต้นคือกลางวัน */
+  try { if (localStorage.getItem('cms.theme') === 'dark') document.documentElement.classList.add('dark'); } catch (e) {}
 </script>
 <style>
   @font-face {
@@ -185,6 +187,7 @@ Tailwind สร้างเป็นไฟล์ในโปรเจกต์ (
 <script src="{% static 'meters/js/ui.js' %}" defer></script>
 <script src="{% static 'meters/js/tour.js' %}" defer></script>
 <script src="{% static 'meters/js/sidebar.js' %}" defer></script>
+<script src="{% static 'meters/js/theme.js' %}" defer></script>
 <script src="{% static 'meters/js/back_to_top.js' %}" defer></script>
 <script>
   // ลิ้นชักเมนูบนมือถือ: ปุ่มขีด 3 ขีดอยู่ใน top_nav.html (id=sidebarOpen)

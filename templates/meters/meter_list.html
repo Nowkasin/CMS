@@ -7,7 +7,7 @@
 <div class="mx-auto w-full max-w-[1600px] space-y-4 sm:space-y-6">
   <header class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
     <div>
-      <h1 class="text-xl font-bold tracking-tight text-gray-900 sm:text-3xl">จัดการมิเตอร์</h1>
+      <h1 class="flex items-center gap-3 text-xl font-bold tracking-tight text-gray-900 sm:text-3xl">{% include "meters/partials/page_icon.html" %}<span>จัดการมิเตอร์</span></h1>
       <p class="mt-1 text-sm text-gray-500">ค้นหา ตรวจสอบ และจัดการข้อมูลมิเตอร์ทั้งหมดในระบบ</p>
     </div>
     <a data-tour="add" href="{% url 'meter_new' %}"
@@ -96,10 +96,11 @@
 
         <div class="flex flex-wrap items-center gap-2">
           {% if m.Meter_type_cd == 9 %}
-            <span class="inline-flex items-center rounded-full bg-sky-100 px-2.5 py-1 text-xs font-semibold text-sky-700">💧 น้ำ</span>
+            <span class="inline-flex items-center gap-1 rounded-full bg-sky-100 px-2.5 py-1 text-xs font-semibold text-sky-700">{% include "meters/partials/meter_type_icon.html" with water=True %} น้ำ</span>
           {% else %}
-            <span class="inline-flex items-center rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-700">⚡ ไฟ</span>
+            <span class="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-700">{% include "meters/partials/meter_type_icon.html" with water=False %} ไฟ</span>
           {% endif %}
+          {% if cms_multi_unit %}{% include "meters/partials/owner_unit_badge.html" with unit=m.Owner_unit %}{% endif %}
           {% if m.UseOrNot %}
             <span class="inline-flex items-center rounded-full bg-brand-50 px-2.5 py-1 text-xs font-semibold text-brand-700">เปิดใช้งาน</span>
           {% else %}
@@ -163,9 +164,9 @@
             <td class="px-5 py-3.5">
               <div class="flex items-center gap-2.5">
                 {% if m.Meter_type_cd == 9 %}
-                  <span class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-sky-100 text-sky-600" title="มิเตอร์น้ำ" aria-label="มิเตอร์น้ำ">💧</span>
+                  <span class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-sky-100 text-sky-600" title="มิเตอร์น้ำ" role="img" aria-label="มิเตอร์น้ำ">{% include "meters/partials/meter_type_icon.html" with water=True cls="h-4 w-4" %}</span>
                 {% else %}
-                  <span class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-100 text-amber-600" title="มิเตอร์ไฟฟ้า" aria-label="มิเตอร์ไฟฟ้า">⚡</span>
+                  <span class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-100 text-amber-600" title="มิเตอร์ไฟฟ้า" role="img" aria-label="มิเตอร์ไฟฟ้า">{% include "meters/partials/meter_type_icon.html" with water=False cls="h-4 w-4" %}</span>
                 {% endif %}
                 <div class="min-w-0">
                   {% if m.Meter_no %}
@@ -180,7 +181,7 @@
                   {% else %}
                     <span class="inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-700">{{ m.Meter_no_status|default:"ยังไม่มีเลข" }}</span>
                   {% endif %}
-                  <div class="mt-0.5 font-mono text-xs text-gray-400">#{{ m.Meter_id }}{% if m.Meter_no and m.Meter_no_status and m.Meter_no_status != 'ปกติ' %} · {{ m.Meter_no_status }}{% endif %}</div>
+                  <div class="mt-0.5 flex flex-wrap items-center gap-1.5"><span class="font-mono text-xs text-gray-400">#{{ m.Meter_id }}{% if m.Meter_no and m.Meter_no_status and m.Meter_no_status != 'ปกติ' %} · {{ m.Meter_no_status }}{% endif %}</span>{% if cms_multi_unit %}{% include "meters/partials/owner_unit_badge.html" with unit=m.Owner_unit %}{% endif %}</div>
                 </div>
               </div>
             </td>

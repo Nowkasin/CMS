@@ -114,3 +114,41 @@ class AdminHelpSectionTests(NoDbTestCase):
             self.assertNotIn('สิทธิ์เมนูตามกลุ่ม', help_view.help_page(req).content.decode())
             req.session['cms_groups'] = [{'id': admin_id, 'name': 'Admin'}]
             self.assertIn('สิทธิ์เมนูตามกลุ่ม (ผู้ดูแลระบบ)', help_view.help_page(req).content.decode())
+
+
+class ThemeAndSpotlightTests(NoDbTestCase):
+    """ปุ่มโหมดกลางคืนและ nav ที่ spotlight อ้างตำแหน่ง ต้องอยู่ทุกหน้าที่ extends base.html"""
+
+    def test_base_has_theme_toggle_and_relative_nav(self):
+        body = help_view.help_page(make_request('/help/', {'excel_download': True})).content.decode()
+        self.assertIn('id="themeToggle"', body)
+        self.assertIn('meters/js/theme.js', body)
+        self.assertIn("localStorage.getItem('cms.theme')", body)
+        self.assertIn('<nav class="relative flex', body)
+
+
+class DarkModeCssTests(NoDbTestCase):
+    """กฎโหมดกลางคืนสร้างจาก class ที่ใช้จริง -- กันกรณีเพิ่มสีใหม่แล้วลืม build จนตัวอักษรกลืนพื้น"""
+
+    def test_generated_rules_cover_every_colour_class_and_skip_light_islands(self):
+        import importlib.util
+        import pathlib
+        root = pathlib.Path(__file__).resolve().parents[2]
+        spec = importlib.util.spec_from_file_location('dark_mode_css', root / 'tools' / 'dark_mode_css.py')
+        gen = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(gen)
+        css = (root / 'tools' / 'tailwind.input.css').read_text(encoding='utf-8')
+        expected = gen.rules_for(gen.scan())
+        self.assertTrue(expected)
+        missing = [r for r in expected if r not in css]
+        self.assertEqual(missing, [], 'รัน .\tools\build_css.ps1 ใหม่')
+        self.assertIn(':not(.demo *', expected[0])
+        # ข้อความสีแบรนด์ (#006767) มืดเกินบนพื้นกลางคืน ต้องถูกทำให้สว่าง
+        self.assertTrue(any('.text-brand-500' in r for r in expected))
+
+    def test_text_on_strong_background_keeps_day_colour(self):
+        """ป้ายทองผู้ดูแลระบบ (from-amber-300 + text-amber-900) -- ข้อความต้องไม่ถูกแปลงเป็นสีอ่อนจนกลืนพื้น"""
+        css = (__import__('pathlib').Path(__file__).resolve().parents[2] / 'tools' / 'tailwind.input.css').read_text(encoding='utf-8')
+        rule = next(line for line in css.splitlines() if 'html.dark .text-amber-900' in line)
+        self.assertIn('.from-amber-300 *', rule)
+        self.assertIn('.from-amber-300,', rule)

@@ -13,6 +13,9 @@ if (-not (Test-Path $cli)) {
 $env:TAILWINDCSS_VERSION = $TailwindVersion
 Push-Location $app
 try {
+    # กฎสีโหมดกลางคืนสร้างจาก class ที่ใช้จริง ต้องทำก่อน Tailwind อ่านไฟล์ input
+    & (Join-Path $app "venv\Scripts\python.exe") tools/dark_mode_css.py
+    if ($LASTEXITCODE) { throw "สร้างกฎโหมดกลางคืนล้มเหลว ($LASTEXITCODE)" }
     & $cli -i tools/tailwind.input.css -o static/meters/css/tailwind.css --minify
     if ($LASTEXITCODE) { throw "build Tailwind ล้มเหลว ($LASTEXITCODE)" }
 } finally {

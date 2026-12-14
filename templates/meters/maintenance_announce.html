@@ -8,7 +8,7 @@
 
 {% block content %}
 <div class="mx-auto w-full max-w-3xl">
-  <h1 class="text-xl font-bold tracking-tight text-gray-900 sm:text-3xl">ประกาศปิดปรับปรุง</h1>
+  <h1 class="flex items-center gap-3 text-xl font-bold tracking-tight text-gray-900 sm:text-3xl">{% include "meters/partials/page_icon.html" %}<span>ประกาศปิดปรับปรุง</span></h1>
   <p class="mt-1 text-sm text-gray-500">แจ้งผู้ใช้ทุกคนล่วงหน้า แถบประกาศขึ้นทุกหน้า {{ announce_days }} วันก่อนเวลาเริ่ม และหายเองเมื่อถึงเวลา</p>
   <p class="mt-1 text-sm text-gray-500">ประกาศอย่างเดียวไม่ได้ปิดระบบ ถึงเวลาแล้วต้องให้ผู้ดูแลเซิร์ฟเวอร์ปิดระบบด้วย <span class="text-xs text-gray-400">(คำสั่ง <code class="rounded bg-gray-100 px-1">manage.py maintenance on</code>)</span></p>
 

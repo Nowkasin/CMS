@@ -4,7 +4,7 @@
 
 {% block content %}
 <div class="mx-auto w-full max-w-3xl">
-  <h1 class="text-xl font-bold tracking-tight text-gray-900 sm:text-3xl">อัตรา CT</h1>
+  <h1 class="flex items-center gap-3 text-xl font-bold tracking-tight text-gray-900 sm:text-3xl">{% include "meters/partials/page_icon.html" %}<span>อัตรา CT</span></h1>
   <p class="mt-1 text-sm text-gray-500">ตัวเลือกอัตรา CT ในหน้าจัดการมิเตอร์ (ทุติยภูมิ {{ ct_secondary }} A เสมอ ตัวคูณ = ปฐมภูมิ ÷ {{ ct_secondary }}) ปิดใช้งานแล้วมิเตอร์ที่ใช้อยู่ไม่เปลี่ยน</p>
 
   {% if error %}<div class="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">{{ error }}</div>{% endif %}

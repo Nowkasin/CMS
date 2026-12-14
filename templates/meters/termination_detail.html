@@ -9,7 +9,7 @@
     {% endcomment %}
     <div class="flex flex-col gap-4 mb-5 sm:mb-6 sm:flex-row sm:items-start sm:justify-between">
       <div class="min-w-0">
-        <h1 class="text-xl font-bold tracking-tight text-gray-900 sm:text-3xl">รายละเอียดการยกเลิกสัญญา</h1>
+        <h1 class="flex items-center gap-3 text-xl font-bold tracking-tight text-gray-900 sm:text-3xl">{% include "meters/partials/page_icon.html" %}<span>รายละเอียดการยกเลิกสัญญา</span></h1>
         <p class="text-lg font-semibold text-gray-800 mt-2 break-words">{{ contract.Contract_code|default:"ไม่มีรหัสสัญญา" }}</p>
         <p class="text-sm text-gray-600 break-words">{{ contract.CompanyName|default:"ไม่มีชื่อลูกค้าในระบบ" }}</p>
         {% if contract.SAPVendor_Id %}

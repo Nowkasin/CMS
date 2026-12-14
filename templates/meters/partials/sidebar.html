@@ -3,16 +3,17 @@
   อัปโหลด → ค่าล้างจาน → ดาวน์โหลดตั้งหนี้ → ใบแจ้งหนี้) → สัญญาและพื้นที่ → ตั้งค่าและข้อมูลหลัก (พับไว้)
   → คู่มือแยกไว้ท้ายสุด  เมนูในกลุ่มที่พับจะเปิดกลุ่มให้เองเมื่ออยู่ในหน้านั้น
   เมนูหลักแบ่งหมวด -- หัวหมวดแสดงเฉพาะเมื่อมีเมนูในหมวดที่ผู้ใช้มีสิทธิ์อย่างน้อยหนึ่งเมนู
-  เมนูที่ไม่ได้เลือก ไอคอนสีแบรนด์ ([&>svg]:text-brand-500) เมนูที่เลือกพื้นแบรนด์ตัวขาว + aria-current="page"
+  เมนูที่ไม่ได้เลือก ไอคอนสีตามหมวด (with idle=idle|add ... ต้นแต่ละหมวด: ภาพรวมฟ้า งานประจำเดือน/คู่มือแบรนด์ สัญญาม่วง ตั้งค่าเทา) เมนูที่เลือกพื้นแบรนด์ตัวขาว + aria-current="page"
   data-sidebar-label / data-sidebar-heading ใช้ตอนย่อแถบเหลือไอคอน (static/meters/js/sidebar.js + CSS ใน base.html)
 {% endcomment %}
 {% load cms_text %}
-<nav class="flex flex-col gap-1.5 p-3 lg:min-h-0 lg:flex-1 lg:gap-1 lg:overflow-y-auto lg:p-4" aria-label="เมนูหลัก" data-tour="sidebar">
+<nav class="relative flex flex-col gap-1.5 p-3 lg:min-h-0 lg:flex-1 lg:gap-1 lg:overflow-y-auto lg:p-4" aria-label="เมนูหลัก" data-tour="sidebar">
   {% with permissions=cms_effective_permissions url_name=request.resolver_match.url_name %}
-  {% with item="flex items-center gap-3 rounded-lg px-4 py-3 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 lg:py-2.5" active="bg-brand-500 text-white shadow-sm" idle="text-gray-600 hover:bg-brand-50 hover:text-brand-700 [&>svg]:text-brand-500" heading="px-4 pb-1 pt-4 text-[11px] font-semibold uppercase tracking-wider text-gray-400 first:pt-1" %}
+  {% with item="flex items-center gap-3 rounded-lg px-4 py-3 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 lg:py-2.5" active="bg-brand-500 text-white shadow-sm" idle="text-gray-600 hover:bg-brand-50 hover:text-brand-700" heading="px-4 pb-1 pt-4 text-[11px] font-semibold uppercase tracking-wider text-gray-400 first:pt-1" %}
 
   {% if permissions.dashboard_view or permissions.space_dashboard_view %}
   <div class="flex flex-col gap-1.5 pt-3 first:pt-0 lg:gap-1" data-tour="menu-overview">
+  {% with idle=idle|add:" [&>svg]:text-sky-600" %}
   <p class="{{ heading }}" data-sidebar-heading>ภาพรวม</p>
   {% if permissions.dashboard_view or permissions.space_dashboard_view %}
   <details class="group" {% if url_name == 'dashboard' or url_name == 'edit_meter' or url_name == 'space_dashboard' %}open{% endif %}>
@@ -40,11 +41,13 @@
     </div>
   </details>
   {% endif %}
+  {% endwith %}
   </div>
   {% endif %}
 
   {% if permissions.excel_upload or permissions.dishwash_fee or permissions.excel_download or permissions.invoice_print %}
   <div class="flex flex-col gap-1.5 pt-3 first:pt-0 lg:gap-1" data-tour="menu-monthly">
+  {% with idle=idle|add:" [&>svg]:text-brand-500" %}
   <p class="{{ heading }}" data-sidebar-heading>งานประจำเดือน</p>
   {% if permissions.excel_upload %}
   {% with on=url_name|is_one_of:"step1,step2,step3,step4" %}
@@ -90,11 +93,13 @@
   </a>
   {% endwith %}
   {% endif %}
+  {% endwith %}
   </div>
   {% endif %}
 
   {% if permissions.space_profile_view or permissions.contract_termination %}
   <div class="flex flex-col gap-1.5 pt-3 first:pt-0 lg:gap-1" data-tour="menu-contracts">
+  {% with idle=idle|add:" [&>svg]:text-violet-600" %}
   <p class="{{ heading }}" data-sidebar-heading>สัญญาและพื้นที่</p>
   {% if permissions.space_profile_view %}
   {% with on=url_name|is_one_of:"space_profile_preview,space_profile_detail,space_period_comparison" %}
@@ -115,6 +120,7 @@
   </a>
   {% endwith %}
   {% endif %}
+  {% endwith %}
   </div>
   {% endif %}
 
@@ -122,6 +128,7 @@
   {% if permissions.meter_management or permissions.phase_management or permissions.ct_management or cms_can_manage_settings or permissions.activity_log_view %}
   {% with settings_open=url_name|is_one_of:"meter_list,meter_new,meter_edit,phase_list,phase_new,phase_edit,ct_master,system_settings,activity_log" %}
   <details class="group mt-2" data-sidebar-group="settings" data-tour="menu-settings" {% if settings_open %}open{% endif %}>
+  {% with idle=idle|add:" [&>svg]:text-slate-500" %}
     <summary class="{{ item }} {{ idle }} cursor-pointer list-none">
       <svg class="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path stroke-linecap="round" stroke-linejoin="round" d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
       <span data-sidebar-label>ตั้งค่าและข้อมูลหลัก</span>
@@ -178,6 +185,7 @@
     {% endwith %}
     {% endif %}
     </div>
+  {% endwith %}
   </details>
   {% endwith %}
   {% endif %}
@@ -185,6 +193,7 @@
   {% if permissions %}
   {# คู่มือไม่ใช่เมนูสิทธิ์ K2 -- ทุกคนที่มีสิทธิ์อย่างน้อยหนึ่งเมนูเปิดได้ (เนื้อหาในหน้ากรองตามสิทธิ์อีกที) #}
   <div class="mt-3 border-t border-gray-100 pt-3" data-tour="menu-help">
+  {% with idle=idle|add:" [&>svg]:text-brand-500" %}
     {% with on=url_name|is_one_of:"help" %}
     <a href="{% url 'help' %}"
        class="{{ item }} {% if on %}{{ active }}{% else %}{{ idle }}{% endif %}"{% if on %} aria-current="page"{% endif %}>
@@ -194,6 +203,7 @@
       <span data-sidebar-label>คู่มือการใช้งาน</span>
     </a>
     {% endwith %}
+  {% endwith %}
   </div>
   {% else %}
   <p class="rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-500">

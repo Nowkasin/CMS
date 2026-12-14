@@ -33,7 +33,14 @@ def cms_environment(request):
         'cms_group_names': ', '.join(str(g.get('name') or '').strip() for g in groups if g.get('name')),
         'cms_view_as': session.get(VIEW_AS_KEY),
         'cms_owner_scope_note': _owner_scope_note(session),
+        # แสดงป้ายหน่วยงานรายมิเตอร์เฉพาะคนที่เห็นมากกว่าหนึ่งหน่วยงาน -- คนหน่วยงานเดียวเห็นซ้ำทุกแถวไม่มีประโยชน์
+        'cms_multi_unit': _multi_unit(session),
     }
+
+
+def _multi_unit(session):
+    scope = owner_scope(session)
+    return scope is None or len(scope) > 1
 
 
 def _owner_scope_note(session):

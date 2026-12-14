@@ -8,7 +8,7 @@
 
     <div class="flex flex-wrap items-center justify-between gap-4">
       <div>
-        <h1 class="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">ตรวจสอบข้อมูลก่อนนำเข้า</h1>
+        <h1 class="flex items-center gap-3 text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">{% include "meters/partials/page_icon.html" %}<span>ตรวจสอบข้อมูลก่อนนำเข้า</span></h1>
         <p class="mt-1 text-sm text-gray-500">ตรวจสอบรายการจากไฟล์ Excel และแก้ไขข้อผิดพลาดก่อนดำเนินการต่อ</p>
       </div>
       {# ปุ่มนี้ล้างข้อมูลที่อัปโหลดไว้ทั้งหมดจริง (restart) -- ถามยืนยันก่อนกันกดพลาด #}
@@ -85,9 +85,9 @@
           <a href="?status={{ status_filter }}&type=all{% if search %}&q={{ search|urlencode }}{% endif %}"
              class="rounded-lg border px-3 py-1.5 text-xs font-medium {% if active_filter == 'all' %}border-brand-200 bg-brand-50 text-brand-700{% else %}border-gray-200 text-gray-600 hover:bg-gray-50{% endif %}">ทุกประเภท</a>
           <a href="?status={{ status_filter }}&type=9{% if search %}&q={{ search|urlencode }}{% endif %}"
-             class="rounded-lg border px-3 py-1.5 text-xs font-medium {% if active_filter == '9' %}border-sky-200 bg-sky-50 text-sky-700{% else %}border-gray-200 text-gray-600 hover:bg-gray-50{% endif %}">💧 น้ำ</a>
+             class="rounded-lg border px-3 py-1.5 text-xs font-medium {% if active_filter == '9' %}border-sky-200 bg-sky-50 text-sky-700{% else %}border-gray-200 text-gray-600 hover:bg-gray-50{% endif %} inline-flex items-center gap-1">{% include "meters/partials/meter_type_icon.html" with water=True %} น้ำ</a>
           <a href="?status={{ status_filter }}&type=8{% if search %}&q={{ search|urlencode }}{% endif %}"
-             class="rounded-lg border px-3 py-1.5 text-xs font-medium {% if active_filter == '8' %}border-amber-200 bg-amber-50 text-amber-700{% else %}border-gray-200 text-gray-600 hover:bg-gray-50{% endif %}">⚡ ไฟฟ้า</a>
+             class="rounded-lg border px-3 py-1.5 text-xs font-medium {% if active_filter == '8' %}border-amber-200 bg-amber-50 text-amber-700{% else %}border-gray-200 text-gray-600 hover:bg-gray-50{% endif %} inline-flex items-center gap-1">{% include "meters/partials/meter_type_icon.html" with water=False %} ไฟฟ้า</a>
         </div>
         <input type="hidden" name="type" value="{{ active_filter }}">
         <div class="flex flex-1 gap-2">
@@ -148,8 +148,8 @@
               </td>
               <td class="px-4 py-3">
                 <div class="flex items-center gap-1.5">
-                  <span class="rounded-full px-2 py-0.5 text-xs font-semibold {% if r.type_cd == 9 %}bg-sky-50 text-sky-700{% else %}bg-amber-50 text-amber-700{% endif %}">
-                    {% if r.type_cd == 9 %}💧{% else %}⚡{% endif %} {{ r.type_label }}
+                  <span class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold {% if r.type_cd == 9 %}bg-sky-50 text-sky-700{% else %}bg-amber-50 text-amber-700{% endif %}">
+                    {% if r.type_cd == 9 %}{% include "meters/partials/meter_type_icon.html" with water=True %}{% else %}{% include "meters/partials/meter_type_icon.html" with water=False %}{% endif %} {{ r.type_label }}
                   </span>
                   <span class="font-mono text-xs text-gray-700">{{ r.meter_no|default:"รอ Gen เลข" }}</span>
                 </div>

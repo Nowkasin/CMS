@@ -54,7 +54,7 @@
 {% block content %}
 <div class="no-print mx-auto mb-4 flex max-w-[210mm] flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
   <div>
-    <h1 class="text-xl font-bold tracking-tight text-gray-900 sm:text-2xl">พิมพ์ใบแจ้งหนี้</h1>
+    <h1 class="flex items-center gap-3 text-xl font-bold tracking-tight text-gray-900 sm:text-2xl">{% include "meters/partials/page_icon.html" %}<span>พิมพ์ใบแจ้งหนี้</span></h1>
     <p class="mt-1 text-sm text-gray-500">
       {{ documents|length }} ใบ · กดพิมพ์ แล้วเลือกเครื่องพิมพ์ หรือ "บันทึกเป็น PDF" (กระดาษ A4 ไม่ต้องตั้งขอบ)
     </p>

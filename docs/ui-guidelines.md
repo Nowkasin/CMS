@@ -17,6 +17,8 @@
 - “ตั้งค่าและข้อมูลหลัก” เป็นกลุ่มพับ รวมจัดการมิเตอร์ จัดการระบบไฟฟ้า จัดการรอบข้อมูล (สิทธิ์ system_settings ร่วมกับกลุ่ม Admin) และประวัติการใช้งาน หัวกลุ่มแสดงเมื่อมีสิทธิ์อย่างน้อยหนึ่งเมนูในกลุ่ม
 - เมนูแม่ใช้ details/summary และเปิดอัตโนมัติเมื่ออยู่ในหน้าย่อย
 - ปุ่มย่อ Sidebar ใช้ sidebar.js และ localStorage key cms.sidebarCollapsed
+- เมนูที่เลือกมี Spotlight (#sidebarSpot ใน sidebar.js, CSS ใน tools/tailwind.input.css) เลื่อนจากเมนูของหน้าก่อน (sessionStorage key cms.sidebarSpot) ปิดการเคลื่อนไหวเมื่อเครื่องตั้ง prefers-reduced-motion ไม่มี JavaScript ลิงก์ที่เลือกยังเป็นพื้น brand-500
+- โหมดกลางวัน/กลางคืน: ปุ่ม #themeToggle ใน Top Nav (theme.js, localStorage key cms.theme ค่าเริ่มต้นกลางวัน) ใส่ class dark ที่ html ตั้งแต่ใน head สีโหมดกลางคืนสร้างอัตโนมัติจาก class สีที่ใช้จริงโดย tools/dark_mode_css.py (build_css.ps1 เรียกให้เอง เฉพาะ screen หน้าพิมพ์ยังเป็นพื้นขาว) สีที่เขียนเป็นรหัสตรงใน style="" ไม่ถูกแปลง กรอบที่ต้องคงสีกลางวัน (ภาพสาธิตในคู่มือ .demo/.demo-caps และกระดาษใบแจ้งหนี้ .invoice-sheet) ลงทะเบียนใน LIGHT_ISLANDS
 - Footer "© ปี | SWU | CMS Powered by SWU-ERP Division": หน้าล็อกอินเป็นแถบเต็มความกว้างท้ายหน้า (แบบ Incident) หน้าภายในเป็นข้อความเล็กชิดซ้ายแนวเดียวกับลูกศรปุ่มย่อเมนูใน base.html (#sidebarFooter ซ่อนตอนย่อเมนู) ไม่ใส่แถบ footer ท้ายเนื้อหาเพื่อไม่กินพื้นที่ตารางและหน้าพิมพ์
 - หน้าเฉพาะผู้ดูแลระบบ (สิทธิ์เมนูตามกลุ่ม, ดูในมุมมองกลุ่ม, ประกาศปิดปรับปรุง) ไม่อยู่ใน Sidebar เปิดจากป้ายทอง "ผู้ดูแลระบบ" บนแถบบน (details/summary ปิดเมื่อคลิกที่อื่นหรือกด Esc ใน ui.js)
 - ปุ่มกลับขึ้นด้านบน (#backToTop ใน base.html + back_to_top.js) มีทุกหน้าภายใน โผล่เมื่อเลื่อนลงเกิน 400px และยกตัวเหนือแถบคำสั่งลอย (class sticky + bottom-*) เอง หน้าใหม่ที่มีแถบลอยใช้ class แบบเดิมก็พอ ไม่ต้องติดป้ายเพิ่ม
@@ -26,6 +28,7 @@
 
 - ชื่อเมนูใช้คำสั้น ส่วน h1 ใช้ชื่อเต็ม เช่น “จัดการรอบข้อมูล” → “รอบข้อมูลพื้นที่และร้านค้า”
 - มี h1 หนึ่งหัวเรื่องและคำอธิบายตามจำเป็น ไม่เพิ่ม Breadcrumb
+- h1 มีกล่องไอคอนสี brand-50 จาก `partials/page_icon.html` (ไอคอนเดียวกับเมนู) เมนูใหม่ต้องเพิ่มไอคอนในไฟล์นั้นด้วย
 - ลิงก์ภายในใช้ URL name เปิดแท็บเดิม และไม่เขียน prefix /cms ตายตัว
 - รักษา data-sidebar-label, data-sidebar-heading, data-tour และ DOM ID ที่ Script อ้าง
 - การซ่อนเมนูไม่ใช่การตรวจสิทธิ์ ต้องตรวจฝั่ง Server ด้วย
@@ -58,8 +61,12 @@ Login ใช้เฉดเฉพาะที่กำหนดใน AGENTS.md:
 | สำเร็จ/เปิดใช้งาน | brand หรือ emerald | มีข้อความสถานะ |
 | รอ/ต้องตรวจสอบ | amber หรือ orange | บอกสิ่งที่ต้องทำหรือเงื่อนไข |
 | ผิดพลาด/ปิดใช้งาน/ลบ | red หรือ rose | ใช้กับความหมายนี้ ไม่ใช้กับปุ่มทั่วไป |
-| มิเตอร์น้ำ | sky | ใช้เมื่อต้องแยกประเภท |
-| มิเตอร์ไฟ | amber | ใช้เมื่อต้องแยกประเภท |
+| มิเตอร์น้ำ | sky | ไอคอนหยดน้ำจาก `partials/meter_type_icon.html` (ห้ามใช้ emoji) |
+| มิเตอร์ไฟ | amber | ไอคอนสายฟ้าจาก `partials/meter_type_icon.html` |
+| หน่วยงานกายภาพ / ยั่งยืน | slate / emerald | ป้าย `partials/owner_unit_badge.html` มีชื่อหน่วยงานเสมอ แสดงเฉพาะเมื่อ `cms_multi_unit` |
+| ไอคอนเมนู Sidebar | ภาพรวม sky-600, งานประจำเดือน/คู่มือ brand-500, สัญญา violet-600, ตั้งค่า slate-500 | ตั้งที่ `{% with idle=... %}` ต้นแต่ละหมวด เมนูที่เลือกยังเป็น brand-500 |
+
+ไอคอนกราฟิกบนพื้นสีอ่อนใช้เฉด 600 ขึ้นไป (500 บนพื้น 50 ไม่ถึง contrast 3:1)
 
 ## 3. Layout และ Card
 
@@ -68,7 +75,7 @@ Login ใช้เฉดเฉพาะที่กำหนดใน AGENTS.md:
 ~~~html
 <div class="mx-auto w-full max-w-[1600px] space-y-6">
   <header>
-    <h1 class="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">ชื่อหน้า</h1>
+    <h1 class="flex items-center gap-3 text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">{% include "meters/partials/page_icon.html" %}<span>ชื่อหน้า</span></h1>
     <p class="mt-1 text-sm text-gray-500">คำอธิบายงาน</p>
   </header>
   <section class="rounded-xl border border-gray-200 bg-white p-5 shadow-sm sm:p-6">

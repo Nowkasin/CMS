@@ -150,3 +150,39 @@ class OwnerScopeNoteTests(NoDbTestCase):
         html = render_to_string('meters/partials/owner_scope_note.html', {'cms_owner_scope_note': 'แสดงเฉพาะ X'})
         self.assertIn('data-owner-scope-note', html)
         self.assertEqual(render_to_string('meters/partials/owner_scope_note.html', {}).strip().startswith('<p'), False)
+
+
+@override_settings(CMS_OWNER_DEPT_CODES=UNITS)
+class OwnerBadgeTests(NoDbTestCase):
+    """ป้ายหน่วยงานรายมิเตอร์: แสดงเฉพาะคนที่เห็นหลายหน่วยงาน และค่าว่างถือเป็นกายภาพ"""
+
+    def test_multi_unit_only_for_admin_or_both_units(self):
+        from meters.context_processors import _multi_unit
+        self.assertFalse(_multi_unit({'cms_dept_code': '5024'}))
+        with mock.patch.object(permissions, 'is_cms_admin', return_value=True):
+            self.assertTrue(_multi_unit({}))
+
+    def test_badge_label(self):
+        from django.template.loader import render_to_string
+        render = lambda u: render_to_string('meters/partials/owner_unit_badge.html', {'unit': u})
+        self.assertIn('ยั่งยืน', render('SUS'))
+        self.assertIn('ยั่งยืน', render(' sus '))
+        self.assertIn('กายภาพ', render(''))
+        self.assertIn('กายภาพ', render(None))
+
+
+class PageIconTests(NoDbTestCase):
+    """ไอคอนข้าง h1 ใช้ไอคอนเดียวกับเมนู -- หน้าที่ไม่มีเมนูต้องไม่แสดงกล่องว่าง"""
+
+    def _render(self, url_name):
+        from types import SimpleNamespace
+        from django.template.loader import render_to_string
+        request = SimpleNamespace(resolver_match=SimpleNamespace(url_name=url_name))
+        return render_to_string('meters/partials/page_icon.html', {'request': request})
+
+    def test_menu_page_has_icon(self):
+        for name in ('meter_list', 'step3', 'invoice_print', 'system_settings', 'help'):
+            self.assertIn('<svg', self._render(name), name)
+
+    def test_non_menu_page_has_none(self):
+        self.assertNotIn('<span', self._render('view_as'))
