@@ -37,6 +37,7 @@
 - สิทธิ์เข้า CMS อ่านจาก `SysUserGroupAssiciate` และ `SysGroup` ผ่าน `meters/services/access.py`
 - การตรวจสิทธิ์จาก SQL Server เป็นการอ่านข้อมูล ห้ามสร้างหรือแก้ไขกลุ่มผู้ใช้จาก Django โดยไม่ได้รับคำสั่ง
 - ข้อยกเว้นเดียว (ผู้ใช้สั่ง 2026-12-02): หน้าผู้ดูแลระบบ "สิทธิ์เมนูตามกลุ่ม" (`/admin/permissions/`) เขียน `SysMenuGroupAssociate` ผ่าน `meters/services/group_permissions.py` เท่านั้น จำกัดเฉพาะเมนูในต้นไม้ CMS ถอนสิทธิ์ด้วย `IsActive = 0` ไม่ลบแถว และไม่แก้ `SysGroup` / `SysUserGroupAssiciate` (การเพิ่มคนเข้ากลุ่มยังทำที่ K2) ห้ามเพิ่มจุดเขียนสิทธิ์อื่นนอกจาก service นี้
+- ข้อมูลมิเตอร์แยกตามหน่วยงานเจ้าของ (`Contract_meter_ms.Owner_unit`: PHY กายภาพ / SUS ยั่งยืน ค่าว่างถือเป็น PHY) ผู้ใช้ที่ไม่ใช่ผู้ดูแลเห็น แก้ ส่งออก ดาวน์โหลด และนำเข้าได้เฉพาะหน่วยงานของตน ตาม `CUR_DEPT_CD` ที่จับคู่ใน `CMS_OWNER_DEPT_CODES` (5024 = PHY, 5025 = SUS) Query ใหม่ที่อ่านมิเตอร์ต้องรับ `owner_scope(request.session)` จาก `meters/permissions.py` และกรองด้วย `owner_filter_sql` ใน `meters/services/billing.py` (`None` = ผู้ดูแลเห็นทุกหน่วยงาน, set ว่าง = ไม่เห็นเลย) มิเตอร์กายภาพไม่มี CT และเมนูที่ซ่อนตามหน่วยงานอยู่ที่ `UNIT_HIDDEN_MENUS`
 - หน้าเว็บทั้งหมดต้องผ่านการล็อกอิน ยกเว้น View ที่ตั้งใจใช้ `@login_not_required`
 - อย่าแสดงรายละเอียด Connection String, Password, Secret Key หรือข้อมูลจาก `.env` ในหน้าเว็บหรือ Log
 
