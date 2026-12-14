@@ -3,9 +3,11 @@ import importlib
 from decimal import Decimal
 from unittest import mock
 
+from meters import permissions as permissions_module
+
 from django.contrib.auth.models import User
 from django.contrib.sessions.backends.signed_cookies import SessionStore
-from django.test import RequestFactory
+from django.test import RequestFactory, override_settings
 
 from meters import services
 from meters.services import billing
@@ -19,10 +21,11 @@ invoice_view = importlib.import_module('meters.views.invoice')
 meter_view = importlib.import_module('meters.views.meter_master')
 
 
-def make_request(method, path, data=None):
+def make_request(method, path, data=None, dept='5024'):
     req = getattr(RequestFactory(), method)(path, data or {}, HTTP_HOST='localhost')
     req.user = User(username='bob')
     req.session = SessionStore()
+    req.session['cms_dept_code'] = dept   # 5024 กายภาพ (ค่าเริ่มต้น CMS_OWNER_DEPT_CODES)
     return req
 
 
@@ -214,6 +217,7 @@ class LossTests(NoDbTestCase):
         self.assertEqual(params, ('SUS', Decimal('2.00'), 5))
 
 
+@override_settings(CMS_OWNER_DEPT_CODES={'PHY': ['5024', 'BOTH'], 'SUS': ['5025', 'BOTH']})
 class MeterFormTests(NoDbTestCase):
     METER = {'Meter_id': 5, 'Location_id': 'L1', 'Area_id': 'A1', 'SubArea_id': 'S1', 'Meter_type_cd': 8,
              'Meter_no': 'E1', 'Meter_no_status': 'ปกติ', 'Phase_type': None, 'Meter_remark': None,
@@ -260,7 +264,7 @@ class MeterFormTests(NoDbTestCase):
     def test_post_sustain_without_loss_gets_default_two_percent(self):
         req = make_request('post', '/meters/5/edit/', {
             'subarea_id': 'S1', 'meter_no': 'E1', 'use_or_not': 'on', 'ct_flag': '0',
-            'owner_unit': 'SUS', 'loss_pct': ''})
+            'owner_unit': 'SUS', 'loss_pct': ''}, dept='BOTH')
         resp, saver = self.call(req)
         self.assertEqual(resp.status_code, 302)
         self.assertEqual(saver.call_args.kwargs['loss'], ('SUS', Decimal('2.00')))
@@ -272,8 +276,11 @@ class MeterFormTests(NoDbTestCase):
                 mock.patch.object(services, 'fetch_phase_options', return_value=[]), \
                 mock.patch.object(services, 'fetch_subarea_meters', return_value=self.AREA), \
                 mock.patch.object(services, 'fetch_reading_history', return_value=self.HISTORY):
-            body = meter_view.meter_form(make_request('get', '/meters/5/edit/'), 5).content.decode()
-        self.assertIn('name="owner_unit" value="SUS" checked', body)
+            body = meter_view.meter_form(make_request('get', '/meters/5/edit/', dept='5025'), 5).content.decode()
+        # ผู้ใช้ยั่งยืนหน่วยงานเดียว: เห็นหน่วยงานเป็นข้อความ ไม่มีปุ่มสลับ
+        self.assertIn('data-owner-fixed', body)
+        self.assertIn('<input type="hidden" name="owner_unit" value="SUS">', body)
+        self.assertNotIn('type="radio" name="owner_unit"', body)
         self.assertIn('value="1.50"', body)
         self.assertIn('id="lossField"', body)
         # ส่วนการคิดเงินแสดงทุกช่องไว้เสมอ ไม่พับ
@@ -285,11 +292,71 @@ class MeterFormTests(NoDbTestCase):
     def test_bad_loss_blocks_save(self):
         req = make_request('post', '/meters/5/edit/', {
             'subarea_id': 'S1', 'meter_no': 'E1', 'use_or_not': 'on', 'ct_flag': '0',
-            'owner_unit': 'SUS', 'loss_pct': '0.02x'})
+            'owner_unit': 'SUS', 'loss_pct': '0.02x'}, dept='BOTH')
         resp, saver = self.call(req)
         self.assertEqual(resp.status_code, 200)
         saver.assert_not_called()
         self.assertIn('ค่าสูญเสียต้องเป็นตัวเลข', resp.content.decode())
+
+    # ----- แบ่งสิทธิ์การคิดเงินตามหน่วยงาน (ผู้ใช้สั่ง 2026-12-14: 5024 กายภาพ / 5025 ยั่งยืน) -----
+    POST_BILLING = {'subarea_id': 'S1', 'meter_no': 'E1', 'use_or_not': 'on', 'ct_flag': '1',
+                    'ct_primary': '1600', 'owner_unit': 'PHY', 'loss_pct': ''}
+
+    def test_other_unit_meter_is_not_found(self):
+        # มิเตอร์ของกายภาพ (Owner_unit ว่าง = PHY) เปิดโดยคนยั่งยืน/ไม่มีหน่วยงาน = 404 และไม่บันทึก
+        from django.http import Http404
+        for dept in ('5025', '', '9999'):
+            with self.subTest(dept=dept), self.assertRaises(Http404):
+                self.call(make_request('post', '/meters/5/edit/', self.POST_BILLING, dept=dept))
+
+    def test_new_meter_without_unit_locks_billing(self):
+        with mock.patch.object(services, 'fetch_subarea_options', return_value=[]),                 mock.patch.object(services, 'fetch_phase_options', return_value=[]):
+            body = meter_view.meter_form(make_request('get', '/meters/new/', dept='9999')).content.decode()
+        self.assertIn('data-billing-locked', body)
+        self.assertIn('disabled:opacity-60" disabled>', body)
+
+    def test_own_unit_can_edit_billing(self):
+        # ยั่งยืนตั้ง CT ได้
+        req = make_request('post', '/meters/5/edit/', dict(self.POST_BILLING, owner_unit='SUS'), dept='5025')
+        with mock.patch.object(services, 'fetch_meter_by_id', return_value=dict(self.METER, Owner_unit='SUS')),                 mock.patch.object(services, 'save_standalone_meter', return_value=5) as saver:
+            resp = meter_view.meter_form(req, 5)
+        self.assertEqual(resp.status_code, 302)
+        self.assertEqual(saver.call_args.kwargs['billing'][:2], (1, 1600))
+
+    def test_physical_meter_never_has_ct(self):
+        # มิเตอร์กายภาพไม่มี CT (ผู้ใช้สั่ง 2026-12-14) -- ส่ง CT มาก็บันทึกเป็นไม่มี CT
+        resp, saver = self.call(make_request('post', '/meters/5/edit/', self.POST_BILLING, dept='5024'))
+        self.assertEqual(resp.status_code, 302)
+        self.assertEqual(saver.call_args.kwargs['billing'][:2], (0, None))
+        body = self.call(make_request('get', '/meters/5/edit/', dept='5024'))[0].content.decode()
+        self.assertIn('id="ctField" class="border-t border-gray-100 hidden"', body)
+        # แทนช่อง CT ด้วยข้อความว่าตั้งใจไม่มี CT
+        self.assertIn('id="ctPhysicalNote" class="grid grid-cols-1 gap-2 border-t border-gray-100 py-4 sm:grid-cols-[160px_minmax(0,1fr)] sm:items-center sm:gap-4 "', body)
+        self.assertIn('มิเตอร์ของส่วนพัฒนากายภาพไม่ใช้ CT', body)
+        body = self.call(make_request('get', '/meters/5/edit/', dept='5024'))[0].content.decode()
+        self.assertNotIn('data-billing-locked', body)
+        self.assertIn('<input type="hidden" name="owner_unit" value="PHY">', body)   # ย้ายไปอีกหน่วยงานไม่ได้
+
+    def test_cannot_move_meter_to_other_unit(self):
+        resp, saver = self.call(make_request('post', '/meters/5/edit/', dict(self.POST_BILLING, owner_unit='SUS')))
+        self.assertEqual(resp.status_code, 200)
+        saver.assert_not_called()
+        self.assertIn('เลือกหน่วยงานได้เฉพาะหน่วยงานของคุณ', resp.content.decode())
+
+    def test_admin_edits_every_unit(self):
+        from meters import permissions
+        meter = dict(self.METER, Owner_unit='SUS')
+        req = make_request('post', '/meters/5/edit/', dict(self.POST_BILLING, owner_unit='PHY'), dept='')
+        with mock.patch.object(permissions, 'is_cms_admin', return_value=True),                 mock.patch.object(services, 'fetch_meter_by_id', return_value=meter),                 mock.patch.object(services, 'save_standalone_meter', return_value=5) as saver:
+            resp = meter_view.meter_form(req, 5)
+        self.assertEqual(resp.status_code, 302)
+        self.assertEqual(saver.call_args.kwargs['loss'][0], 'PHY')
+
+    def test_admin_sees_owner_toggle(self):
+        with mock.patch.object(permissions_module, 'is_cms_admin', return_value=True):
+            body = self.call(make_request('get', '/meters/5/edit/', dept=''))[0].content.decode()
+        self.assertIn('type="radio" name="owner_unit" value="SUS"', body)
+        self.assertNotIn('data-owner-fixed', body)
 
     def test_reading_link_needs_dashboard_permission(self):
         body = self.call(make_request('get', '/meters/5/edit/'))[0].content.decode()
@@ -329,7 +396,7 @@ class MeterFormTests(NoDbTestCase):
     def test_post_passes_billing_to_service(self):
         req = make_request('post', '/meters/5/edit/', {
             'subarea_id': 'S1', 'meter_no': 'E1', 'use_or_not': 'on',
-            'ct_flag': '1', 'ct_primary': '1600', 'unit_price': '5.50'})
+            'ct_flag': '1', 'ct_primary': '1600', 'unit_price': '5.50', 'owner_unit': 'SUS'}, dept='BOTH')
         resp, saver = self.call(req)
         self.assertEqual(resp.status_code, 302)
         self.assertEqual(saver.call_args.kwargs['billing'], (1, 1600, Decimal('5.50')))
@@ -338,7 +405,7 @@ class MeterFormTests(NoDbTestCase):
         # ฟอร์มไม่มีช่องพิมพ์เองแล้ว -- ค่าที่ดัดแปลงส่งมาเองต้องไม่ผ่าน
         req = make_request('post', '/meters/5/edit/', {
             'subarea_id': 'S1', 'meter_no': 'E1', 'use_or_not': 'on',
-            'ct_flag': '1', 'ct_primary': '1000'})
+            'ct_flag': '1', 'ct_primary': '1000', 'owner_unit': 'SUS'}, dept='BOTH')
         resp, saver = self.call(req)
         saver.assert_not_called()
         body = resp.content.decode()
@@ -453,13 +520,19 @@ class InvoiceRowTests(NoDbTestCase):
         data['description'] = data['Contract_type_price_desc']
         return data
 
-    def test_single_meter_line_gets_meter_number(self):
-        rows = invoice_view.build_invoice_rows([self.line(Contract_type_price_id='8',
-                                                          Contract_type_price_desc='ค่าน้ำประปา', Meter_no='W7')])
-        self.assertEqual(rows[0]['kind'], 'line')
-        self.assertEqual(rows[0]['description'], 'ค่าน้ำประปา (มิเตอร์ W7)')
+    def test_single_meter_still_gets_heading_and_subtotal(self):
+        # แบบร่าง 2026-12-14: มิเตอร์ตัวเดียวก็แยก หัวข้อ / เลขมิเตอร์ / รวม
+        rows = invoice_view.build_invoice_rows([self.line(
+            Contract_type_price_id='8', Contract_type_price_desc='ค่าน้ำประปา', Meter_no='W0002',
+            Reading_before=547, Reading_after=549, Units_used=None, Amount=Decimal('40'))])
+        self.assertEqual([r['kind'] for r in rows], ['group', 'child', 'subtotal'])
+        self.assertEqual([r['no'] for r in rows], [1, None, None])
+        self.assertEqual(rows[0]['description'], 'ค่าน้ำประปา')
+        self.assertEqual(rows[1]['description'], 'เลขมิเตอร์1: W0002')
+        self.assertEqual(rows[1]['units_label'], '2')          # ไม่มี Units_used -> หลัง − ก่อน
+        self.assertEqual((rows[2]['description'], rows[2]['Amount']), ('รวมค่าน้ำประปา', Decimal('40')))
 
-    def test_multiple_meters_grouped_under_parent(self):
+    def test_multiple_meters_grouped_under_heading(self):
         rows = invoice_view.build_invoice_rows([
             self.line(Line_source='I', Contract_type_price_id='1', Contract_type_price_desc='ค่าเช่า',
                       Meter_no=None, Amount=Decimal('5000')),
@@ -467,25 +540,33 @@ class InvoiceRowTests(NoDbTestCase):
                       Ct_multiplier=Decimal('160')),
             self.line(Meter_no='E2', Amount=Decimal('1128')),
         ])
-        self.assertEqual([r['kind'] for r in rows], ['line', 'group', 'child', 'child'])
-        self.assertEqual([r['no'] for r in rows], [1, 2, None, None])
-        self.assertEqual(rows[1]['description'], 'ค่าไฟฟ้า (2 มิเตอร์)')
-        self.assertEqual(rows[1]['Amount'], Decimal('60648'))
-        self.assertEqual(rows[1]['Contract_fi_doc'], 'D1')   # เลขเอกสารอยู่ที่ตัวแม่ ไม่ซ้ำ
-        self.assertEqual(rows[2]['description'], 'ค่าไฟฟ้า (มิเตอร์ E1)')
-        self.assertEqual(rows[2]['note'], 'CT ×160 · 9,920 หน่วย')
+        self.assertEqual([r['kind'] for r in rows], ['line', 'group', 'child', 'child', 'subtotal'])
+        self.assertEqual([r['no'] for r in rows], [1, 2, None, None, None])
+        self.assertEqual(rows[1]['description'], 'ค่าไฟฟ้า')
+        self.assertNotIn('Amount', rows[1])                     # หัวข้อไม่มียอด
+        self.assertEqual(rows[1]['Contract_fi_doc'], 'D1')   # เลขเอกสารอยู่ที่หัวข้อ ไม่ซ้ำ
+        self.assertEqual(rows[2]['description'], 'เลขมิเตอร์1: E1')
+        self.assertEqual(rows[3]['description'], 'เลขมิเตอร์2: E2')
+        self.assertEqual(rows[2]['units_label'], '9,920')
+        self.assertEqual(rows[2]['note'], 'CT ×160')
         self.assertNotIn('note', rows[3])
+        self.assertEqual(rows[4]['Amount'], Decimal('60648'))
+
+    def test_meters_of_two_periods_share_one_heading(self):
+        rows = invoice_view.build_invoice_rows([self.line(Meter_no='E1'),
+                                                self.line(Meter_no='E1', Period='202612')])
+        self.assertEqual([r['kind'] for r in rows], ['group', 'child', 'child', 'subtotal'])
 
     def test_loss_note_with_and_without_ct(self):
         rows = invoice_view.build_invoice_rows([
             self.line(Meter_no='E1', Units_used=Decimal('5814'), Ct_multiplier=Decimal('50'),
                       Loss_pct=Decimal('2')),
         ])
-        self.assertEqual(rows[0]['note'], 'สูญเสีย 2% · CT ×50 · 5,814 หน่วย')
+        self.assertEqual((rows[1]['note'], rows[1]['units_label']), ('สูญเสีย 2% · CT ×50', '5,814'))
         rows = invoice_view.build_invoice_rows([
             self.line(Meter_no='E1', Units_used=Decimal('140.76'), Loss_pct=Decimal('2')),
         ])
-        self.assertEqual(rows[0]['note'], 'สูญเสีย 2% · 140.76 หน่วย')
+        self.assertEqual((rows[1]['note'], rows[1]['units_label']), ('สูญเสีย 2%', '140.76'))
 
 
 class K2MeterLookupTests(NoDbTestCase):
@@ -502,9 +583,10 @@ class K2MeterLookupTests(NoDbTestCase):
                     'description': 'ค่าไฟฟ้า', 'Period': '202611', 'period_label': 'พ.ย. 2569',
                     'Meter_no': meter, 'Amount': Decimal(amount), 'Contract_fi_doc': 'D1'}
         rows = invoice_view.build_invoice_rows([k2('9424964', '800')])
-        self.assertEqual(rows[0]['description'], 'ค่าไฟฟ้า (มิเตอร์ 9424964)')
+        self.assertEqual(rows[1]['description'], 'เลขมิเตอร์1: 9424964')
+        self.assertEqual(rows[1]['units_label'], '')           # งวด K2 ไม่มีเลขอ่าน
         rows = invoice_view.build_invoice_rows([k2('A', '1'), k2('B', '2')])
-        self.assertEqual([r['kind'] for r in rows], ['group', 'child', 'child'])
+        self.assertEqual([r['kind'] for r in rows], ['group', 'child', 'child', 'subtotal'])
 
     def test_k2_line_without_meter_is_unchanged(self):
         rows = invoice_view.build_invoice_rows([{

@@ -7,6 +7,7 @@ from django.shortcuts import render, redirect
 from django.core.paginator import Paginator
 
 from .. import services
+from ..permissions import owner_scope
 from ..utils import THAI_MONTHS, year_options
 from ..forms import ExcelUploadForm
 
@@ -94,7 +95,7 @@ def step1_upload(request):
             # form.excel_file.errors.0 อยู่แล้ว ไม่ต้องแก้หน้าจอ
             parsed = None
             try:
-                parsed = services.parse_excel_staged(excel_file)
+                parsed = services.parse_excel_staged(excel_file, owner_scope(request.session))
             except ValueError as exc:
                 form.add_error('excel_file', str(exc))
             except Exception:

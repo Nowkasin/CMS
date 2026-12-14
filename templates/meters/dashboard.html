@@ -190,7 +190,7 @@
       </div>
     </article>
     {% empty %}
-    <div class="rounded-xl border border-gray-200 bg-white px-4 py-10 text-center text-sm text-gray-400 shadow-sm">ยังไม่มีข้อมูลพื้นที่/มิเตอร์</div>
+    <div class="rounded-xl border border-gray-200 bg-white px-4 py-10 text-center text-sm text-gray-400 shadow-sm">ยังไม่มีข้อมูลพื้นที่/มิเตอร์{% include "meters/partials/owner_scope_note.html" %}</div>
     {% endfor %}
   </div>
 
@@ -265,7 +265,7 @@
           </tr>
           {% empty %}
           <tr>
-            <td colspan="5" class="px-5 py-12 text-center text-gray-400">ยังไม่มีข้อมูลพื้นที่/มิเตอร์</td>
+            <td colspan="5" class="px-5 py-12 text-center text-gray-400">ยังไม่มีข้อมูลพื้นที่/มิเตอร์{% include "meters/partials/owner_scope_note.html" %}</td>
           </tr>
           {% endfor %}
         </tbody>

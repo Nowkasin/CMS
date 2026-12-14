@@ -236,3 +236,69 @@ class GroupAccessServiceTests(NoDbTestCase):
         conn, _ = fake_connection(lambda sql, params: [])
         with mock.patch.object(access_service, 'get_db_connection', return_value=conn):
             self.assertIsNone(access_service.fetch_group_access(GROUP_ID))
+
+
+@override_settings(CMS_ADMIN_GROUP_IDS=[ADMIN_ID], CMS_OWNER_DEPT_CODES={'PHY': ['5024'], 'SUS': ['5025']})
+class ViewAsUnitTests(NoDbTestCase):
+    """จำลองหน่วยงานเจ้าของมิเตอร์ระหว่างดูในมุมมองกลุ่ม (ผู้ใช้สั่ง 2026-12-14)"""
+
+    def test_unit_scopes_meters_like_that_unit(self):
+        from meters.permissions import editable_owner_units, owner_scope
+        session = make_request('/').session
+        self.assertIsNone(owner_scope(session))                      # ผู้ดูแลจริงเห็นทั้งหมด
+        start_view_as(session, FRONT_DESK)
+        self.assertIsNone(owner_scope(session))                      # ไม่เลือกหน่วยงาน = เหมือนเดิม
+        for unit, expected in (('SUS', {'SUS'}), ('PHY', {'PHY'}), ('NONE', set())):
+            start_view_as(session, FRONT_DESK, unit)
+            self.assertEqual(owner_scope(session), expected)
+            self.assertEqual(editable_owner_units(session), expected)
+        stop_view_as(session)
+        self.assertIsNone(owner_scope(session))
+
+    def test_start_with_unit_logs_and_shows_banner(self):
+        req = make_request('/admin/view-as/start/', method='post', data={'group_id': GROUP_ID, 'unit': 'SUS'})
+        with mock.patch.object(view_as_views, 'fetch_group_access', return_value=FRONT_DESK):
+            view_as_views.view_as_start(req)
+        self.assertEqual(req.session[VIEW_AS_KEY]['unit_label'], 'ยั่งยืน')
+        self.assertEqual(req.activity_result['group_name'], 'ทดสอบ หน้าบ้านสร้างสัญญา · ยั่งยืน')
+
+    def test_bad_unit_is_ignored(self):
+        session = make_request('/').session
+        start_view_as(session, FRONT_DESK, 'ADMIN')
+        self.assertNotIn('unit', session[VIEW_AS_KEY])
+
+    def test_picker_has_unit_choices(self):
+        req = make_request('/admin/view-as/')
+        with mock.patch.object(view_as_views, 'fetch_cms_groups', return_value=[dict(FRONT_DESK)]):
+            body = view_as_views.view_as(req).content.decode()
+        self.assertIn('data-view-as-unit', body)
+        self.assertIn('name="unit" value="SUS"', body)
+        self.assertIn(f'name="group_id" value="{GROUP_ID}"', body)
+        # ชื่อที่โปรแกรมอ่านหน้าจออ่านต้องขึ้นต้นด้วยข้อความบนปุ่ม (WCAG 2.5.3)
+        self.assertIn('aria-label="ดูในมุมมองนี้: ทดสอบ หน้าบ้านสร้างสัญญา"', body)
+
+
+@override_settings(CMS_ADMIN_GROUP_IDS=[ADMIN_ID], CMS_OWNER_DEPT_CODES={'PHY': ['5024'], 'SUS': ['5025']})
+class UnitMenuTests(NoDbTestCase):
+    """กายภาพไม่เห็นเมนูอัตรา CT (ผู้ใช้สั่ง 2026-12-14) ยั่งยืน/ผู้ดูแลเห็นตามสิทธิ์ K2"""
+    PERMS = {'ct_management': True, 'meter_management': True}
+
+    def store(self, dept, groups=STAFF_GROUPS):
+        from meters.permissions import store_access_in_session
+        session = SessionStore()
+        store_access_in_session(session, {'groups': groups, 'dept_code': dept, 'permissions': dict(self.PERMS)})
+        return session['cms_permissions']
+
+    def test_menus_by_unit(self):
+        self.assertNotIn('ct_management', self.store('5024'))
+        self.assertIn('meter_management', self.store('5024'))
+        self.assertIn('ct_management', self.store('5025'))
+        self.assertIn('ct_management', self.store('9999'))
+        self.assertIn('ct_management', self.store('5024', groups=ADMIN_GROUPS))
+
+    def test_view_as_physical_hides_ct_menu(self):
+        session = make_request('/').session
+        start_view_as(session, dict(FRONT_DESK, permissions=dict(self.PERMS)), 'PHY')
+        self.assertNotIn('ct_management', session['cms_permissions'])
+        start_view_as(session, dict(FRONT_DESK, permissions=dict(self.PERMS)), 'SUS')
+        self.assertIn('ct_management', session['cms_permissions'])

@@ -136,6 +136,7 @@
       <div class="px-6 py-14 text-center">
         <div class="text-sm font-medium text-gray-500">ไม่พบข้อมูลมิเตอร์</div>
         <div class="mt-1 text-xs text-gray-400">ลองเปลี่ยนคำค้นหาหรือตัวกรองแล้วค้นหาอีกครั้ง</div>
+        {% include "meters/partials/owner_scope_note.html" %}
       </div>
       {% endfor %}
     </div>
@@ -217,6 +218,7 @@
             <td colspan="5" class="px-6 py-16 text-center">
               <div class="text-sm font-medium text-gray-500">ไม่พบข้อมูลมิเตอร์</div>
               <div class="mt-1 text-xs text-gray-400">ลองเปลี่ยนคำค้นหาหรือตัวกรองแล้วค้นหาอีกครั้ง</div>
+              {% include "meters/partials/owner_scope_note.html" %}
             </td>
           </tr>
           {% endfor %}

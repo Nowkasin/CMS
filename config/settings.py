@@ -267,6 +267,13 @@ CMS_ANNOUNCE_DEPT_CODES = [
     c.strip() for c in config('CMS_ANNOUNCE_DEPT_CODES', default='5029').split(',') if c.strip()
 ]
 
+# หน่วยงานที่แก้ค่าการคิดเงิน (หน่วยงาน/CT/ค่าสูญเสีย/ราคา) ของมิเตอร์แต่ละฝ่ายได้ (ผู้ใช้สั่ง 2026-12-14)
+# รหัสคือ CUR_DEPT_CD -- 5024 ส่วนพัฒนากายภาพ (PHY), 5025 ส่วนพัฒนาความยั่งยืน (SUS) ผู้ดูแลระบบแก้ได้ทุกฝ่าย
+CMS_OWNER_DEPT_CODES = {
+    unit: [c.strip() for c in config(f'CMS_OWNER_DEPT_CODES_{unit}', default=default).split(',') if c.strip()]
+    for unit, default in (('PHY', '5024'), ('SUS', '5025'))
+}
+
 LDAP_SERVER_URI = config('LDAP_SERVER_URI', default='')
 LDAP_USER_DN_TEMPLATE = config('LDAP_USER_DN_TEMPLATE', default='')
 LDAP_CONNECT_TIMEOUT = config('LDAP_CONNECT_TIMEOUT', default=5, cast=int)

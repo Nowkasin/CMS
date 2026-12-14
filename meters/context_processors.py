@@ -10,7 +10,7 @@ def cms_ui(request):
     }
 from django.conf import settings
 
-from .permissions import VIEW_AS_KEY, can_announce, is_cms_admin
+from .permissions import VIEW_AS_KEY, can_announce, is_cms_admin, owner_scope
 
 
 def cms_environment(request):
@@ -32,7 +32,20 @@ def cms_environment(request):
         'cms_can_announce': can_announce(session),
         'cms_group_names': ', '.join(str(g.get('name') or '').strip() for g in groups if g.get('name')),
         'cms_view_as': session.get(VIEW_AS_KEY),
+        'cms_owner_scope_note': _owner_scope_note(session),
     }
+
+
+def _owner_scope_note(session):
+    """ข้อความใต้รายการมิเตอร์ที่ว่าง บอกว่ากรองตามหน่วยงาน (partials/owner_scope_note.html) -- ผู้ดูแล = ''"""
+    from .services.billing import OWNER_LABELS
+    scope = owner_scope(session)
+    if scope is None:
+        return ''
+    if not scope:
+        return ('บัญชีนี้ไม่ได้อยู่ในส่วนพัฒนากายภาพหรือส่วนพัฒนาความยั่งยืน จึงไม่เห็นมิเตอร์ '
+                'ถ้าต้องใช้งานเมนูนี้ ติดต่อผู้ดูแลระบบ')
+    return 'แสดงเฉพาะมิเตอร์ของ' + ' และ'.join(OWNER_LABELS[u] for u in sorted(scope))
 
 
 def cms_announcement(request):

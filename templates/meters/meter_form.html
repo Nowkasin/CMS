@@ -225,13 +225,21 @@
         <div class="border-t border-gray-200 pt-4 sm:pt-5">
           <h2 class="text-sm font-semibold text-gray-900">การคิดเงิน</h2>
           <p class="mt-0.5 text-xs text-gray-500">เปลี่ยนแล้วมีผลกับเลขอ่านที่บันทึกหลังจากนี้ ยอดที่บันทึกไปแล้วไม่เปลี่ยน</p>
+          {% if billing_locked %}
+          <p class="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800" data-billing-locked>
+            ส่วนนี้แก้ได้เฉพาะผู้ใช้หน่วยงานเจ้าของมิเตอร์ (ส่วนพัฒนากายภาพ / ส่วนพัฒนาความยั่งยืน) หรือผู้ดูแลระบบ -- ช่องอื่นแก้และบันทึกได้ตามปกติ
+          </p>
+          {% endif %}
         </div>
 
         <div id="billingFields">
+        {# แก้ค่าการคิดเงินไม่ได้ (views/meter_master.py billing_locked) -- fieldset disabled ไม่ส่งค่า และ view ก็ไม่อ่านค่าอยู่แล้ว #}
+        <fieldset class="min-w-0 disabled:opacity-60" {% if billing_locked %}disabled{% endif %}>
           <fieldset id="ownerField">
             <legend class="sr-only">หน่วยงานเจ้าของมิเตอร์</legend>
             <div class="grid grid-cols-1 gap-2 py-4 sm:grid-cols-[160px_minmax(0,1fr)] sm:items-center sm:gap-4">
               <p class="text-sm font-medium text-gray-900" aria-hidden="true">หน่วยงาน</p>
+              {% if owner_selectable %}
               <div class="inline-grid w-fit shrink-0 grid-cols-2 gap-1 whitespace-nowrap rounded-lg bg-gray-100 p-1">
                 {% for code, label in owner_choices %}
                 <label class="cursor-pointer rounded-md px-4 py-1.5 text-center text-sm text-gray-600 has-[:checked]:bg-white has-[:checked]:font-semibold has-[:checked]:text-gray-900 has-[:checked]:shadow-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand-500">
@@ -240,11 +248,21 @@
                 </label>
                 {% endfor %}
               </div>
+              {% else %}
+              {# ผู้ใช้หน่วยงานเดียวเลือกหน่วยงานอื่นไม่ได้อยู่แล้ว -- แสดงเป็นข้อความ ค่าส่งผ่าน hidden (meter_form.js อ่านได้) #}
+              {% for code, label in owner_choices %}{% if loss.owner_unit == code %}
+              <p class="inline-flex w-fit items-center gap-2 rounded-lg bg-brand-50 px-3 py-1.5 text-sm font-medium text-brand-700" data-owner-fixed>
+                <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 21h18M5 21V5a2 2 0 012-2h10a2 2 0 012 2v16M9 7h1m4 0h1M9 11h1m4 0h1M9 15h1m4 0h1"/></svg>{{ label }}
+              </p>
+              <input type="hidden" name="owner_unit" value="{{ code }}">
+              {% endif %}{% endfor %}
+              {% endif %}
             </div>
           </fieldset>
 
           {% if not meter_id or meter.Meter_type_cd == 8 %}
-          <fieldset id="ctField" class="border-t border-gray-100 {% if not meter_id and meter.Meter_type_cd != 8 %}hidden{% endif %}">
+          {# มิเตอร์กายภาพไม่มี CT -- meter_form.js ซ่อน/เปิดตามหน่วยงานที่เลือก #}
+          <fieldset id="ctField" class="border-t border-gray-100 {% if not meter_id and meter.Meter_type_cd != 8 or loss.owner_unit == 'PHY' %}hidden{% endif %}">
             <legend class="sr-only">หม้อแปลงกระแส (CT)</legend>
             <div class="grid grid-cols-1 gap-2 py-4 sm:grid-cols-[160px_minmax(0,1fr)] sm:gap-4">
               <p class="text-sm font-medium text-gray-900 sm:pt-1.5" aria-hidden="true">CT</p>
@@ -272,6 +290,11 @@
               </div>
             </div>
           </fieldset>
+          {# แทนช่อง CT เมื่อเป็นมิเตอร์ไฟของกายภาพ -- บอกว่าตั้งใจไม่มี CT (meter_form.js สลับคู่กับ #ctField) #}
+          <div id="ctPhysicalNote" class="grid grid-cols-1 gap-2 border-t border-gray-100 py-4 sm:grid-cols-[160px_minmax(0,1fr)] sm:items-center sm:gap-4 {% if loss.owner_unit != 'PHY' or not meter_id and meter.Meter_type_cd != 8 %}hidden{% endif %}">
+            <p class="text-sm font-medium text-gray-900">CT</p>
+            <p class="text-sm text-gray-600">ไม่มี CT (ตัวคูณ ×1) <span class="text-gray-500">· มิเตอร์ของส่วนพัฒนากายภาพไม่ใช้ CT</span></p>
+          </div>
 
           {# ค่าสูญเสีย -- เฉพาะมิเตอร์ไฟ meter_form.js แสดงเมื่อเลือกยั่งยืน หรือมีค่าตั้งไว้แล้ว #}
           <div id="lossField" class="grid grid-cols-1 gap-2 border-t border-gray-100 py-4 sm:grid-cols-[160px_minmax(0,1fr)] sm:items-center sm:gap-4 {% if not meter_id and meter.Meter_type_cd != 8 %}hidden{% endif %}">
@@ -297,6 +320,7 @@
               <span class="text-sm text-gray-500">บาท</span>
             </div>
           </div>
+        </fieldset>
 
           {# ตัวอย่างการคิดรวมทุกค่า (meter_form.js) -- ไม่มี JS ไม่แสดง #}
           <p id="billingExample" class="hidden border-t border-gray-100 py-3 text-sm text-gray-600" aria-live="polite"></p>

@@ -11,6 +11,7 @@
     </svg>
     <p class="text-sm text-violet-800">
       กำลังดูในมุมมองของ <strong class="font-semibold">{{ cms_view_as.name }}</strong>
+      {% if cms_view_as.unit_label %}· หน่วยงาน <strong class="font-semibold">{{ cms_view_as.unit_label }}</strong>{% endif %}
       <span class="block text-xs text-violet-600 sm:inline">· อ่านอย่างเดียว บันทึกหรือแก้ไขไม่ได้</span>
     </p>
   </div>

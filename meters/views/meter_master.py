@@ -6,6 +6,10 @@ from django.core.paginator import Paginator
 from django.shortcuts import render, redirect
 
 from .. import services
+from django.http import Http404
+
+from ..permissions import editable_owner_units, owner_scope
+from ..services.billing import owner_unit_of
 from ..services.ct_master import ct_primary_options
 from ..utils import THAI_MONTHS, current_year_be
 
@@ -26,7 +30,7 @@ def meter_list(request):
     if status_filter not in ('active', 'inactive', 'all'):
         status_filter = 'all'
 
-    rows = services.fetch_meters(type_filter, search, status_filter)
+    rows = services.fetch_meters(type_filter, search, status_filter, owner_units=owner_scope(request.session))
     paginator = Paginator(rows, METERS_PER_PAGE)
     page_obj = paginator.get_page(request.GET.get('page'))
 
@@ -96,6 +100,14 @@ def meter_form(request, meter_id=None):
         meter = services.fetch_meter_by_id(meter_id)
         if not meter:
             return redirect('meter_list')
+        # มิเตอร์ของหน่วยงานอื่น = ไม่พบ (ไม่บอกว่ามีอยู่จริง เหมือน URL ที่ไม่มีสิทธิ์)
+        scope = owner_scope(request.session)
+        if scope is not None and owner_unit_of(meter.get('Owner_unit')) not in scope:
+            raise Http404
+
+    # ค่าการคิดเงินแก้ได้เฉพาะมิเตอร์ของหน่วยงานตัวเอง (5024 กายภาพ / 5025 ยั่งยืน) -- ช่องอื่นแก้ได้ตามเดิม
+    owner_units = editable_owner_units(request.session)
+    billing_locked = (owner_unit_of(meter.get('Owner_unit')) not in owner_units) if meter else not owner_units
 
     if request.method == 'POST':
         subarea_id = request.POST.get('subarea_id', '').strip()
@@ -117,17 +129,26 @@ def meter_form(request, meter_id=None):
         if meter_type_cd == '9':
             phase_type = None
 
-        # CT/ราคาต่อหน่วย -- มิเตอร์น้ำได้ Ct_flag = 0 เสมอ อัตราต้องมาจาก master (parse_ct_settings บังคับ)
-        billing = services.parse_ct_settings(
-            meter_type_cd,
-            request.POST.get('ct_flag'), request.POST.get('ct_primary'),
-            request.POST.get('unit_price'), errors,
-            allowed=ct_primary_options((meter or {}).get('Ct_primary') if (meter or {}).get('Ct_flag') else None),
-        )
-        # หน่วยงาน/ค่าสูญเสีย -- มิเตอร์น้ำได้ค่าสูญเสีย 0 เสมอ (parse_loss_settings บังคับ)
-        loss = services.parse_loss_settings(
-            meter_type_cd, request.POST.get('owner_unit'), request.POST.get('loss_pct'), errors,
-        )
+        if billing_locked:
+            # None = ไม่แตะค่าเดิม (save_standalone_meter) -- ไม่สนค่าที่ request ส่งมา
+            billing = loss = None
+        else:
+            # หน่วยงาน/ค่าสูญเสีย -- มิเตอร์น้ำได้ค่าสูญเสีย 0 เสมอ (parse_loss_settings บังคับ)
+            loss = services.parse_loss_settings(
+                meter_type_cd, request.POST.get('owner_unit'), request.POST.get('loss_pct'), errors,
+            )
+            # มิเตอร์กายภาพไม่มี CT (ผู้ใช้สั่ง 2026-12-14) -- ไม่สนค่า CT ที่ส่งมา
+            physical = bool(loss) and loss[0] == 'PHY'
+            # CT/ราคาต่อหน่วย -- มิเตอร์น้ำได้ Ct_flag = 0 เสมอ อัตราต้องมาจาก master (parse_ct_settings บังคับ)
+            billing = services.parse_ct_settings(
+                meter_type_cd,
+                '0' if physical else request.POST.get('ct_flag'), request.POST.get('ct_primary'),
+                request.POST.get('unit_price'), errors,
+                allowed=ct_primary_options((meter or {}).get('Ct_primary') if (meter or {}).get('Ct_flag') else None),
+            )
+            # ย้ายมิเตอร์ไปเป็นของอีกหน่วยงานไม่ได้ (แล้วจะแก้คืนเองไม่ได้)
+            if loss and loss[0] not in owner_units:
+                errors.append('เลือกหน่วยงานได้เฉพาะหน่วยงานของคุณ')
 
         if not subarea_id:
             errors.append('กรุณาเลือกพื้นที่ย่อย (SubArea)')
@@ -178,7 +199,7 @@ def meter_form(request, meter_id=None):
     )
 
     # ค่า CT/ราคาที่จะแสดงในฟอร์ม: POST ที่ไม่ผ่าน -> คงค่าที่ผู้ใช้กรอก, ไม่งั้นอ่านจากมิเตอร์
-    if request.method == 'POST':
+    if request.method == 'POST' and not billing_locked:
         ct_flag = request.POST.get('ct_flag') == '1'
         try:
             ct_primary = int((request.POST.get('ct_primary') or '').replace(',', '').strip())
@@ -191,13 +212,15 @@ def meter_form(request, meter_id=None):
         price = (meter or {}).get('Unit_price')
         unit_price_input = f'{price:.2f}' if price is not None else ''
     # หน่วยงาน/ค่าสูญเสียที่จะแสดง: POST ที่ไม่ผ่าน -> ค่าที่ผู้ใช้กรอก, ไม่งั้นอ่านจากมิเตอร์
-    if request.method == 'POST':
+    if request.method == 'POST' and not billing_locked:
         owner_unit = (request.POST.get('owner_unit') or '').strip().upper()
         loss_input = request.POST.get('loss_pct', '').strip()
     else:
         owner_unit = (meter or {}).get('Owner_unit')
         loss_value = (meter or {}).get('Loss_pct')
         loss_input = f'{loss_value:.2f}' if loss_value is not None else ''
+    if not meter_id and not owner_unit and len(owner_units) == 1:
+        owner_unit = next(iter(owner_units))   # เพิ่มใหม่: เลือกหน่วยงานของผู้ใช้ไว้ให้
     loss = {
         'owner_unit': owner_unit if owner_unit in services.OWNER_LABELS else 'PHY',
         'loss_input': loss_input,
@@ -229,6 +252,10 @@ def meter_form(request, meter_id=None):
         'unit_price_input': unit_price_input,
         'loss': loss,
         'owner_choices': OWNER_SHORT,
+        'owner_units': owner_units,
+        'billing_locked': billing_locked,
+        # ปุ่มเลือกหน่วยงานเฉพาะคนที่เลือกได้มากกว่า 1 (ผู้ดูแลระบบ) คนอื่นเห็นเป็นข้อความ
+        'owner_selectable': len(owner_units) > 1 and not billing_locked,
         'default_loss_sustain': services.DEFAULT_LOSS_PCT[services.OWNER_SUSTAIN],
         'default_price_water': services.DEFAULT_UNIT_PRICE[9],
         'default_price_electric': services.DEFAULT_UNIT_PRICE[8],

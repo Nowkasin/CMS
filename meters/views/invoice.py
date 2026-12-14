@@ -201,6 +201,9 @@ def parse_doc_keys(values):
 
 
 UTILITY_PRICE_TYPES = ('8', '9')   # Contract_type_price_ms: 8 ค่าน้ำประปา, 9 ค่าไฟฟ้า
+# รายการที่ต่อท้ายด้วยปี พ.ศ. ของงวด เช่น "ค่าธรรมเนียมรายปี 2569" (แบบร่างใบแจ้งหนี้ 2026-12-14)
+# Contract_type_price_ms: 2 ค่าธรรมเนียมรายปี, 7 เงินรับฝากประกันสัญญา (ตารางไม่มีคอลัมน์ปี)
+YEAR_SUFFIX_PRICE_TYPES = ('2', '7')
 
 
 def _fmt_units(value):
@@ -210,64 +213,68 @@ def _fmt_units(value):
 
 def build_invoice_rows(lines):
     """
-    แถวตารางใบแจ้งหนี้จากบรรทัดที่เรียงแล้ว (สเปก CT 2026-12-01 ข้อ 3.1)
-      - ค่าน้ำ/ค่าไฟรายมิเตอร์: ต่อท้ายชื่อรายการด้วยเลขมิเตอร์ และหมายเหตุ CT/หน่วยจริงเมื่อมี CT
-      - ประเภทเดียวกันในงวดเดียวกันที่มีตั้งแต่ 2 มิเตอร์: แถวรวม (ตัวแม่) มีลำดับและยอดรวม
-        แล้วแถวรายมิเตอร์ (ตัวลูก) เยื้องอยู่ใต้ ไม่มีลำดับ ยอดของตัวลูกไม่ถูกนับซ้ำในยอดรวมใบ
-    คืน list ของ dict: kind = line | group | child, no = ลำดับ (None สำหรับ child)
+    แถวตารางใบแจ้งหนี้จากบรรทัดที่เรียงแล้ว ตามแบบร่าง "ตัวอย่างปรับปรุงใบแจ้งหนี้" (ผู้ใช้ 2026-12-14)
+      - ค่าน้ำ/ค่าไฟที่รู้เลขมิเตอร์ แยกเป็น 3 ส่วนเสมอ แม้มีมิเตอร์ตัวเดียว:
+          group    = หัวข้อ มีลำดับ เลขเอกสาร SAP และชื่อประเภท ไม่มียอด
+          child    = รายมิเตอร์ "เลขมิเตอร์1: 9158820" พร้อมเลขก่อน/หลัง หน่วยที่ใช้ไป งวด และยอด
+          subtotal = "รวมค่าไฟฟ้า" ยอดรวมของประเภทนั้น
+        ยอดของ child/subtotal ไม่ถูกนับซ้ำในยอดรวมใบ (ยอดรวมใบคิดจากบรรทัดใน service)
+      - หน่วยที่ใช้ไป = Units_used ที่บันทึกไว้ (รวม CT/สูญเสียแล้ว) ถ้าไม่มี ใช้ผลต่างเลขหลัง − ก่อน
+        เมื่อมี CT หรือสูญเสีย แสดงหมายเหตุใต้เลขมิเตอร์ว่าหน่วยมาจากอะไร
+      - งวด K2 ค่าน้ำ/ค่าไฟที่หาเลขมิเตอร์ไม่ได้ ยังเป็นบรรทัดเดียวตามเดิม (ผู้ใช้ 2026-12-01 ไม่ให้เดา)
+    คืน list ของ dict: kind = line | group | child | subtotal, no = ลำดับ (None ยกเว้น line/group)
     """
     def is_meter_line(line):
         # ค่าน้ำ/ค่าไฟที่รู้เลขมิเตอร์ -- จากเลขอ่าน CMS ('M') หรืองวด K2 ที่หาเลขจากทะเบียนได้ ('I')
         return line.get('Line_source') == 'M' or (
             line.get('Contract_type_price_id') in UTILITY_PRICE_TYPES and line.get('Meter_no'))
 
+    def units_of(line):
+        if line.get('Units_used') is not None:
+            return Decimal(line['Units_used'])
+        before, after = line.get('Reading_before'), line.get('Reading_after')
+        if before is not None and after is not None:
+            return Decimal(after) - Decimal(before)
+        return None
+
     rows = []
-    counts = {}
-    for line in lines:
-        if is_meter_line(line):
-            key = (line.get('Contract_type_price_id'), line.get('Period'))
-            counts[key] = counts.get(key, 0) + 1
-
     no = 0
-    grouped = set()
+    done = set()
     for line in lines:
-        meter_line = bool(is_meter_line(line))
-        if meter_line and line.get('Meter_no'):
-            line['description'] = f"{line['description']} (มิเตอร์ {str(line['Meter_no']).strip()})"
-        multiplier = line.get('Ct_multiplier')
-        loss_pct = line.get('Loss_pct')
-        has_ct = multiplier is not None and Decimal(multiplier) != 1
-        has_loss = loss_pct is not None and Decimal(loss_pct) != 0
-        # บอกผู้เช่าว่าหน่วยที่คิดเงินมาจากอะไร เมื่อไม่เท่ากับผลต่างเลขก่อน/หลังตรงๆ
-        if meter_line and (has_ct or has_loss) and line.get('Units_used') is not None:
-            parts = []
-            if has_loss:
-                parts.append(f"สูญเสีย {_fmt_units(loss_pct)}%")
-            if has_ct:
-                parts.append(f"CT ×{_fmt_units(multiplier)}")
-            parts.append(f"{_fmt_units(line['Units_used'])} หน่วย")
-            line['note'] = ' · '.join(parts)
-
-        key = (line.get('Contract_type_price_id'), line.get('Period'))
-        if meter_line and counts.get(key, 0) > 1:
-            if key not in grouped:
-                grouped.add(key)
-                members = [x for x in lines if is_meter_line(x)
-                           and (x.get('Contract_type_price_id'), x.get('Period')) == key]
-                no += 1
-                rows.append({
-                    'kind': 'group', 'no': no,
-                    # เลขเอกสาร SAP อยู่ที่แถวตัวแม่ แถวรายมิเตอร์ไม่แสดงซ้ำ (ผู้ใช้ 2026-12-01)
-                    'Contract_fi_doc': ', '.join(dict.fromkeys(
-                        str(x['Contract_fi_doc']) for x in members if x.get('Contract_fi_doc'))),
-                    'description': f"{(line.get('Contract_type_price_desc') or '').strip()} ({len(members)} มิเตอร์)",
-                    'period_label': line.get('period_label'),
-                    'Amount': sum((x.get('Amount') or 0) for x in members),
-                })
-            rows.append(dict(line, kind='child', no=None))
-        else:
+        if not is_meter_line(line):
             no += 1
             rows.append(dict(line, kind='line', no=no))
+            continue
+        type_id = line.get('Contract_type_price_id')
+        if type_id in done:
+            continue
+        done.add(type_id)
+        members = [x for x in lines if is_meter_line(x) and x.get('Contract_type_price_id') == type_id]
+        type_desc = (line.get('Contract_type_price_desc') or '').strip()
+        no += 1
+        rows.append({
+            'kind': 'group', 'no': no, 'description': type_desc,
+            # เลขเอกสาร SAP อยู่ที่แถวหัวข้อ แถวรายมิเตอร์ไม่แสดงซ้ำ (ผู้ใช้ 2026-12-01)
+            'Contract_fi_doc': ', '.join(dict.fromkeys(
+                str(x['Contract_fi_doc']) for x in members if x.get('Contract_fi_doc'))),
+        })
+        for seq, member in enumerate(members, start=1):
+            child = dict(member, kind='child', no=None)
+            meter_no = str(member.get('Meter_no') or '').strip()
+            child['description'] = f'เลขมิเตอร์{seq}: {meter_no}' if meter_no else member['description']
+            units = units_of(member)
+            child['units_label'] = _fmt_units(units) if units is not None else ''
+            multiplier, loss_pct = member.get('Ct_multiplier'), member.get('Loss_pct')
+            parts = []
+            if loss_pct is not None and Decimal(loss_pct) != 0:
+                parts.append(f'สูญเสีย {_fmt_units(loss_pct)}%')
+            if multiplier is not None and Decimal(multiplier) != 1:
+                parts.append(f'CT ×{_fmt_units(multiplier)}')
+            if parts:
+                child['note'] = ' · '.join(parts)
+            rows.append(child)
+        rows.append({'kind': 'subtotal', 'no': None, 'description': f'รวม{type_desc}',
+                     'Amount': sum((x.get('Amount') or 0) for x in members)})
     return rows
 
 
@@ -294,10 +301,18 @@ def invoice_print(request):
             else f'{UNIVERSITY_NAME} {location}'.strip()
         doc['date_label'] = thai_date(doc['fi_date'])
         doc['total_text'] = baht_text(doc['total'])
+        # "การใช้บริการประจำเดือน มิถุนายน 2569" = เดือนที่ตั้งหนี้ (ค่าน้ำ/ไฟในใบเป็นของเดือนก่อนหน้า)
+        doc['service_month'] = period_label(doc['fi_date'].strftime('%Y%m')) if doc.get('fi_date') else ''
         for line in doc['lines']:
             line['period_label'] = period_label(line.get('Period')) or line.get('Period')
             line['description'] = (line.get('Doc Header Text')
                                    or (line.get('Contract_type_price_desc') or '').strip())
+            # ค่าธรรมเนียมรายปี/เงินประกันบอกปีที่เรียกเก็บ (พ.ศ. ของงวด) -- ข้ามถ้าข้อความจาก SP ของ K2 มีปีนั้นอยู่แล้ว
+            period = str(line.get('Period') or '').strip()
+            if line.get('Contract_type_price_id') in YEAR_SUFFIX_PRICE_TYPES and len(period) == 6 and period.isdigit():
+                year_be = str(int(period[:4]) + 543)
+                if year_be not in line['description']:
+                    line['description'] = f"{line['description']} {year_be}"
         doc['rows'] = build_invoice_rows(doc['lines'])
     # ใช้ใน log_middleware -- บันทึกเลขเอกสาร SAP ที่พิมพ์ (ใบหนึ่งมีได้หลายเลข)
     request.activity_result = {

@@ -55,6 +55,27 @@ def owner_unit_of(value):
     return value if value in OWNER_LABELS else OWNER_PHYSICAL
 
 
+def owner_filter_sql(column, owner_units):
+    """
+    เงื่อนไข SQL กรองมิเตอร์ตามหน่วยงาน (permissions.owner_scope) คืน (ข้อความ ' AND ...', params)
+    owner_units None = ไม่กรอง -- ค่าว่าง/ค่าแปลกใน DB นับเป็นกายภาพ ให้ตรงกับ owner_unit_of
+    """
+    if owner_units is None:
+        return '', []
+    expr, params = owner_in_sql(column, owner_units)
+    return f' AND {expr}', params
+
+
+def owner_in_sql(column, owner_units):
+    """นิพจน์ SQL '<หน่วยงานของมิเตอร์> IN (...)' และ params -- set ว่างได้นิพจน์ที่เป็นเท็จเสมอ"""
+    units = sorted(u for u in owner_units if u in OWNER_LABELS)
+    if not units:
+        return '1 = 0', []
+    expr = (f"CASE WHEN UPPER(LTRIM(RTRIM(ISNULL({column}, '')))) = '{OWNER_SUSTAIN}' "
+            f"THEN '{OWNER_SUSTAIN}' ELSE '{OWNER_PHYSICAL}' END")
+    return f"{expr} IN ({', '.join('?' * len(units))})", units
+
+
 def doc_type_of(owner_unit):
     return OWNER_DOC_TYPE[owner_unit_of(owner_unit)]
 

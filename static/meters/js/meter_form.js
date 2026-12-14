@@ -339,6 +339,7 @@
   const primarySelect = document.getElementById('ctPrimarySelect');
   const ctExample = document.getElementById('ctExample');
   const ownerField = document.getElementById('ownerField');
+  const physicalNote = document.getElementById('ctPhysicalNote');
   const lossField = document.getElementById('lossField');
   const lossInput = document.getElementById('lossPctInput');
   const example = document.getElementById('billingExample');
@@ -352,7 +353,7 @@
     return !!checked && checked.value === '1';
   };
   const owner = () => {
-    const checked = ownerField && ownerField.querySelector('input[name="owner_unit"]:checked');
+    const checked = ownerField && ownerField.querySelector('input[name="owner_unit"]:checked, input[name="owner_unit"][type="hidden"]');
     return checked ? checked.value : 'PHY';
   };
   const primary = () => {
@@ -369,12 +370,15 @@
 
   const sync = () => {
     const electric = isElectric();
+    // มิเตอร์กายภาพไม่มี CT (view บังคับซ้ำ)
+    const ctAllowed = electric && owner() !== 'PHY';
     if (field) {
-      field.classList.toggle('hidden', !electric);
+      field.classList.toggle('hidden', !ctAllowed);
       // ซ่อนแล้วต้อง disabled ด้วย ไม่งั้นค่ายังถูกส่ง (view ก็บังคับมิเตอร์น้ำ = ไม่มี CT อยู่แล้ว)
-      field.querySelectorAll('input, select').forEach((el) => { el.disabled = !electric; });
+      field.querySelectorAll('input, select').forEach((el) => { el.disabled = !ctAllowed; });
     }
-    const ct = electric && hasCt();
+    if (physicalNote) physicalNote.classList.toggle('hidden', !(electric && !ctAllowed));
+    const ct = ctAllowed && hasCt();
     if (detail) detail.classList.toggle('hidden', !ct);
 
     const p = primary();

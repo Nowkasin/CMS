@@ -105,8 +105,9 @@ WITH lines AS (
 )
 """
 
-# ลำดับบรรทัดตามแบบร่าง: ค่าใช้จ่ายตามสัญญา (ตามรหัสประเภท) ก่อน แล้วค่าไฟ ค่าน้ำ
-_LINE_ORDER = """CASE l.Contract_type_price_id WHEN N'9' THEN 90 WHEN N'8' THEN 91
+# ลำดับบรรทัดตามแบบร่าง (2026-12-14): ค่าใช้จ่ายตามสัญญา (ตามรหัสประเภท) ก่อน แล้วค่าน้ำ ค่าไฟ และค่าล้างจานท้ายสุด
+_LINE_ORDER = f"""CASE l.Contract_type_price_id WHEN N'8' THEN 90 WHEN N'9' THEN 91
+                      WHEN N'{DISHWASH_PRICE_TYPE}' THEN 92
                       ELSE TRY_CONVERT(int, l.Contract_type_price_id) END,
                  l.Period, l.Meter_no, l.Line_seq"""
 

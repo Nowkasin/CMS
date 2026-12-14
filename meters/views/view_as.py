@@ -13,7 +13,9 @@ from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
-from ..permissions import PERMISSION_LABELS, PERMISSION_HOME_ROUTES, VIEW_AS_KEY, start_view_as, stop_view_as
+from ..permissions import (
+    PERMISSION_LABELS, PERMISSION_HOME_ROUTES, VIEW_AS_KEY, VIEW_AS_UNITS, start_view_as, stop_view_as,
+)
 from ..services.access import fetch_cms_groups, fetch_group_access
 
 logger = logging.getLogger(__name__)
@@ -44,6 +46,8 @@ def view_as(request):
         'groups': groups,
         'error': error,
         'current_id': current['id'] if current else '',
+        'units': VIEW_AS_UNITS.items(),
+        'current_unit': (current or {}).get('unit', ''),
     })
 
 
@@ -58,8 +62,10 @@ def view_as_start(request):
             logger.exception('view_as_start: อ่านสิทธิ์กลุ่มไม่สำเร็จ')
     if not group:
         return redirect(reverse('view_as') + '?error=1')
-    start_view_as(request.session, group)
-    request.activity_result = {'group_name': group['name'], 'menu_labels': _menu_labels(group['permissions'])}
+    unit = request.POST.get('unit') or ''
+    start_view_as(request.session, group, unit)
+    name = f"{group['name']} · {VIEW_AS_UNITS[unit]}" if unit in VIEW_AS_UNITS else group['name']
+    request.activity_result = {'group_name': name, 'menu_labels': _menu_labels(group['permissions'])}
     return redirect(request.session['cms_home_url'])
 
 

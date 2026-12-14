@@ -279,17 +279,34 @@ class InvoiceViewTests(NoDbTestCase):
         with mock.patch.object(invoice_service, 'fetch_invoice_documents', return_value=[doc]) as fetch:
             body = invoice_view.invoice_print(req).content.decode()
         fetch.assert_called_once_with([('1234', FI_DATE, None)])
-        for text in ('Document', 'มิเตอร์ก่อน', 'มิเตอร์หลัง', '2100004064', '2100004067', '18368', '18450',
-                     'มิถุนายน 2569', 'พฤษภาคม 2569', '4 มิถุนายน 2569', '1200000223', 'A1/2568',
-                     'สองพันหกร้อยสามสิบสองบาทถ้วน', '2,632.00', '492.00', 'นายทดสอบ ระบบ'):
+        for text in ('เลขที่ใบแจ้งหนี้', 'มิเตอร์ก่อน', 'มิเตอร์หลัง', 'หน่วยที่ใช้ไป', '2100004064', '2100004067',
+                     '18368', '18450', 'มิถุนายน 2569', 'พฤษภาคม 2569', '4 มิถุนายน 2569', '1200000223', 'A1/2568',
+                     'สองพันหกร้อยสามสิบสองบาทถ้วน', '2,632.00', '492.00', 'นายทดสอบ ระบบ',
+                     'การใช้บริการประจำเดือน มิถุนายน 2569', 'รวมค่าไฟฟ้า'):
             self.assertIn(text, body)
-        self.assertNotIn('เลขที่ใบแจ้งหนี้', body)
+        self.assertNotIn('>Document<', body)
+        self.assertNotIn('ยอดที่ต้องชำระ', body)   # แบบร่าง 2026-12-14 ไม่มียอดด้านบน
         self.assertIn('meters/images/invoice-qr-payment.png', body)
         self.assertIn('meters/webfonts/THSarabunPSK-Regular.ttf', body)
         self.assertIn('meters/webfonts/THSarabunPSK-Bold.ttf', body)
         self.assertIn('มหาวิทยาลัยศรีนครินทรวิโรฒ ประสานมิตร', body)
         self.assertEqual(req.activity_result,
                          {'invoice_docs': ['2100004064', '2100004067'], 'invoice_count': 1})
+
+    def test_annual_fee_and_deposit_show_billing_year_once(self):
+        annual = {'Contract_type_price_id': '2', 'Contract_type_price_desc': 'ค่าธรรมเนียมรายปี', 'Period': '202606'}
+        deposit = {'Contract_type_price_id': '7', 'Contract_type_price_desc': 'เงินรับฝาก ประกันสัญญา',
+                   'Period': '202606'}
+        doc = {'contract_id': '1234', 'fi_date': FI_DATE, 'docs': ['2100004064'], 'header': dict(HEADER),
+               'total': Decimal('2140.00'),
+               'lines': [line(**annual), line(**dict(annual, **{'Doc Header Text': 'ค่าธรรมเนียมรายปี 2569'})),
+                         line(**deposit), line()]}
+        with mock.patch.object(invoice_service, 'fetch_invoice_documents', return_value=[doc]):
+            body = invoice_view.invoice_print(make_request('/invoice/print/?doc=1234:20260604')).content.decode()
+        self.assertEqual(body.count('>ค่าธรรมเนียมรายปี 2569<'), 2)
+        self.assertIn('>เงินรับฝาก ประกันสัญญา 2569<', body)
+        self.assertNotIn('ปี ปี', body)
+        self.assertNotIn('รายเดือน 25', body)
 
     def test_full_location_name_is_not_repeated(self):
         header = dict(HEADER, Contract_swu_location_name='มหาวิทยาลัยศรีนครินทรวิโรฒ ประสานมิตร')

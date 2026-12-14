@@ -3,7 +3,7 @@
 ที่ใช้เขียนทะเบียนมิเตอร์ / ผูกสัญญา / เลขอ่าน บน cursor ที่ผู้เรียกส่งมา (ไม่ commit เอง)
 """
 from .activity_log import ACTION_UPLOAD_COMMIT, add_activity_log
-from .billing import apply_reading_billing
+from .billing import DEFAULT_LOSS_PCT, apply_reading_billing
 from .db import get_db_connection
 
 
@@ -251,6 +251,12 @@ def commit_staged_rows(rows, user_id, source_filename=None, billing_period=None,
                 if not meter_id:
                     # SP ไม่คืน Meter_id ตอน INSERT -> bind/เลขอ่านจะถูกข้ามเงียบๆ ถือว่าผิดปกติ
                     raise RuntimeError('sp_Contract_Meter_Save ไม่คืน Meter_id')
+                # มิเตอร์ใหม่เป็นของหน่วยงานผู้นำเข้า (parse ใส่ owner_unit ให้) -- SP ไม่รู้จักคอลัมน์นี้
+                if not reuse_id and r.get('owner_unit') in DEFAULT_LOSS_PCT:
+                    cursor.execute(
+                        "UPDATE dbo.Contract_meter_ms SET Owner_unit = ?, Loss_pct = ? WHERE Meter_id = ?",
+                        r['owner_unit'], DEFAULT_LOSS_PCT[r['owner_unit']], int(meter_id),
+                    )
 
                 if r.get('db_contract_id'):
                     sp_bind_to_contract(

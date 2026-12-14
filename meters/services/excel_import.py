@@ -7,6 +7,7 @@ from django.conf import settings
 from openpyxl import load_workbook
 
 from .db import get_db_connection
+from .billing import OWNER_DOC_TYPE, OWNER_LABELS, owner_unit_of
 from .meter_import import find_existing_meter
 
 STATUS_MAP = {
@@ -37,6 +38,8 @@ COL_KEYS = {
     'READING_AFTER': ['เลขที่อ่านครั้งหลัง'],
     'READING_BEFORE': ['เลขที่อ่านครั้งก่อน'],
     'READ_DATE': ['วันที่อ่านเลขมิเตอร์'],
+    # หน่วยงานเจ้าของมิเตอร์ของแถว: DR = กายภาพ, 61 = ยั่งยืน (อาจไม่มีในไฟล์เก่า)
+    'DOC_TYPE': ['Document Type'],
     'AMOUNT': ['จำนวนเงินที่ต้องชำระ'],
 }
 
@@ -204,13 +207,17 @@ def find_registered_meter(subarea_id, meter_type_cd, meter_no):
     เช็คตอน parse ว่ามิเตอร์แถวนี้ลงทะเบียนไว้ในระบบแล้วหรือยัง เพื่อบอกผู้ใช้ใน Step 2
     ว่าจะเป็นการอัปเดตตัวเดิม ไม่ใช่สร้างใหม่ (ใช้ logic จับคู่ชุดเดียวกับตอน commit จริง
     -- find_existing_meter ใน meters.py -- เพื่อให้ผลที่โชว์ตรงกับที่จะเกิดขึ้นจริง)
-    คืนค่า Meter_id เดิม หรือ None
+    คืนค่า (Meter_id เดิม, Owner_unit) หรือ None
     """
     conn = get_db_connection()
     try:
         cursor = conn.cursor()
         found = find_existing_meter(cursor, subarea_id, meter_type_cd, meter_no)
-        return found[0] if found else None
+        if not found:
+            return None
+        cursor.execute("SELECT Owner_unit FROM dbo.Contract_meter_ms WHERE Meter_id = ?", found[0])
+        row = cursor.fetchone()
+        return found[0], owner_unit_of(row[0] if row else None)
     finally:
         conn.close()
 
@@ -225,7 +232,7 @@ def find_contract_sheet(sheetnames, keyword):
     return candidates[0] if candidates else None
 
 
-def parse_excel_staged(uploaded_file):
+def parse_excel_staged(uploaded_file, owner_units=None):
     """
     อ่านไฟล์ Excel ที่อัปโหลดมาแล้วแปลงเป็นรายการแถว staged (ยังไม่เขียน DB)
 
@@ -236,15 +243,18 @@ def parse_excel_staged(uploaded_file):
 
     โยน ValueError พร้อมข้อความไทยสำหรับผู้ใช้ 2 กรณี -- ชีทชื่อซ้ำเกิน 1
     และหาคอลัมน์ header ไม่เจอ ผู้เรียก (step1_upload) รับไปแสดงบนฟอร์ม
+
+    owner_units = หน่วยงานที่ผู้ใช้นำเข้าได้ (permissions.owner_scope, None = ทั้งหมด) -- แถวของมิเตอร์
+    หน่วยงานอื่นเป็น skip พร้อมเหตุผล ส่วนมิเตอร์ใหม่ได้ owner_unit ของผู้ใช้ (ถ้ามีหน่วยงานเดียว)
     """
     wb = load_workbook(uploaded_file, data_only=True, read_only=True)
     try:
-        return _parse_workbook(wb)
+        return _parse_workbook(wb, owner_units)
     finally:
         wb.close()
 
 
-def _parse_workbook(wb):
+def _parse_workbook(wb, owner_units=None):
     water_sheet = find_contract_sheet(wb.sheetnames, 'น้ำ')
     elec_sheet = find_contract_sheet(wb.sheetnames, 'ไฟ')
     if not water_sheet and not elec_sheet:
@@ -347,6 +357,11 @@ def _parse_workbook(wb):
                 'amount': _parse_reading(_cell(row, col['AMOUNT']))[0] if 'AMOUNT' in col else None,
                 'status': 'ok', 'message': '',
             }
+            # หน่วยงานตาม Document Type (DR/61) -- ค่าอื่น/ว่าง = None แล้วใช้หน่วยงานผู้อัปโหลดแทน
+            doc_raw = _cell(row, col['DOC_TYPE']) if 'DOC_TYPE' in col else None
+            doc_type = (str(int(doc_raw)) if isinstance(doc_raw, (int, float)) and not isinstance(doc_raw, bool)
+                        else str(doc_raw or '').strip().upper())   # 61 อาจมาเป็นตัวเลข 61.0
+            row_unit = next((u for u, d in OWNER_DOC_TYPE.items() if d == doc_type), None)
 
             if not _is_confirmed(confirm_flag) or meter_no_raw == 'ไม่มีมิเตอร์':
                 entry['status'] = 'skip'
@@ -438,7 +453,26 @@ def _parse_workbook(wb):
 
             # 2) มีอยู่ในทะเบียนมิเตอร์แล้ว -> ยังนำเข้าต่อได้ แต่จะเป็นการอัปเดตตัวเดิม
             #    (commit_staged_rows จะส่ง Meter_id เดิมเข้า SP ให้เข้า branch UPDATE)
-            existing_meter_id = find_registered_meter(subarea_id, type_cd, entry['meter_no'])
+            registered = find_registered_meter(subarea_id, type_cd, entry['meter_no'])
+            existing_meter_id, owner = registered or (None, None)
+            # แยกสิทธิ์ตามหน่วยงาน (ผู้ใช้สั่ง 2026-12-14): ข้ามแถวพร้อมแจ้ง บันทึกแถวอื่นตามปกติ
+            skip_reason = ''
+            if owner_units is not None and registered and owner not in owner_units:
+                skip_reason = f'มิเตอร์นี้เป็นของ{OWNER_LABELS[owner]} -- นำเข้าได้เฉพาะมิเตอร์ของหน่วยงานคุณ ข้ามแถวนี้'
+            elif owner_units is not None and not registered and not owner_units:
+                skip_reason = 'บัญชีนี้ไม่ได้อยู่ในหน่วยงานเจ้าของมิเตอร์ -- สร้างมิเตอร์ใหม่ไม่ได้ ข้ามแถวนี้'
+            elif owner_units is not None and not registered and row_unit and row_unit not in owner_units:
+                skip_reason = (f'Document Type {doc_type} เป็นของ{OWNER_LABELS[row_unit]} '
+                               f'-- นำเข้าได้เฉพาะมิเตอร์ของหน่วยงานคุณ ข้ามแถวนี้')
+            if skip_reason:
+                entry['status'] = 'skip'
+                entry['message'] = skip_reason
+                rows_out.append(entry)
+                continue
+            if not registered and row_unit:
+                entry['owner_unit'] = row_unit
+            elif not registered and owner_units is not None and len(owner_units) == 1:
+                entry['owner_unit'] = next(iter(owner_units))
             if existing_meter_id:
                 entry['status'] = 'duplicate'
                 entry['existing_meter_id'] = existing_meter_id

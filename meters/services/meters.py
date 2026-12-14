@@ -2,14 +2,18 @@
 ทะเบียนมิเตอร์ / พื้นที่ย่อย / เลขอ่านรายรอบ -- query ของหน้าแดชบอร์ด หน้าจัดการมิเตอร์
 และหน้าแก้ไขมิเตอร์ (การนำเข้าจาก Excel แยกไปอยู่ที่ meter_import.py)
 """
-from .billing import apply_reading_billing, save_meter_billing_settings
+from .billing import apply_reading_billing, owner_filter_sql, owner_in_sql, owner_unit_of, save_meter_billing_settings
 from .db import get_db_connection
 from .meter_import import sp_meter_reading_save, sp_meter_save
 from .sql_utils import _to_sql_like_pattern
 
 
-def fetch_subareas(search=None, type_filter=None):
+def fetch_subareas(search=None, type_filter=None, owner_units=None):
     """
+    owner_units: หน่วยงานของมิเตอร์ที่ผู้ใช้เห็น (permissions.owner_scope) None = ทั้งหมด
+      แสดงเฉพาะพื้นที่ที่มิเตอร์ทุกตัวเป็นของหน่วยงานที่เห็น -- พื้นที่ที่มีมิเตอร์สองหน่วยงานปนกันเห็นเฉพาะผู้ดูแล
+      เพราะหน้าแก้ไขพื้นที่สร้างมิเตอร์ใหม่ได้ ถ้าซ่อนแค่บางตัวผู้ใช้อาจสร้างมิเตอร์ซ้ำกับตัวที่มองไม่เห็น
+
     1 แถว = 1 พื้นที่ย่อยที่มีมิเตอร์ลงทะเบียนอยู่ -- เป็นชุดข้อมูลที่ตารางหน้า dashboard ใช้แสดง
 
     type_filter: '9' = เฉพาะพื้นที่ที่มีมิเตอร์น้ำ, '8' = เฉพาะที่มีมิเตอร์ไฟฟ้า, อื่นๆ = ไม่กรอง
@@ -61,6 +65,9 @@ def fetch_subareas(search=None, type_filter=None):
         """
         params = []
         having = []
+        if owner_units is not None:
+            owner_expr, params = owner_in_sql('m.Owner_unit', owner_units)
+            having.append(f"SUM(CASE WHEN {owner_expr} THEN 0 ELSE 1 END) = 0")
         if search:
             # ห้ามใส่ ESCAPE '[' -- _to_sql_like_pattern หนีอักขระพิเศษด้วย character class
             # แบบ [%] [_] [[] อยู่แล้ว ถ้าตั้ง '[' เป็น escape char ด้วย '[%' จะกลายเป็น % ตัวจริง
@@ -225,9 +232,12 @@ def fetch_contract_meter_detail(contract_id=None, contract_code=None):
         conn.close()
 
 
-def fetch_subarea_meters(subarea_id):
+def fetch_subarea_meters(subarea_id, owner_units=None):
     """
-    ดึงข้อมูลพื้นที่ + มิเตอร์น้ำ/ไฟที่มีอยู่ (ถ้ามี) """
+    ดึงข้อมูลพื้นที่ + มิเตอร์น้ำ/ไฟที่มีอยู่ (ถ้ามี)
+    owner_units: หน่วยงานที่ผู้ใช้เห็น (None = ทั้งหมด) -- ถ้ามีมิเตอร์ของหน่วยงานอื่นในพื้นที่นี้คืน None
+      (หน้าแก้ไขพื้นที่สร้างมิเตอร์ใหม่ได้ ซ่อนแค่บางตัวจะทำให้สร้างซ้ำ -- กติกาเดียวกับ fetch_subareas)
+    """
     conn = get_db_connection()
     try:
         cursor = conn.cursor()
@@ -267,6 +277,8 @@ def fetch_subarea_meters(subarea_id):
         )
         columns2 = [c[0] for c in cursor.description]
         meters = [dict(zip(columns2, r)) for r in cursor.fetchall()]
+        if owner_units is not None and any(owner_unit_of(m.get('Owner_unit')) not in owner_units for m in meters):
+            return None
         result['water'] = next((m for m in meters if m['Meter_type_cd'] == 9), None)
         result['electric'] = next((m for m in meters if m['Meter_type_cd'] == 8), None)
 
@@ -412,8 +424,9 @@ def fetch_readings_for_meters(meter_ids, billing_year_be, billing_month):
         conn.close()
 
 
-def fetch_meters(type_filter=None, search=None, status_filter='active'):
+def fetch_meters(type_filter=None, search=None, status_filter='active', owner_units=None):
     """
+    owner_units: หน่วยงานของมิเตอร์ที่ผู้ใช้เห็น (permissions.owner_scope) None = ทั้งหมด
     status_filter: 'active' (default, UseOrNot=1), 'inactive' (UseOrNot=0), 'all' (ไม่กรอง)
     """
     conn = get_db_connection()
@@ -445,7 +458,8 @@ def fetch_meters(type_filter=None, search=None, status_filter='active'):
             ) bc
             WHERE 1=1
         """
-        params = []
+        owner_sql, params = owner_filter_sql('m.Owner_unit', owner_units)
+        sql += owner_sql
         if status_filter == 'active':
             sql += " AND m.UseOrNot = 1"
         elif status_filter == 'inactive':
@@ -494,7 +508,7 @@ def fetch_meters(type_filter=None, search=None, status_filter='active'):
         conn.close()
 
 
-def fetch_dashboard_stats():
+def fetch_dashboard_stats(owner_units=None):
     conn = get_db_connection()
     try:
         cursor = conn.cursor()
@@ -504,14 +518,18 @@ def fetch_dashboard_stats():
         # เลิกนับ subarea_count (COUNT(*) ทั้งตาราง Contract_location_subarea_ms = 469 แถว)
         # ออกไปแล้ว -- ไม่มีที่ไหนบนหน้าจอใช้ค่านั้น และมันสื่อผิดด้วย เพราะพื้นที่ย่อยที่มี
         # มิเตอร์จริงมีแค่ 13 แห่ง ตัวเลข 469 คือพื้นที่ทั้งหมดใน master ซึ่งไม่เกี่ยวกับหน้านี้
-        cursor.execute("""
+        # นับเฉพาะมิเตอร์ของหน่วยงานที่ผู้ใช้เห็น (owner_units) -- สัญญานับจากมิเตอร์ที่ผูกอยู่
+        owner_sql, owner_params = owner_filter_sql('m.Owner_unit', owner_units)
+        cursor.execute(f"""
             SELECT
-                (SELECT COUNT(DISTINCT Contract_id) FROM Contract_meter_tr WHERE UseOrNot = 1) AS contract_count,
-                (SELECT COUNT(*) FROM Contract_meter_ms WHERE Meter_type_cd = 9 AND UseOrNot = 1) AS water_count,
-                (SELECT COUNT(*) FROM Contract_meter_ms WHERE Meter_type_cd = 8 AND UseOrNot = 1) AS electric_count,
-                (SELECT COUNT(*) FROM Contract_meter_ms
-                  WHERE Meter_no_status = N'รอ Gen เลข' AND UseOrNot = 1) AS pending_gen
-        """)
+                (SELECT COUNT(DISTINCT t.Contract_id) FROM Contract_meter_tr t
+                  JOIN Contract_meter_ms m ON m.Meter_id = t.Meter_id
+                  WHERE t.UseOrNot = 1{owner_sql}) AS contract_count,
+                (SELECT COUNT(*) FROM Contract_meter_ms m WHERE m.Meter_type_cd = 9 AND m.UseOrNot = 1{owner_sql}) AS water_count,
+                (SELECT COUNT(*) FROM Contract_meter_ms m WHERE m.Meter_type_cd = 8 AND m.UseOrNot = 1{owner_sql}) AS electric_count,
+                (SELECT COUNT(*) FROM Contract_meter_ms m
+                  WHERE m.Meter_no_status = N'รอ Gen เลข' AND m.UseOrNot = 1{owner_sql}) AS pending_gen
+        """, owner_params * 4)
         columns = [c[0] for c in cursor.description]
         row = cursor.fetchone()
         return dict(zip(columns, row)) if row else {}

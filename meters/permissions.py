@@ -133,7 +133,7 @@ def store_access_in_session(session, access):
     session['cms_has_access'] = bool(access.get('has_cms_access'))
     session['cms_menus'] = access.get('menus') or []
     session['cms_menu_ids'] = access.get('menu_ids') or []
-    session['cms_permissions'] = access.get('permissions') or {}
+    session['cms_permissions'] = hide_unit_menus(session, access.get('permissions') or {})
     session['cms_home_url'] = permission_home_url(session['cms_permissions'])
     session[ACCESS_CHECKED_AT_KEY] = int(time.time())
 
@@ -147,6 +147,8 @@ def store_access_in_session(session, access):
 # --------------------------------------------------------------------------
 VIEW_AS_KEY = 'cms_view_as'            # {'id', 'name', 'permissions'} ของกลุ่มที่จำลอง
 VIEW_AS_REAL_KEY = 'cms_view_as_real'  # {'permissions', 'home_url'} ของจริงก่อนจำลอง
+# หน่วยงานที่จำลองได้ (ผู้ใช้สั่ง 2026-12-14) -- ไม่ใส่ = เห็นทุกหน่วยงานแบบผู้ดูแลเหมือนเดิม
+VIEW_AS_UNITS = {'PHY': 'กายภาพ', 'SUS': 'ยั่งยืน', 'NONE': 'ไม่มีหน่วยงาน'}
 # หน้าเฉพาะผู้ดูแลระบบ -- ตรวจจากกลุ่มจริง ไม่ใช่สิทธิ์เมนู (จึงเปิดได้แม้กำลังจำลองกลุ่มอื่น)
 ADMIN_URL_NAMES = frozenset({'view_as', 'view_as_start', 'view_as_stop', 'group_permissions'})
 # ประกาศปิดปรับปรุง -- ผู้ดูแลระบบที่อยู่หน่วยงาน CMS_ANNOUNCE_DEPT_CODES เท่านั้น (ผู้ใช้สั่ง 2026-12-08)
@@ -169,8 +171,53 @@ def can_announce(session):
     return is_cms_admin(session) and session.get('cms_dept_code') in settings.CMS_ANNOUNCE_DEPT_CODES
 
 
-def start_view_as(session, group):
-    """เริ่มจำลองสิทธิ์ของ group ({'id','name','permissions'}) -- เรียกซ้ำเพื่อเปลี่ยนกลุ่มได้"""
+def editable_owner_units(session):
+    """
+    หน่วยงานเจ้าของมิเตอร์ (PHY/SUS) ที่ผู้ใช้แก้ค่าการคิดเงินได้ -- ผู้ดูแลระบบได้ทุกหน่วย
+    คนอื่นได้ตามรหัสหน่วยงาน (cms_dept_code) ใน CMS_OWNER_DEPT_CODES ไม่ตรงเลย = แก้ไม่ได้
+    """
+    from django.conf import settings
+
+    units = settings.CMS_OWNER_DEPT_CODES
+    simulated = (session.get(VIEW_AS_KEY) or {}).get('unit')
+    if simulated in VIEW_AS_UNITS:
+        return {simulated} & set(units)
+    if is_cms_admin(session):
+        return set(units)
+    dept = session.get('cms_dept_code') or ''
+    return {unit for unit, codes in units.items() if dept and dept in codes}
+
+
+def owner_scope(session):
+    """
+    หน่วยงานของมิเตอร์ที่ผู้ใช้เห็นในรายการ/แดชบอร์ด/ดาวน์โหลด/นำเข้า (ผู้ใช้สั่ง 2026-12-14)
+    None = ไม่กรอง (ผู้ดูแลระบบ) ส่วนคนอื่นได้ set ตามหน่วยงาน -- set ว่าง = ไม่เห็นมิเตอร์เลย
+    """
+    simulated = (session.get(VIEW_AS_KEY) or {}).get('unit') in VIEW_AS_UNITS
+    return None if is_cms_admin(session) and not simulated else editable_owner_units(session)
+
+
+# เมนูที่ซ่อนตามฝ่าย (ผู้ใช้สั่ง 2026-12-14: กายภาพไม่เห็นอัตรา CT) -- ตัดจากสิทธิ์ K2 ไม่ได้เพิ่มให้
+UNIT_HIDDEN_MENUS = {'PHY': frozenset({'ct_management'})}
+
+
+def hide_unit_menus(session, permissions):
+    """
+    ตัดเมนูใน UNIT_HIDDEN_MENUS ตามหน่วยงานของผู้ใช้ (owner_scope) -- ผู้ดูแลระบบ/ไม่มีหน่วยงานไม่ถูกตัด
+    อยู่หลายหน่วยงาน = ตัดเฉพาะเมนูที่ทุกหน่วยงานของเขาซ่อน
+    """
+    scope = owner_scope(session)
+    if not scope:
+        return dict(permissions)
+    hidden = frozenset.intersection(*(UNIT_HIDDEN_MENUS.get(u, frozenset()) for u in scope))
+    return {key: value for key, value in permissions.items() if key not in hidden}
+
+
+def start_view_as(session, group, unit=''):
+    """
+    เริ่มจำลองสิทธิ์ของ group ({'id','name','permissions'}) -- เรียกซ้ำเพื่อเปลี่ยนกลุ่มได้
+    unit = คีย์ใน VIEW_AS_UNITS เพื่อจำลองหน่วยงานเจ้าของมิเตอร์ด้วย (ค่าอื่น = ทุกหน่วยงาน)
+    """
     if VIEW_AS_KEY not in session:
         session[VIEW_AS_REAL_KEY] = {
             'permissions': session.get('cms_permissions') or {},
@@ -178,7 +225,9 @@ def start_view_as(session, group):
         }
     session[VIEW_AS_KEY] = {'id': group['id'], 'name': group['name'],
                             'permissions': dict(group['permissions'])}
-    session['cms_permissions'] = dict(group['permissions'])
+    if unit in VIEW_AS_UNITS:
+        session[VIEW_AS_KEY].update(unit=unit, unit_label=VIEW_AS_UNITS[unit])
+    session['cms_permissions'] = hide_unit_menus(session, group['permissions'])
     session['cms_home_url'] = permission_home_url(session['cms_permissions'])
 
 
@@ -209,5 +258,5 @@ def reapply_view_as(session):
         'permissions': session.get('cms_permissions') or {},
         'home_url': session.get('cms_home_url') or '',
     }
-    session['cms_permissions'] = dict(current['permissions'])
+    session['cms_permissions'] = hide_unit_menus(session, current['permissions'])
     session['cms_home_url'] = permission_home_url(session['cms_permissions'])

@@ -6,6 +6,7 @@ from django.shortcuts import render, redirect
 from django.urls import reverse
 
 from .. import services
+from ..permissions import owner_scope
 from ..utils import THAI_MONTHS, THAI_MONTHS_SHORT, current_year_be, safe_int, year_options
 
 logger = logging.getLogger(__name__)
@@ -149,7 +150,8 @@ def edit_meter(request, subarea_id):
       1) safe_int() ที่ view นี้ ดักค่าที่ไม่ใช่ตัวเลขก่อนแปลง
       2) _safe_save_reading() ครอบ try/except รอบการเรียก service อีกที กันทุก error หลุดเป็น 500
     """
-    data = services.fetch_subarea_meters(subarea_id)
+    # พื้นที่ที่มีมิเตอร์ของหน่วยงานอื่น = ไม่พบ (permissions.owner_scope)
+    data = services.fetch_subarea_meters(subarea_id, owner_scope(request.session))
     if not data:
         return redirect('dashboard')
 
@@ -306,7 +308,7 @@ def edit_meter(request, subarea_id):
         if not reading_errors:
             return redirect(f"{reverse('edit_meter', args=[subarea_id])}?year={year_be}&month={month}")
 
-        data = services.fetch_subarea_meters(subarea_id)
+        data = services.fetch_subarea_meters(subarea_id, owner_scope(request.session))
 
     return render(request, 'meters/edit_meter.html',
                   _edit_meter_context(data, year_be, month, period_errors + reading_errors))
@@ -330,7 +332,8 @@ def dashboard(request):
 
     # ดึงครั้งเดียวโดยไม่กรองประเภท แล้วค่อยนับ/กรองในหน่วยความจำ -- ได้ตัวเลขทั้ง 3 แท็บ
     # ที่การันตีว่าสอดคล้องกันและตรงกับแถวที่เรนเดอร์ โดยไม่ต้องยิง query เพิ่ม 3 รอบ
-    all_rows = services.fetch_subareas(search)
+    scope = owner_scope(request.session)
+    all_rows = services.fetch_subareas(search, owner_units=scope)
     tab_counts = {
         'all': len(all_rows),
         'water': sum(1 for r in all_rows if (r.get('water_meter_count') or 0) > 0),
@@ -344,7 +347,7 @@ def dashboard(request):
         subareas = all_rows
 
     context = {
-        'stats': services.fetch_dashboard_stats(),
+        'stats': services.fetch_dashboard_stats(scope),
         'subareas': subareas,
         'tab_counts': tab_counts,
         'active_filter': type_filter,

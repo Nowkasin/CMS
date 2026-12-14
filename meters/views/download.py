@@ -10,6 +10,7 @@ from openpyxl import Workbook
 from openpyxl.styles import Font
 
 from .. import services
+from ..permissions import owner_scope
 from ..utils import THAI_MONTHS, THAI_MONTHS_SHORT, current_year_be, period_label, safe_int, thai_date, year_options
 
 
@@ -140,7 +141,7 @@ def _dedupe_meter_rows(rows):
     return result
 
 
-def _prepare_rows(meter_type_cd, year_be, month):
+def _prepare_rows(meter_type_cd, year_be, month, owner_units=None):
     """
     ดึงข้อมูล -> ตัดแถวซ้ำ -> ใส่ _slot และ _seq ให้ "ทั้งชุด" ก่อนจะมีการกรองตามที่ผู้ใช้เลือก
 
@@ -150,6 +151,9 @@ def _prepare_rows(meter_type_cd, year_be, month):
         เดิมนับหลังกรอง ถ้าติ๊กเลือกเฉพาะมิเตอร์ตัวที่ 2 ของสัญญา มันจะกลายเป็น seq = 1 ในไฟล์
     """
     rows = _dedupe_meter_rows(services.fetch_contracts_for_download(meter_type_cd, year_be, month))
+    # เฉพาะมิเตอร์ของหน่วยงานผู้ใช้ (permissions.owner_scope) -- กรองก่อนนับ _seq ไฟล์แต่ละฝ่ายจึงเริ่มที่ 1
+    if owner_units is not None:
+        rows = [r for r in rows if services.owner_unit_of(r.get('Owner_unit')) in owner_units]
     slot_counters = {}
     seq_counters = {}
     for r in rows:
@@ -232,7 +236,8 @@ def _render_form(request, month, year_be, period_errors, load_rows):
         'period_errors': period_errors,
     }
     if load_rows:
-        rows = _merge_water_electric(_prepare_rows(9, year_be, month), _prepare_rows(8, year_be, month))
+        scope = owner_scope(request.session)
+        rows = _merge_water_electric(_prepare_rows(9, year_be, month, scope), _prepare_rows(8, year_be, month, scope))
         incomplete = sum(1 for r in rows if r['issues'])
         grace = sum(1 for r in rows if r['in_grace'])
         # (key, ป้าย, จำนวนเริ่มต้น, โทนสีตอนกด) -- key ต้องตรงกับ matches() ใน download_form.js
@@ -319,8 +324,9 @@ def download_excel(request):
             period_errors.append('ยังไม่ได้เลือกรายการที่ต้องการดาวน์โหลด -- กรุณาติ๊กอย่างน้อย 1 รายการ')
         return _form_with_errors(request, month, year_be, period_errors)
 
-    water_rows = [r for r in _prepare_rows(9, year_be, month) if _combined_key(r) in selected_keys]
-    electric_rows = [r for r in _prepare_rows(8, year_be, month) if _combined_key(r) in selected_keys]
+    scope = owner_scope(request.session)
+    water_rows = [r for r in _prepare_rows(9, year_be, month, scope) if _combined_key(r) in selected_keys]
+    electric_rows = [r for r in _prepare_rows(8, year_be, month, scope) if _combined_key(r) in selected_keys]
 
     # ติ๊กมาแต่ไม่ตรงกับรายการไหนเลย (เช่น หน้าค้างจากเวอร์ชันก่อนที่ key ยังไม่มี slot
     # หรือข้อมูลเปลี่ยนไประหว่างนั้น) -- บอกผู้ใช้ให้ค้นหาใหม่ ไม่ส่งไฟล์ที่มีแต่หัวตาราง

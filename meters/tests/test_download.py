@@ -23,6 +23,7 @@ def make_request(path='/download/', method='get', data=None):
     req.user = User(username='bob')
     req.session = SessionStore()
     req.session['cms_permissions'] = {'excel_download': True}
+    req.session['cms_dept_code'] = '5024'   # กายภาพ -- แถวทดสอบ Owner_unit ว่าง = กายภาพ
     req.session[ACCESS_CHECKED_AT_KEY] = int(time.time())
     req.resolver_match = resolve(path.split('?')[0])
     return req
