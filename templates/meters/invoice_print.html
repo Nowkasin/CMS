@@ -37,6 +37,8 @@
   .invoice-sheet .inv-items td { font-size: 17px; }
   .invoice-sheet .inv-items .line-note { font-size: 13.5px; line-height: 1; }
   .invoice-sheet .num { text-align: right; white-space: nowrap; }
+  /* ซ่อนแถวรายมิเตอร์เมื่อเอาติ๊ก "แสดงรายละเอียดมิเตอร์" ออก -- เหลือหัวข้อและบรรทัดรวม มีผลตอนพิมพ์ด้วย (ที่ประชุม 2026-12 ข้อ 4) */
+  body:has(#invoiceShowMeters:not(:checked)) .inv-meter-row { display: none; }
   @media screen and (max-width: 860px) {
     .invoice-sheet { width: 100%; min-height: 0; padding: 18px; font-size: 16.5px; }
   }
@@ -59,7 +61,13 @@
       {{ documents|length }} ใบ · กดพิมพ์ แล้วเลือกเครื่องพิมพ์ หรือ "บันทึกเป็น PDF" (กระดาษ A4 ไม่ต้องตั้งขอบ)
     </p>
   </div>
-  <div class="flex gap-2">
+  <div class="flex flex-wrap items-center gap-2">
+    {% if documents %}
+    <label class="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-700 hover:bg-gray-50">
+      <input id="invoiceShowMeters" type="checkbox" checked class="h-4 w-4 rounded border-gray-300 text-brand-500 focus:ring-brand-500">
+      แสดงรายละเอียดมิเตอร์
+    </label>
+    {% endif %}
     <a href="javascript:history.back()" class="rounded-lg border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-600 hover:bg-gray-50">กลับ</a>
     {% if documents %}
     <button type="button" data-print data-tour="print-btn" class="inline-flex items-center gap-2 rounded-lg bg-brand-500 px-5 py-2 text-sm font-semibold text-white shadow-sm hover:bg-brand-600">
@@ -132,7 +140,7 @@
         <td class="num">{{ line.Amount|floatformat:"2g" }}</td>
       </tr>
       {% else %}
-      <tr>
+      <tr{% if line.kind == 'child' %} class="inv-meter-row"{% endif %}>
         <td style="text-align:center">{{ line.no|default_if_none:"" }}</td>
         <td>{% if line.kind != 'child' %}{{ line.Contract_fi_doc }}{% endif %}</td>
         <td>{{ line.description }}{% if line.note %}<div class="line-note">{{ line.note }}</div>{% endif %}</td>

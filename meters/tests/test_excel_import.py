@@ -1,6 +1,7 @@
 import datetime
 import io
 import json
+from decimal import Decimal
 from unittest import mock
 
 from django.test import override_settings
@@ -92,3 +93,38 @@ class ParseExcelTests(NoDbTestCase):
     def test_missing_required_column(self):
         with self.assertRaisesMessage(ValueError, 'หาคอลัมน์ไม่เจอ'):
             self.parse([], headers=HEADERS[:-1])
+
+
+class AmountCheckTests(NoDbTestCase):
+    """ยอดในไฟล์ต่างจากที่ระบบคิด = เตือนอย่างเดียว ยังนำเข้าได้ (ผู้ใช้สั่ง 2026-12-15)"""
+    HEADERS_AMT = HEADERS + ['จำนวนเงินที่ต้องชำระ']
+
+    def parse(self, amount, registered=None):
+        with mock.patch.object(excel_import, 'find_subarea', return_value=('L1', 'A1', 'S1', 'n')), \
+                mock.patch.object(excel_import, 'find_contract_by_code', return_value=(99, 'C1')), \
+                mock.patch.object(excel_import, 'find_registered_meter', return_value=registered):
+            # น้ำ 215 -> 231 = 16 หน่วย x 20 บาท (ราคาเริ่มต้น) = 320
+            out = excel_import.parse_excel_staged(
+                make_workbook([[2569, 12, 'C1', 'A1', 'S1', 1, 'W1', 231, 215, amount]], headers=self.HEADERS_AMT))
+        return out['rows'][0], out['summary']
+
+    def test_matching_amount_has_no_warning(self):
+        row, summary = self.parse(320)
+        self.assertEqual((row['status'], row['amount_warning'], summary['amount_mismatch']), ('ok', '', 0))
+        self.assertEqual(self.parse(320.6)[0]['amount_warning'], '')    # เศษจากการปัดไม่เกิน 1 บาท
+
+    def test_different_amount_warns_but_still_imports(self):
+        row, summary = self.parse('400.50')
+        self.assertEqual(row['status'], 'ok')
+        self.assertIn('ยอดในไฟล์ 400.50 บาท ไม่ตรงกับที่ระบบคิด 320.00 บาท', row['amount_warning'])
+        self.assertEqual(summary['amount_mismatch'], 1)
+        json.dumps(row)
+
+    def test_registered_meter_uses_its_own_price(self):
+        billing = {'multiplier': Decimal('1.00'), 'unit_price': Decimal('25.00'), 'loss_pct': Decimal('0.00')}
+        row, _ = self.parse(400, registered=(7, 'PHY', billing))
+        self.assertEqual((row['status'], row['amount_warning']), ('duplicate', ''))
+
+    def test_no_amount_column_no_check(self):
+        row, summary = self.parse(None)
+        self.assertEqual((row['amount_warning'], summary['amount_mismatch']), ('', 0))

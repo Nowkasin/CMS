@@ -2,7 +2,8 @@
 ทะเบียนมิเตอร์ / พื้นที่ย่อย / เลขอ่านรายรอบ -- query ของหน้าแดชบอร์ด หน้าจัดการมิเตอร์
 และหน้าแก้ไขมิเตอร์ (การนำเข้าจาก Excel แยกไปอยู่ที่ meter_import.py)
 """
-from .billing import apply_reading_billing, owner_filter_sql, owner_in_sql, owner_unit_of, save_meter_billing_settings
+from .billing import (apply_reading_billing, owner_filter_sql, owner_in_sql, owner_unit_of,
+                      parse_loss_settings, save_meter_billing_settings)
 from .db import get_db_connection
 from .meter_import import sp_meter_reading_save, sp_meter_save
 from .sql_utils import _to_sql_like_pattern
@@ -98,6 +99,49 @@ def fetch_subareas(search=None, type_filter=None, owner_units=None):
             if r.get('SubArea_name'):
                 r['SubArea_name'] = ' '.join(str(r['SubArea_name']).split())
         return rows
+    finally:
+        conn.close()
+
+
+def fetch_latest_amounts(subarea_ids):
+    """
+    ยอดค่าน้ำ/ค่าไฟของรอบบิลล่าสุดที่มีเลขอ่าน ต่อพื้นที่ย่อย (คอลัมน์ "ยอดรอบล่าสุด" บนแดชบอร์ด)
+    คืน {SubArea_id: {'year', 'month', 'water', 'electric', 'unbilled'}}
+      water/electric = ผลรวม Amount ของมิเตอร์ประเภทนั้น (None = ไม่มีมิเตอร์ประเภทนั้นหรือยังคิดยอดไม่ได้)
+      unbilled = จำนวนแถวรอบนั้นที่ยังไม่ตั้งหนี้ SAP
+    """
+    ids = sorted({str(s) for s in subarea_ids if s})
+    if not ids:
+        return {}
+    placeholders = ','.join('?' for _ in ids)
+    conn = get_db_connection()
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            f"""
+            WITH x AS (
+                SELECT m.SubArea_id, r.Billing_year_be * 100 + r.Billing_month AS p,
+                       m.Meter_type_cd, r.Amount, r.Contract_fi_doc
+                FROM dbo.Contract_meter_reading_tr r
+                INNER JOIN dbo.Contract_meter_ms m ON m.Meter_id = r.Meter_id
+                WHERE m.UseOrNot = 1 AND m.SubArea_id IN ({placeholders})
+            ), latest AS (
+                SELECT SubArea_id, MAX(p) AS p FROM x GROUP BY SubArea_id
+            )
+            SELECT x.SubArea_id, x.p,
+                   SUM(CASE WHEN x.Meter_type_cd = 9 THEN x.Amount END) AS water,
+                   SUM(CASE WHEN x.Meter_type_cd = 8 THEN x.Amount END) AS electric,
+                   SUM(CASE WHEN x.Contract_fi_doc IS NULL THEN 1 ELSE 0 END) AS unbilled
+            FROM x INNER JOIN latest l ON l.SubArea_id = x.SubArea_id AND l.p = x.p
+            GROUP BY x.SubArea_id, x.p
+            """,
+            *ids,
+        )
+        return {
+            str(sub).strip(): {'year': p // 100, 'month': p % 100, 'water': water, 'electric': electric,
+                               'unbilled': unbilled}
+            for sub, p, water, electric, unbilled in cursor.fetchall()
+        }
     finally:
         conn.close()
 
@@ -324,8 +368,16 @@ def fetch_subarea_meters(subarea_id, owner_units=None):
 
 def save_subarea_meters(location_id, area_id, subarea_id, user_id,
                          water_enabled, water_meter_id, water_meter_no,
-                         electric_enabled, electric_meter_id, electric_meter_no, electric_phase):
+                         electric_enabled, electric_meter_id, electric_meter_no, electric_phase,
+                         owner_unit=None, readings=(), billing_year_be=None, billing_month=None,
+                         contract_id=None, contract_code=None):
     """
+    owner_unit -- หน่วยงานของมิเตอร์ที่ "สร้างใหม่" (หน่วยงานของผู้บันทึก) พร้อมค่าสูญเสียเริ่มต้น
+                  เดิมไม่ตั้ง ระบบนับเป็นกายภาพ ผู้ใช้ยั่งยืนสร้างเสร็จแล้วมองไม่เห็นมิเตอร์ตัวเอง
+                  None = ไม่ตั้ง (ผู้ดูแลระบบ) มิเตอร์เดิมไม่ถูกแตะ
+    readings   -- [(prefix 'water'|'electric', เลขก่อน, เลขหลัง)] บันทึกพร้อมคิดยอดใน transaction เดียวกับ
+                  ทะเบียนมิเตอร์ (เดิม commit มิเตอร์ก่อนแล้วค่อยบันทึกเลขอ่านทีละตัว พังกลางทางได้ข้อมูลครึ่งเดียว)
+
     บันทึกมิเตอร์น้ำ/ไฟของ SubArea นี้จากหน้าแก้ไขใน dashboard -- update ทันที (ไม่มีหน้ายืนยันเพิ่ม)
     ถ้ามี *_meter_id อยู่แล้ว (เคยมีมิเตอร์ประเภทนี้อยู่ก่อน) จะเป็นการ UPDATE ตัวเดิม
     ถ้ายังไม่มี (*_meter_id เป็น None) จะเป็นการ INSERT มิเตอร์ใหม่ให้พื้นที่นี้
@@ -354,6 +406,24 @@ def save_subarea_meters(location_id, area_id, subarea_id, user_id,
                 meter_no_status, user_id, logs, phase_type=electric_phase, meter_id=electric_meter_id,
             )
 
+        if owner_unit:
+            for prefix, type_cd, existing in (('water', 9, water_meter_id), ('electric', 8, electric_meter_id)):
+                new_id = result_meter_ids[prefix]
+                if new_id and not existing:
+                    owner, loss_pct = parse_loss_settings(type_cd, owner_unit, '', [])
+                    cursor.execute("UPDATE dbo.Contract_meter_ms SET Owner_unit = ?, Loss_pct = ? WHERE Meter_id = ?",
+                                   owner, loss_pct, int(new_id))
+
+        for prefix, before, after in readings:
+            meter_id = result_meter_ids[prefix]
+            if not meter_id:
+                continue
+            reading_id = sp_meter_reading_save(cursor, meter_id, billing_year_be, billing_month, before, after,
+                                               user_id, contract_id=contract_id, contract_code=contract_code)
+            if not reading_id:
+                raise RuntimeError(f'sp_Contract_Meter_Reading_Save ไม่คืน Reading_id (meter {meter_id})')
+            apply_reading_billing(cursor, reading_id)
+
         conn.commit()
         return logs, result_meter_ids
     finally:
@@ -365,7 +435,8 @@ def fetch_readings_for_meters(meter_ids, billing_year_be, billing_month):
     ดึงเลขอ่านก่อน-หลังของมิเตอร์หลายตัว (ระบุเป็น list) ในรอบบิลหนึ่งๆ
     จากตาราง dbo.Contract_meter_reading_tr พร้อม Contract_id/Contract_code ของสัญญาที่ผูกมิเตอร์นั้น
 
-    คืนค่าเป็น dict {meter_id (int): {'Reading_before', 'Reading_after', 'Contract_id', 'Contract_code'}}
+    คืนค่าเป็น dict {meter_id (int): {'Reading_before', 'Reading_after', 'Contract_id', 'Contract_code',
+    'Units_used', 'Amount', 'Contract_fi_doc'}}
 
     ทำไมย้ายมาใช้ตารางนี้แทน Contract_Installment_tr_dt (เวอร์ชันเดิม):
       - ตารางนี้ผูกมิเตอร์ด้วย Meter_id (int) ตรงกับ Contract_meter_ms.Meter_id ได้เลย
@@ -391,7 +462,7 @@ def fetch_readings_for_meters(meter_ids, billing_year_be, billing_month):
         placeholders = ','.join('?' for _ in meter_ids)
         cursor.execute(
             f"""
-            SELECT r.Meter_id, r.Reading_before, r.Reading_after,
+            SELECT r.Meter_id, r.Reading_before, r.Reading_after, r.Units_used, r.Amount, r.Contract_fi_doc,
                    COALESCE(r.Contract_id, ct.Contract_id)     AS Contract_id,
                    COALESCE(r.Contract_code, ct.Contract_code) AS Contract_code
             FROM dbo.Contract_meter_reading_tr r
@@ -418,6 +489,10 @@ def fetch_readings_for_meters(meter_ids, billing_year_be, billing_month):
                 'Reading_after': r['Reading_after'],
                 'Contract_id': r['Contract_id'],
                 'Contract_code': r['Contract_code'],
+                # ยอดที่ระบบคิดไว้ตอนบันทึก (billing.apply_reading_billing) -- แสดงบนหน้าแก้ไขให้ตรวจก่อนตั้งหนี้
+                'Units_used': r['Units_used'],
+                'Amount': r['Amount'],
+                'Contract_fi_doc': r['Contract_fi_doc'],
             }
         return result
     finally:

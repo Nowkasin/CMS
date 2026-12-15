@@ -127,6 +127,57 @@ class ApplyBillingTests(NoDbTestCase):
         self.assertTrue(any('UPDATE dbo.Contract_meter_reading_tr' in sql for sql, _ in cursor.executed))
         conn.commit.assert_called_once()
 
+    def _subarea_handler(self, fail_reading=False):
+        def handler(sql, params):
+            if 'sp_Contract_Meter_Save' in sql:
+                return (9,)
+            if 'sp_Contract_Meter_Reading_Save' in sql:
+                if fail_reading:
+                    raise RuntimeError('db')
+                return (77,)
+            if 'SELECT rd.Reading_before' in sql:
+                return (100, 150, None, 8, False, None, None, Decimal('2'))
+            return None
+        return handler
+
+    def save_subarea(self, conn, **kw):
+        with mock.patch.object(meter_service, 'get_db_connection', return_value=conn):
+            return meter_service.save_subarea_meters(
+                'L1', 'A1', 'S1', 'bob', False, None, None, True, None, 'E9', None,
+                readings=[('electric', 100, 150)], billing_year_be=2569, billing_month=11,
+                contract_id=7, contract_code='C/1', **kw)
+
+    def test_new_subarea_meter_gets_owner_and_reading_in_one_commit(self):
+        # เดิมมิเตอร์ใหม่จากแดชบอร์ดไม่มีหน่วยงาน (นับเป็นกายภาพ) และเลขอ่าน commit แยกทีหลัง
+        conn, cursor = fake_connection(self._subarea_handler())
+        self.save_subarea(conn, owner_unit='SUS')
+        owner = [p for sql, p in cursor.executed if 'SET Owner_unit' in sql]
+        self.assertEqual(owner, [('SUS', Decimal('2.00'), 9)])
+        self.assertTrue(any('UPDATE dbo.Contract_meter_reading_tr' in sql for sql, _ in cursor.executed))
+        conn.commit.assert_called_once()
+
+    def test_failed_reading_saves_nothing(self):
+        conn, _ = fake_connection(self._subarea_handler(fail_reading=True))
+        with self.assertRaises(RuntimeError):
+            self.save_subarea(conn, owner_unit='SUS')
+        conn.commit.assert_not_called()
+
+    def test_existing_meter_owner_untouched(self):
+        conn, cursor = fake_connection(self._subarea_handler())
+        with mock.patch.object(meter_service, 'get_db_connection', return_value=conn):
+            meter_service.save_subarea_meters('L1', 'A1', 'S1', 'bob', False, None, None, True, 9, 'E9', None,
+                                              owner_unit='SUS')
+        self.assertFalse(any('SET Owner_unit' in sql for sql, _ in cursor.executed))
+
+    def test_latest_amounts_by_subarea(self):
+        conn, _ = fake_connection()
+        conn.cursor.return_value.fetchall = lambda: [('S1 ', 256911, Decimal('260'), None, 1)]
+        with mock.patch.object(meter_service, 'get_db_connection', return_value=conn):
+            result = meter_service.fetch_latest_amounts(['S1'])
+        self.assertEqual(result, {'S1': {'year': 2569, 'month': 11, 'water': Decimal('260'), 'electric': None,
+                                         'unbilled': 1}})
+        self.assertEqual(meter_service.fetch_latest_amounts([]), {})
+
     def test_standalone_meter_saves_ct_settings(self):
         def handler(sql, params):
             if 'Contract_location_subarea_ms' in sql:
@@ -496,7 +547,44 @@ class EditMeterReadingTests(NoDbTestCase):
     def test_confirmed_unusual_units_are_saved(self):
         resp, save_meters, save_reading = self.call(self.post(confirm_unusual='1'))
         self.assertEqual(resp.status_code, 302)
-        save_reading.assert_called_once()
+        save_reading.assert_not_called()   # เลขอ่านบันทึกใน transaction เดียวกับทะเบียนมิเตอร์แล้ว
+        self.assertEqual(save_meters.call_args.kwargs['owner_unit'], 'PHY')   # ผู้ใช้ dept 5024
+        kwargs = save_meters.call_args.kwargs
+        self.assertEqual(kwargs['readings'], [('electric', 12450, 12512)])
+        self.assertEqual((kwargs['billing_year_be'], kwargs['billing_month']), (2569, 11))
+
+
+class SavedAmountDisplayTests(NoDbTestCase):
+    """ยอดที่ระบบคิดไว้ต้องเห็นบนหน้าจอ -- ไม่มีช่องกรอกยอดเอง (ผู้ใช้ 2026-12-15)"""
+
+    def test_edit_page_shows_saved_units_and_amount(self):
+        reading = {2: {'Reading_before': 12450, 'Reading_after': 12512, 'Contract_id': 7, 'Contract_code': 'C/1',
+                       'Units_used': Decimal('9920'), 'Amount': Decimal('59520'), 'Contract_fi_doc': None}}
+        with mock.patch.object(services, 'fetch_subarea_meters', return_value=EditMeterReadingTests.SUBAREA), \
+                mock.patch.object(services, 'fetch_readings_for_meters', return_value=reading), \
+                mock.patch.object(services, 'fetch_reading_history', return_value={}), \
+                mock.patch.object(services, 'fetch_phase_options', return_value=[]):
+            body = dashboard_view.edit_meter(make_request('get', '/dashboard/edit/S1/?year=2569&month=11'),
+                                             'S1').content.decode()
+        self.assertIn('data-saved-amount', body)
+        self.assertIn('59,520.00', body)
+        self.assertIn('ยังไม่ตั้งหนี้', body)
+
+    def test_dashboard_lists_latest_amounts(self):
+        row = {'Location_id': 'L1', 'Area_id': 'A1', 'SubArea_id': 'S1', 'SubArea_name': 'n',
+               'water_meter_no': 'W1', 'electric_meter_no': 'E1', 'water_meter_count': 1, 'electric_meter_count': 1,
+               'contract_id': 7, 'contract_code': 'C/1', 'customer_id': 'x', 'customer_name': 'y'}
+        latest = {'S1': {'year': 2569, 'month': 11, 'water': Decimal('260'), 'electric': None, 'unbilled': 2}}
+        with mock.patch.object(services, 'fetch_subareas', return_value=[row]), \
+                mock.patch.object(services, 'fetch_latest_amounts', return_value=latest), \
+                mock.patch.object(services, 'fetch_dashboard_stats', return_value=dict.fromkeys(
+                    ('contract_count', 'electric_count', 'pending_gen', 'water_count'), 0)):
+            body = dashboard_view.dashboard(make_request('get', '/dashboard/meters/')).content.decode()
+        self.assertIn('ยอดรอบล่าสุด (บาท)', body)
+        self.assertIn('พ.ย. 2569', body)
+        self.assertIn('น้ำ 260.00', body)
+        self.assertIn('ไฟ —', body)          # มีมิเตอร์ไฟแต่ยังคิดยอดไม่ได้
+        self.assertIn('ยังไม่ตั้งหนี้', body)
 
 
 class PlaceLabelTests(NoDbTestCase):
@@ -528,7 +616,7 @@ class InvoiceRowTests(NoDbTestCase):
         self.assertEqual([r['kind'] for r in rows], ['group', 'child', 'subtotal'])
         self.assertEqual([r['no'] for r in rows], [1, None, None])
         self.assertEqual(rows[0]['description'], 'ค่าน้ำประปา')
-        self.assertEqual(rows[1]['description'], 'เลขมิเตอร์1: W0002')
+        self.assertEqual(rows[1]['description'], 'เลขมิเตอร์ W1: W0002')
         self.assertEqual(rows[1]['units_label'], '2')          # ไม่มี Units_used -> หลัง − ก่อน
         self.assertEqual((rows[2]['description'], rows[2]['Amount']), ('รวมค่าน้ำประปา', Decimal('40')))
 
@@ -545,8 +633,8 @@ class InvoiceRowTests(NoDbTestCase):
         self.assertEqual(rows[1]['description'], 'ค่าไฟฟ้า')
         self.assertNotIn('Amount', rows[1])                     # หัวข้อไม่มียอด
         self.assertEqual(rows[1]['Contract_fi_doc'], 'D1')   # เลขเอกสารอยู่ที่หัวข้อ ไม่ซ้ำ
-        self.assertEqual(rows[2]['description'], 'เลขมิเตอร์1: E1')
-        self.assertEqual(rows[3]['description'], 'เลขมิเตอร์2: E2')
+        self.assertEqual(rows[2]['description'], 'เลขมิเตอร์ E1: E1')
+        self.assertEqual(rows[3]['description'], 'เลขมิเตอร์ E2: E2')
         self.assertEqual(rows[2]['units_label'], '9,920')
         self.assertEqual(rows[2]['note'], 'CT ×160')
         self.assertNotIn('note', rows[3])
@@ -583,7 +671,7 @@ class K2MeterLookupTests(NoDbTestCase):
                     'description': 'ค่าไฟฟ้า', 'Period': '202611', 'period_label': 'พ.ย. 2569',
                     'Meter_no': meter, 'Amount': Decimal(amount), 'Contract_fi_doc': 'D1'}
         rows = invoice_view.build_invoice_rows([k2('9424964', '800')])
-        self.assertEqual(rows[1]['description'], 'เลขมิเตอร์1: 9424964')
+        self.assertEqual(rows[1]['description'], 'เลขมิเตอร์ E1: 9424964')
         self.assertEqual(rows[1]['units_label'], '')           # งวด K2 ไม่มีเลขอ่าน
         rows = invoice_view.build_invoice_rows([k2('A', '1'), k2('B', '2')])
         self.assertEqual([r['kind'] for r in rows], ['group', 'child', 'child', 'subtotal'])

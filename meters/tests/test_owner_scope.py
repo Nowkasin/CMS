@@ -83,13 +83,13 @@ class ImportOwnerTests(NoDbTestCase):
             return excel_import.parse_excel_staged(make_workbook(self.ROW), owner_units)['rows'][0]
 
     def test_other_unit_meter_row_is_skipped_with_reason(self):
-        row = self.parse((7, 'PHY'), {'SUS'})
+        row = self.parse((7, 'PHY', None), {'SUS'})
         self.assertEqual(row['status'], 'skip')
         self.assertIn('ส่วนพัฒนากายภาพ', row['message'])
 
     def test_own_unit_meter_updates(self):
-        self.assertEqual(self.parse((7, 'SUS'), {'SUS'})['status'], 'duplicate')
-        self.assertEqual(self.parse((7, 'PHY'), None)['status'], 'duplicate')   # ผู้ดูแลระบบ
+        self.assertEqual(self.parse((7, 'SUS', None), {'SUS'})['status'], 'duplicate')
+        self.assertEqual(self.parse((7, 'PHY', None), None)['status'], 'duplicate')   # ผู้ดูแลระบบ
 
     def test_new_meter_gets_user_unit(self):
         row = self.parse(None, {'SUS'})
@@ -129,7 +129,7 @@ class ImportDocTypeTests(NoDbTestCase):
         self.assertEqual(self.parse('DR', {'PHY'})['owner_unit'], 'PHY')
 
     def test_registered_meter_keeps_db_owner(self):
-        row = self.parse('61', {'PHY'}, registered=(7, 'PHY'))
+        row = self.parse('61', {'PHY'}, registered=(7, 'PHY', None))
         self.assertEqual(row['status'], 'duplicate')
         self.assertNotIn('owner_unit', row)
 

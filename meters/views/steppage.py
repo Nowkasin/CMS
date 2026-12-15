@@ -22,6 +22,8 @@ REVIEW_STATUS_TABS = [
     ('duplicate', 'มีในระบบแล้ว', 'amber'),
     ('skip', 'ข้าม', 'gray'),
     ('ok', 'พร้อมนำเข้า', 'brand'),
+    # ไม่ใช่สถานะแถว -- แถวที่ยอดในไฟล์ไม่ตรงกับที่ระบบคิด (ok/duplicate) แสดงแท็บเมื่อมีเท่านั้น
+    ('amount_mismatch', 'ยอดไม่ตรง', 'amber'),
 ]
 REVIEW_STATUS_KEYS = frozenset(key for key, _label, _tone in REVIEW_STATUS_TABS)
 
@@ -151,7 +153,9 @@ def step2_review(request):
         status_filter = 'error' if summary.get('error') else 'all'
 
     filtered = rows
-    if status_filter != 'all':
+    if status_filter == 'amount_mismatch':
+        filtered = [r for r in filtered if r.get('amount_warning')]
+    elif status_filter != 'all':
         filtered = [r for r in filtered if r.get('status') == status_filter]
     if type_filter in ('8', '9'):
         # ใช้ .get() ให้ตรงกับบรรทัดถัดไป -- เดิมเป็น r['type_cd'] ซึ่งถ้าคีย์หาย
@@ -177,6 +181,7 @@ def step2_review(request):
             'is_active': key == status_filter,
         }
         for key, label, tone in REVIEW_STATUS_TABS
+        if key != 'amount_mismatch' or summary.get(key)
     ]
 
     context = {

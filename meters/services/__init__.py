@@ -47,6 +47,7 @@ from .meter_import import (
 
 from .meters import (
     fetch_subareas,
+    fetch_latest_amounts,
     fetch_subarea_options,
     fetch_contract_meter_detail,
     fetch_subarea_meters,
@@ -122,7 +123,7 @@ __all__ = [
     'parse_excel_staged',
     'sp_meter_save', 'sp_bind_to_contract',
     'find_existing_meter', 'commit_staged_rows', 'ImportRowError',
-    'fetch_subareas', 'fetch_subarea_options',
+    'fetch_subareas', 'fetch_latest_amounts', 'fetch_subarea_options',
     'fetch_contract_meter_detail', 'fetch_subarea_meters',
     'save_subarea_meters', 'fetch_readings_for_meters', 'fetch_meters',
     'fetch_dashboard_stats', 'save_meter_reading',

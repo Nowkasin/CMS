@@ -54,9 +54,11 @@ STATE = {
     '': '', 'hover': ':hover', 'focus': ':focus', 'focus-visible': ':focus-visible', 'focus-within': ':focus-within',
     'active': ':active', 'disabled': ':disabled', 'read-only': ':read-only', 'placeholder': '::placeholder',
     'aria-pressed': '[aria-pressed="true"]', 'group-hover': '',
+    # ปุ่มสลับแบบ radio (หน่วยงาน / CT ในฟอร์มมิเตอร์) -- เดิมไม่แปลง ช่องที่เลือกพื้นขาวตัวอักษรขาว มองไม่เห็น
+    'has-[:checked]': ':has(:checked)',
 }
 CLASS = re.compile(
-    r'(?<![\w\-\[/])((?:[a-z\-]+:)?(bg|text|border|ring|divide|from|to)-'
+    r'(?<![\w\-\[/])((?:has-\[:checked\]:|[a-z\-]+:)?(bg|text|border|ring|divide|from|to)-'
     r'(white|(' + '|'.join(list(HUE) + list(NEUTRAL)) + r')-(\d{2,3}))(?:/(\d{1,3}))?)(?![\w\-\]])'
 )
 
@@ -114,10 +116,13 @@ def rules_for(classes):
     keep_text = f':not({", ".join(strong + [c + " *" for c in strong])})' if strong else ''
     out = []
     for full, kind, _, hue, shade, alpha in sorted(classes):
-        prefix = full.split(':')[0] if ':' in full else ''
+        prefix = full.rsplit(':', 1)[0] if ':' in full else ''
         if prefix not in STATE:
             continue
         hv = value(kind, hue, shade, (int(alpha) / 100) if alpha else 1)
+        if prefix == 'has-[:checked]' and kind == 'bg' and hue is None:
+            # ช่องที่เลือกต้องสว่างกว่าราง (bg-gray-100 -> เทาเข้ม) ไม่ใช่มืดกว่าแบบการ์ด
+            hv = ('background-color', rgba(NEUTRAL_BG['200'], 1))
         if not hv:
             continue
         sel = '.' + escape(full) + SKIP + (keep_text if kind == 'text' else '') + STATE[prefix]

@@ -33,6 +33,14 @@
   <div id="{{ prefix }}Fields" class="{% if not meter %}pointer-events-none opacity-40{% endif %}">
     <div class="px-4 py-4 sm:px-5">
       {% include "meters/partials/reading_inputs.html" %}
+      {# ยอดที่บันทึกไว้แล้วของรอบนี้ (ระบบคิดตอนบันทึก) -- ตัวอย่างข้างบนคิดสดจากช่องที่กำลังกรอก #}
+      {% if reading.Amount is not None %}
+      <p class="mt-2 rounded-lg bg-gray-50 px-3 py-2 text-sm text-gray-700" data-saved-amount>
+        บันทึกแล้วรอบนี้: <span class="font-semibold tabular-nums">{{ reading.Units_used|floatformat:"2g" }}</span> หน่วย ·
+        <span class="font-semibold tabular-nums text-gray-900">{{ reading.Amount|floatformat:"2g" }}</span> บาท
+        {% if reading.Contract_fi_doc %}<span class="text-xs text-brand-700">· ตั้งหนี้ SAP แล้ว ({{ reading.Contract_fi_doc }}) แก้ยอดไม่ได้</span>{% else %}<span class="text-xs text-gray-500">· ยังไม่ตั้งหนี้</span>{% endif %}
+      </p>
+      {% endif %}
       {% if reading.Contract_code %}
       <p class="mt-1 text-xs text-gray-500">เลขอ่านรอบนี้บันทึกใต้สัญญา {{ reading.Contract_code }} (Contract_id #{{ reading.Contract_id }})</p>
       {% endif %}

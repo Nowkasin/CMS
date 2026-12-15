@@ -201,6 +201,7 @@ def parse_doc_keys(values):
 
 
 UTILITY_PRICE_TYPES = ('8', '9')   # Contract_type_price_ms: 8 ค่าน้ำประปา, 9 ค่าไฟฟ้า
+METER_CODES = {'8': 'W', '9': 'E'}  # อักษรกำกับเลขมิเตอร์ในใบแจ้งหนี้: ค่าน้ำ W1, W2 / ค่าไฟ E1, E2
 # รายการที่ต่อท้ายด้วยปี พ.ศ. ของงวด เช่น "ค่าธรรมเนียมรายปี 2569" (แบบร่างใบแจ้งหนี้ 2026-12-14)
 # Contract_type_price_ms: 2 ค่าธรรมเนียมรายปี, 7 เงินรับฝากประกันสัญญา (ตารางไม่มีคอลัมน์ปี)
 YEAR_SUFFIX_PRICE_TYPES = ('2', '7')
@@ -261,7 +262,9 @@ def build_invoice_rows(lines):
         for seq, member in enumerate(members, start=1):
             child = dict(member, kind='child', no=None)
             meter_no = str(member.get('Meter_no') or '').strip()
-            child['description'] = f'เลขมิเตอร์{seq}: {meter_no}' if meter_no else member['description']
+            # รหัสกำกับ W = น้ำ / E = ไฟ ตามลำดับมิเตอร์ในใบ (ที่ประชุม 2026-12 ข้อ 4)
+            code = METER_CODES.get(type_id, '')
+            child['description'] = f'เลขมิเตอร์ {code}{seq}: {meter_no}' if meter_no else member['description']
             units = units_of(member)
             child['units_label'] = _fmt_units(units) if units is not None else ''
             multiplier, loss_pct = member.get('Ct_multiplier'), member.get('Loss_pct')

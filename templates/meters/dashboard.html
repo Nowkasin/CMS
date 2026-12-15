@@ -150,6 +150,10 @@
       </div>
 
       <dl class="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
+        <div class="col-span-2">
+          <dt class="text-xs text-gray-400">ยอดรอบล่าสุด (บาท)</dt>
+          <dd class="mt-0.5 text-sm">{% include "meters/partials/latest_amount.html" with latest=s.latest %}</dd>
+        </div>
         <div>
           <dt class="text-xs text-gray-400">รหัสลูกหนี้</dt>
           <dd class="mt-0.5 text-gray-700 break-words">{{ s.customer_id|default:"—" }}</dd>
@@ -196,7 +200,7 @@
 
   {% comment %}
     แท็บเล็ต/เดสก์ท็อป -- เดิม 8 คอลัมน์ (1,100px) เลขมิเตอร์น้ำ/ไฟตกขอบขวาบนโน้ตบุ๊ก
-    รวมเป็น สัญญา+ลูกหนี้ / พื้นที่ / มิเตอร์ (น้ำ+ไฟ ซ้อนกัน) / สถานะ / จัดการ
+    รวมเป็น สัญญา+ลูกหนี้ / พื้นที่ / มิเตอร์ (น้ำ+ไฟ ซ้อนกัน) / ยอดรอบล่าสุด / สถานะ / จัดการ
   {% endcomment %}
   <div class="hidden bg-white border border-gray-200 rounded-xl shadow-sm overflow-hidden md:block" data-tour="table">
     <div class="overflow-x-auto">
@@ -206,6 +210,7 @@
             <th class="px-5 py-3">สัญญา / ลูกหนี้</th>
             <th class="px-5 py-3">พื้นที่ / สถานที่ตั้ง</th>
             <th class="px-5 py-3">มิเตอร์</th>
+            <th class="whitespace-nowrap px-5 py-3 text-right">ยอดรอบล่าสุด (บาท)</th>
             <th class="px-5 py-3">สถานะ</th>
             <th class="sticky right-0 z-10 whitespace-nowrap border-l border-gray-200 bg-gray-50 px-5 py-3 text-right shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.12)]">จัดการ</th>
           </tr>
@@ -241,6 +246,7 @@
                 {% if not s.water_meter_count and not s.electric_meter_count %}<span class="text-gray-300">—</span>{% endif %}
               </div>
             </td>
+            <td class="px-5 py-3 whitespace-nowrap text-right">{% include "meters/partials/latest_amount.html" with latest=s.latest %}</td>
             <td class="px-5 py-3 whitespace-nowrap">
               {% if s.contract_code %}
                 <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-brand-50 text-brand-600"><span class="h-1.5 w-1.5 rounded-full bg-brand-500" aria-hidden="true"></span>พร้อมใช้งาน</span>
@@ -265,7 +271,7 @@
           </tr>
           {% empty %}
           <tr>
-            <td colspan="5" class="px-5 py-12 text-center text-gray-400">ยังไม่มีข้อมูลพื้นที่/มิเตอร์{% include "meters/partials/owner_scope_note.html" %}</td>
+            <td colspan="6" class="px-5 py-12 text-center text-gray-400">ยังไม่มีข้อมูลพื้นที่/มิเตอร์{% include "meters/partials/owner_scope_note.html" %}</td>
           </tr>
           {% endfor %}
         </tbody>

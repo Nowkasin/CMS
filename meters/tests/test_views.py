@@ -80,6 +80,19 @@ class ReviewStatusTabTests(NoDbTestCase):
         for i in range(1, 6):
             self.assertIn(f'แถวที่ {i}<', body)
 
+    def test_amount_mismatch_tab_only_when_present(self):
+        self.assertNotIn('ยอดไม่ตรง', self.render('?status=all').content.decode())
+        staged = self.staged()
+        staged['rows'][0]['amount_warning'] = 'ยอดในไฟล์ 400.00 บาท ไม่ตรงกับที่ระบบคิด 320.00 บาท'
+        staged['summary']['amount_mismatch'] = 1
+        req = make_request('get', '/review/?status=amount_mismatch')
+        req.session['staged'] = staged
+        body = steppage_view.step2_review(req).content.decode()
+        self.assertIn('data-amount-mismatch', body)
+        self.assertIn('ไม่ตรงกับที่ระบบคิด 320.00 บาท', body)
+        self.assertIn('แถวที่ 1<', body)
+        self.assertNotIn('แถวที่ 2<', body)
+
 
 class StepThreeTests(NoDbTestCase):
     def test_import_row_error_shows_row_and_keeps_staged(self):
@@ -117,7 +130,7 @@ class EditMeterTests(NoDbTestCase):
                 mock.patch.object(services, 'save_subarea_meters', side_effect=RuntimeError('db')):
             resp = dashboard_view.edit_meter(req, 'S1')
         self.assertEqual(resp.status_code, 200)
-        self.assertIn('บันทึกทะเบียนมิเตอร์ไม่สำเร็จ', resp.content.decode())
+        self.assertIn('บันทึกมิเตอร์และเลขอ่านไม่สำเร็จ', resp.content.decode())
 
 
 class ExportTests(NoDbTestCase):

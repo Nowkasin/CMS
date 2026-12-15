@@ -3,17 +3,23 @@
 ทุกอย่างที่เกี่ยวกับการอ่าน/แปลงไฟล์ Excel ตอน step1_upload (parse_excel_staged)
 รวมถึง lookup ที่ใช้ตรวจสอบข้อมูลระหว่าง parse (find_subarea, find_contract_by_code)
 """
+from decimal import Decimal
+
 from django.conf import settings
 from openpyxl import load_workbook
 
 from .db import get_db_connection
-from .billing import OWNER_DOC_TYPE, OWNER_LABELS, owner_unit_of
+from .billing import (DEFAULT_LOSS_PCT, OWNER_DOC_TYPE, OWNER_LABELS, compute_reading, effective_loss_pct,
+                      effective_unit_price, meter_billing_info, owner_unit_of)
 from .meter_import import find_existing_meter
 
 STATUS_MAP = {
     'สัญญา': '1', 'ต่อสัญญา': '3', 'ไม่ต่อสัญญา': '4',
     'ยกเลิกสัญญา': '5', 'รอปิดสัญญา': '8', 'ปิดสัญญา': '9',
 }
+
+# ยอดในไฟล์ต่างจากยอดที่ระบบคิดเกินนี้ (บาท) จึงเตือน -- กันเศษจากการปัดคนละจุด
+AMOUNT_TOLERANCE = Decimal('1.00')
 
 COL_KEYS = {
     'YEAR': ['ปีที่สร้างสัญญา'],
@@ -207,7 +213,7 @@ def find_registered_meter(subarea_id, meter_type_cd, meter_no):
     เช็คตอน parse ว่ามิเตอร์แถวนี้ลงทะเบียนไว้ในระบบแล้วหรือยัง เพื่อบอกผู้ใช้ใน Step 2
     ว่าจะเป็นการอัปเดตตัวเดิม ไม่ใช่สร้างใหม่ (ใช้ logic จับคู่ชุดเดียวกับตอน commit จริง
     -- find_existing_meter ใน meters.py -- เพื่อให้ผลที่โชว์ตรงกับที่จะเกิดขึ้นจริง)
-    คืนค่า (Meter_id เดิม, Owner_unit) หรือ None
+    คืนค่า (Meter_id เดิม, Owner_unit, ข้อมูลคิดเงินจาก meter_billing_info) หรือ None
     """
     conn = get_db_connection()
     try:
@@ -215,11 +221,36 @@ def find_registered_meter(subarea_id, meter_type_cd, meter_no):
         found = find_existing_meter(cursor, subarea_id, meter_type_cd, meter_no)
         if not found:
             return None
-        cursor.execute("SELECT Owner_unit FROM dbo.Contract_meter_ms WHERE Meter_id = ?", found[0])
+        cursor.execute(
+            "SELECT Owner_unit, Meter_type_cd, Ct_flag, Ct_primary, Unit_price, Loss_pct "
+            "FROM dbo.Contract_meter_ms WHERE Meter_id = ?", found[0])
         row = cursor.fetchone()
-        return found[0], owner_unit_of(row[0] if row else None)
+        meter = dict(zip(('Owner_unit', 'Meter_type_cd', 'Ct_flag', 'Ct_primary', 'Unit_price', 'Loss_pct'),
+                         row)) if row else None
+        return found[0], owner_unit_of(row[0] if row else None), meter_billing_info(meter)
     finally:
         conn.close()
+
+
+def _amount_warning(entry, type_cd, meter_billing):
+    """
+    เทียบ "จำนวนเงินที่ต้องชำระ" ในไฟล์กับยอดที่ระบบคิด (ผู้ใช้สั่ง 2026-12-15) -- เตือนอย่างเดียว
+    ยอดที่บันทึกจริงมาจาก billing.py เสมอ ยอดต่างมักแปลว่าราคา/CT/ค่าสูญเสียในทะเบียนมิเตอร์ตั้งผิด
+    มิเตอร์ใหม่คิดแบบที่ commit จะสร้าง: ไม่มี CT ราคาเริ่มต้น ค่าสูญเสียตามหน่วยงานของแถว
+    """
+    if entry['amount'] is None:
+        return ''
+    if meter_billing is None:
+        loss = DEFAULT_LOSS_PCT[owner_unit_of(entry.get('owner_unit'))]
+        meter_billing = {'multiplier': 1, 'unit_price': effective_unit_price(type_cd, None),
+                         'loss_pct': effective_loss_pct(type_cd, loss)}
+    calc = compute_reading(entry['reading_before'], entry['reading_after'], meter_billing['multiplier'],
+                           meter_billing['unit_price'], meter_billing['loss_pct'])['amount']
+    file_amount = Decimal(str(entry['amount']))
+    if calc is None or abs(file_amount - calc) <= AMOUNT_TOLERANCE:
+        return ''
+    return (f'ยอดในไฟล์ {file_amount:,.2f} บาท ไม่ตรงกับที่ระบบคิด {calc:,.2f} บาท '
+            f'-- ระบบบันทึกตามยอดที่คิด ตรวจราคา/CT/ค่าสูญเสียที่ทะเบียนมิเตอร์')
 
 
 def find_contract_sheet(sheetnames, keyword):
@@ -454,7 +485,7 @@ def _parse_workbook(wb, owner_units=None):
             # 2) มีอยู่ในทะเบียนมิเตอร์แล้ว -> ยังนำเข้าต่อได้ แต่จะเป็นการอัปเดตตัวเดิม
             #    (commit_staged_rows จะส่ง Meter_id เดิมเข้า SP ให้เข้า branch UPDATE)
             registered = find_registered_meter(subarea_id, type_cd, entry['meter_no'])
-            existing_meter_id, owner = registered or (None, None)
+            existing_meter_id, owner, meter_billing = registered or (None, None, None)
             # แยกสิทธิ์ตามหน่วยงาน (ผู้ใช้สั่ง 2026-12-14): ข้ามแถวพร้อมแจ้ง บันทึกแถวอื่นตามปกติ
             skip_reason = ''
             if owner_units is not None and registered and owner not in owner_units:
@@ -478,6 +509,8 @@ def _parse_workbook(wb, owner_units=None):
                 entry['existing_meter_id'] = existing_meter_id
                 entry['message'] = f"มีมิเตอร์นี้ในระบบแล้ว (Meter_id #{existing_meter_id}) จะอัปเดตตัวเดิม ไม่สร้างใหม่"
 
+            entry['amount_warning'] = _amount_warning(entry, type_cd, meter_billing)
+
             # แนบคำเตือนเลขอ่านท้าย message (แถว ok / duplicate เท่านั้น)
             if reading_warning:
                 entry['message'] = f"{entry['message']} | {reading_warning}" if entry['message'] else reading_warning
@@ -493,6 +526,7 @@ def _parse_workbook(wb, owner_units=None):
         'duplicate': sum(1 for r in rows_out if r['status'] == 'duplicate'),
         'skip': sum(1 for r in rows_out if r['status'] == 'skip'),
         'error': sum(1 for r in rows_out if r['status'] == 'error'),
+        'amount_mismatch': sum(1 for r in rows_out if r.get('amount_warning')),
     }
 
     return {
