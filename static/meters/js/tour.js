@@ -93,6 +93,10 @@
         body: 'สรุปสิ่งที่จะนำเข้าให้ดูอีกครั้ง ติ๊กยืนยันแล้วกดบันทึก ระบบบันทึกทั้งไฟล์ในครั้งเดียว ถ้าแถวใดล้มจะไม่บันทึกอะไรเลยและบอกว่าแถวไหนมีปัญหา' },
       { target: ['[data-tour="stepper"] > :nth-child(4)'], title: 'สุดท้าย: เสร็จสิ้น',
         body: 'แสดงผลการนำเข้า ดาวน์โหลดเป็นไฟล์ CSV เก็บไว้ได้ และดูย้อนหลังได้ที่เมนูประวัติการใช้งาน แต่ละหน้ากดปุ่มพาชมเพื่อดูรายละเอียดของหน้านั้นได้อีก' },
+      // โหมดสาธิต (steppage.py upload_demo): กดแล้วไปหน้าตรวจสอบจริงด้วยข้อมูลตัวอย่าง ทัวร์เปิดต่อเองทุกหน้า
+      { target: ['[data-tour="demo"]'], title: 'ลองกับข้อมูลตัวอย่าง',
+        body: 'อยากเห็นหน้าจริงของขั้น 2–4? กด "ลองเลย" ระบบใส่ข้อมูลตัวอย่างแล้วพาเดินทีละหน้า ไม่บันทึกอะไรลงระบบ',
+        action: { label: 'ลองเลย', run: function () { clickEl('#btnDemo'); } } },
     ],
 
     step2: [
@@ -101,19 +105,29 @@
       { target: ['[data-tour="table"]'], title: 'ตรวจรายละเอียด',
         body: '"มีในระบบแล้ว" = จะอัปเดตมิเตอร์ตัวเดิม ไม่สร้างซ้ำ  "ข้าม" = พื้นที่ที่ไม่คิดค่า' },
       { target: ['[data-tour="next"]'], title: 'ถัดไป',
-        body: 'ไปต่อได้เมื่อไม่มีแถวที่มีปัญหา ถ้ามี ให้แก้ในไฟล์ Excel แล้วอัปโหลดใหม่' },
+        body: 'ไปต่อได้เมื่อไม่มีแถวที่มีปัญหา ถ้ามี ให้แก้ในไฟล์ Excel แล้วอัปโหลดใหม่',
+        demoAction: { label: 'ไปขั้นที่ 3', run: function () { clickEl('a[data-tour="next"]'); } } },
     ],
 
     step3: [
       { target: ['#confirmCheckbox'], title: 'ยืนยันว่าตรวจแล้ว',
         body: 'ติ๊กยืนยันก่อน ปุ่มบันทึกจึงจะกดได้' },
       { target: ['#btnConfirm'], title: 'บันทึกลงระบบ',
-        body: 'บันทึกทั้งไฟล์ในครั้งเดียว ถ้าแถวใดล้ม ระบบจะไม่บันทึกอะไรเลยและบอกว่าแถวไหนมีปัญหา' },
+        body: 'บันทึกทั้งไฟล์ในครั้งเดียว ถ้าแถวใดล้ม ระบบจะไม่บันทึกอะไรเลยและบอกว่าแถวไหนมีปัญหา',
+        // สาธิต: ติ๊กยืนยันให้ แล้วกดปุ่มจริง -- หน้าต่างยืนยันยังขึ้นให้ผู้ใช้กดเองเหมือนใช้งานจริง
+        demoAction: { label: 'ลองกดยืนยัน', run: function () {
+          var box = document.getElementById('confirmCheckbox');
+          if (box && !box.checked) box.click();
+          clickEl('#btnConfirm');
+        } } },
     ],
 
     step4: [
       { target: ['[data-tour="csv"]'], title: 'เก็บผลไว้อ้างอิง',
         body: 'ดาวน์โหลดผลการนำเข้าเป็นไฟล์ CSV ได้ ประวัติการนำเข้าทุกครั้งดูย้อนหลังได้ที่เมนูประวัติการใช้งาน' },
+      // แถบนี้มีเฉพาะโหมดสาธิต (stepper.html) -- ใช้งานจริงขั้นนี้ถูกข้ามเอง
+      { target: ['[data-upload-demo]'], title: 'จบการสาธิต',
+        body: 'นี่คือหน้าตาหลังนำเข้าเสร็จ ข้อมูลตัวอย่างไม่ได้ถูกบันทึกจริง กด "ออกจากโหมดสาธิต" แล้วอัปโหลดไฟล์จริงได้เลย' },
     ],
 
     download_form: [
@@ -326,10 +340,21 @@
   var MENU_SEEN_KEY = 'cms-tour-seen:menu';
   var includesMenu = false;
 
+  // โหมดสาธิตการนำเข้า (stepper.html แสดงแถบ [data-upload-demo]) -- ทัวร์เปิดเอง ไม่แทรกขั้นแนะนำเมนู
+  // และขั้นที่มี demoAction ใช้ปุ่มสุดท้ายพาไปหน้าถัดไปแทน "เข้าใจแล้ว"
+  function isDemo() { return !!document.querySelector('[data-upload-demo]'); }
+  function clickEl(sel) {
+    var node = document.querySelector(sel);
+    if (node) node.click();
+  }
+  function actionOf(step) {
+    return step.action || (isDemo() && step.demoAction) || null;
+  }
+
   function stepsForPage() {
     var own = TOURS[page] || [];
     var menu = [];
-    if (own.length && (page === 'help' || !storeGet(MENU_SEEN_KEY))) menu = MENU_STEPS;
+    if (own.length && !isDemo() && (page === 'help' || !storeGet(MENU_SEEN_KEY))) menu = MENU_STEPS;
     if (page === 'help') {
       // ทัวร์หน้าคู่มือมีขั้น "เมนูหลัก" แบบรวมอยู่แล้ว -- แทนด้วยขั้นแนะนำทีละกลุ่ม
       own = own.filter(function (s) { return s.target[0] !== '[data-tour="sidebar"]'; });
@@ -411,7 +436,7 @@
         '<div class="flex gap-2">' +
           (index > 0 ? '<button type="button" data-tour-prev class="rounded-lg border border-gray-200 px-3 py-1.5 text-sm font-medium text-gray-600 hover:bg-gray-50">ย้อนกลับ</button>' : '') +
           '<button type="button" data-tour-next class="rounded-lg bg-brand-500 px-4 py-1.5 text-sm font-semibold text-white hover:bg-brand-600">' +
-            (index === total - 1 ? 'เข้าใจแล้ว' : 'ถัดไป') + '</button>' +
+            (actionOf(step) ? actionOf(step).label : (index === total - 1 ? 'เข้าใจแล้ว' : 'ถัดไป')) + '</button>' +
         '</div>' +
       '</div>';
     // ข้อความใส่ผ่าน textContent -- กันกรณีมีคนใส่ HTML ลงในข้อความทัวร์ภายหลัง
@@ -477,6 +502,8 @@
   }
 
   function next() {
+    var act = actionOf(steps[index]);
+    if (act) { end(); act.run(); return; }   // ปุ่มทำงานจริง (เริ่มสาธิต / ไปหน้าถัดไป) ปิดทัวร์ก่อนแล้วค่อยกด
     if (index < steps.length - 1) { index++; render(); } else { end(); }
   }
   function prev() {
@@ -561,7 +588,9 @@
       button.addEventListener('click', start);
     }
     var params = new URLSearchParams(window.location.search);
-    if (params.get('tour') === '1') {
+    if (isDemo()) {
+      setTimeout(start, 400);   // โหมดสาธิตมีไว้ให้ทัวร์พาเดิน เปิดเองทุกหน้า
+    } else if (params.get('tour') === '1') {
       setTimeout(start, 300);
     } else if (!storeGet(STORE_PREFIX + page)) {
       setTimeout(showOffer, 1200);

@@ -5,7 +5,7 @@ Re-export ทุก view จากโมดูลย่อย เพื่อใ
 
 โครงสร้างไฟล์:
   steppage.py     -> step1_upload, step2_review, step3_confirm,
-                      step4_done, restart
+                      step4_done, restart, upload_demo
   dashboard.py    -> dashboard, edit_meter
   export.py       -> export_meters_excel
   termination_search.py -> termination_search
@@ -24,6 +24,7 @@ from .steppage import (
     step3_confirm,
     step4_done,
     restart,
+    upload_demo,
 )
 
 from .dashboard import (
@@ -61,7 +62,7 @@ from .dishwash import dishwash
 
 __all__ = [
     'step1_upload', 'step2_review', 'step3_confirm',
-    'step4_done', 'restart',
+    'step4_done', 'restart', 'upload_demo',
     'dashboard', 'edit_meter',
     'export_meters_excel',
     'termination_search', 'termination_detail', 'termination_toggle_installment',

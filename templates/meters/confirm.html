@@ -92,7 +92,7 @@
       <form method="post" id="confirmForm"
             data-confirm-submit
             data-confirm-title="ยืนยันนำเข้าข้อมูลเข้าระบบ"
-            data-confirm-message="ระบบจะบันทึกข้อมูลมิเตอร์จากไฟล์ลงฐานข้อมูลจริงทั้งหมด ย้อนกลับไม่ได้จากหน้านี้"
+            data-confirm-message="{% if demo %}โหมดสาธิต -- ใช้งานจริงหน้าต่างนี้จะเตือนว่าบันทึกลงฐานข้อมูลจริงและย้อนกลับไม่ได้ ครั้งนี้ไม่บันทึกอะไร{% else %}ระบบจะบันทึกข้อมูลมิเตอร์จากไฟล์ลงฐานข้อมูลจริงทั้งหมด ย้อนกลับไม่ได้จากหน้านี้{% endif %}"
             data-confirm-yes="ยืนยันนำเข้า">
         {% csrf_token %}
         <label class="flex items-start gap-2.5 text-sm text-gray-700 cursor-pointer mb-8">

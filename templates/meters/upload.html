@@ -141,6 +141,18 @@
     </form>
   </section>
 
+  {# โหมดสาธิต: ทัวร์พาเดินครบ 4 ขั้นด้วยข้อมูลตัวอย่าง ไม่บันทึกจริง (steppage.py upload_demo) #}
+  <section data-tour="demo" class="flex flex-col gap-3 rounded-xl border border-dashed border-brand-100 bg-white p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between" aria-label="ลองด้วยข้อมูลตัวอย่าง">
+    <div>
+      <p class="text-sm font-semibold text-gray-800">ยังไม่มีไฟล์? ลองดูขั้นตอนด้วยข้อมูลตัวอย่าง</p>
+      <p class="mt-0.5 text-xs leading-5 text-gray-500">ระบบพาเดินครบ 4 ขั้นพร้อมคำอธิบาย ไม่บันทึกอะไรลงระบบ</p>
+    </div>
+    <button type="submit" form="demoForm" id="btnDemo"
+            class="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg border border-gray-200 bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50">
+      ลองด้วยข้อมูลตัวอย่าง
+    </button>
+  </section>
+
   <section class="grid gap-4 sm:grid-cols-3" aria-label="ข้อมูลเกี่ยวกับการนำเข้า">
     <article class="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
       <div class="mb-2 flex items-center gap-2 text-sm font-semibold text-gray-800">
@@ -169,4 +181,5 @@
 <script src="{% static 'meters/js/upload.js' %}" defer></script>
 {# restart ล้างข้อมูลใน session จึงต้องเป็น POST + CSRF (เดิมเป็นลิงก์ GET -- เบราว์เซอร์ prefetch หรือรูป/ลิงก์จากที่อื่นล้างงานที่ค้างอยู่ได้) ปุ่มอ้างฟอร์มนี้ด้วย form="restartForm" #}
 <form id="restartForm" method="post" action="{% url 'restart' %}" class="hidden">{% csrf_token %}</form>
+<form id="demoForm" method="post" action="{% url 'upload_demo' %}" class="hidden">{% csrf_token %}</form>
 {% endblock %}

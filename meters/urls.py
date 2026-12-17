@@ -23,6 +23,7 @@ urlpatterns = [
     path('confirm/', views.step3_confirm, name='step3'),
     path('done/', views.step4_done, name='step4'),
     path('restart/', views.restart, name='restart'),
+    path('upload/demo/', views.upload_demo, name='upload_demo'),
     path('dashboard/', RedirectView.as_view(pattern_name='dashboard', query_string=True), name='dashboard_legacy'),
     path('dashboard/meters/', views.dashboard, name='dashboard'),
     path('dashboard/edit/<str:subarea_id>/', views.edit_meter, name='edit_meter'),
