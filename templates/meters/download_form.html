@@ -37,7 +37,7 @@
         <button type="button" id="periodToggle" aria-controls="periodPicker" aria-expanded="true"
                 class="min-w-0 flex-1 rounded-lg px-2 py-1.5 text-center hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 sm:pointer-events-none lg:flex-none lg:px-3">
           <span class="block text-xs text-gray-500">รอบบิล</span>
-          <span class="block whitespace-nowrap text-base font-semibold text-gray-900">{{ billing_month_name }} {{ billing_year }}<span class="text-sm font-normal text-gray-400 sm:hidden" aria-hidden="true"> ▾</span></span>
+          <span class="block whitespace-nowrap text-base font-semibold text-gray-900">{{ billing_month_name }} {{ billing_year }}<span class="text-sm font-normal text-gray-500 sm:hidden" aria-hidden="true"> ▾</span></span>
         </button>
         <a href="?year={{ next_period.year }}&amp;month={{ next_period.month }}" data-keep-query
            title="รอบถัดไป: {{ next_period.label }}" aria-label="รอบถัดไป: {{ next_period.label }}"
@@ -83,7 +83,7 @@
                placeholder="ค้นหา สัญญา ร้าน SubArea หรือเลขมิเตอร์"
                class="w-full rounded-lg border border-gray-200 bg-white py-2 pl-3 pr-10 text-base text-gray-700 placeholder:text-gray-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100 sm:text-sm [&::-webkit-search-cancel-button]:hidden">
         <button type="button" id="rowSearchClear" title="ล้างคำค้น" aria-label="ล้างคำค้น"
-                class="absolute inset-y-0 right-0 hidden w-10 items-center justify-center rounded-r-lg text-lg text-gray-400 hover:text-gray-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">×</button>
+                class="absolute inset-y-0 right-0 hidden w-10 items-center justify-center rounded-r-lg text-lg text-gray-500 hover:text-gray-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">×</button>
       </div>
       {# มือถือ: แถวเดียวเลื่อนข้าง / จอใหญ่: ขึ้นบรรทัดใหม่ได้ ตัวเลขนับตามคำค้นปัจจุบัน (JS) #}
       <div class="-mx-1 flex gap-1.5 overflow-x-auto px-1 [scrollbar-width:none] sm:flex-wrap sm:overflow-visible [&::-webkit-scrollbar]:hidden" role="group" aria-label="กรองรายการ">
@@ -97,7 +97,7 @@
   </div>
   {% endif %}
 
-  <form method="post" action="{% url 'download_excel' %}" class="mt-2">
+  <form method="post" action="{% url 'download_excel' %}" data-download class="mt-2">
     {% csrf_token %}
     <input type="hidden" name="month" value="{{ billing_month }}">
     <input type="hidden" name="year" value="{{ billing_year }}">
@@ -153,7 +153,7 @@
                   {% if r.row_total is not None %}
                     <span class="shrink-0 font-semibold tabular-nums text-gray-900">{{ r.row_total|floatformat:"2g" }}</span>
                   {% else %}
-                    <span class="shrink-0 text-gray-400" title="ข้อมูลยังไม่ครบ">—</span>
+                    <span class="shrink-0 text-gray-500" title="ข้อมูลยังไม่ครบ">—</span>
                   {% endif %}
                 </div>
                 <div class="break-words text-gray-700">{{ r.CompanyName|default:"—" }}</div>

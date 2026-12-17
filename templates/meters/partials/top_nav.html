@@ -24,19 +24,19 @@
          class="h-10 w-10 shrink-0 object-contain sm:h-12 sm:w-12">
     {% if cms_environment %}
     {# มือถือ: แถบบนไม่มีที่ว่าง ติดป้ายเล็กที่มุมโลโก้แทนป้ายเต็มด้านขวา #}
-    <span class="absolute -right-3 -top-1 rounded bg-amber-500 px-1 text-[9px] font-bold leading-4 text-white sm:hidden"
+    <span class="absolute -right-3 -top-1 rounded bg-amber-700 px-1 text-xs font-bold leading-4 text-white sm:hidden"
           data-env-badge-mobile title="สภาพแวดล้อม {{ cms_environment }} · ฐานข้อมูลทดสอบ">{{ cms_environment }}</span>
     {% endif %}
     <span class="hidden sm:block">
       <span class="block text-sm font-semibold text-gray-900">ระบบบริหารสัญญา</span>
-      <span class="block text-xs text-gray-400">Contract Management System</span>
+      <span class="block text-xs text-gray-500">Contract Management System</span>
     </span>
   </a>
   {% if cms_environment %}
   {# ป้ายสภาพแวดล้อมจาก settings.CMS_ENVIRONMENT (เช่น DEV) -- ว่าง = Production ไม่แสดง (จอ sm ขึ้นไป; มือถือใช้ป้ายเล็กที่โลโก้) #}
   <span class="ml-3 hidden shrink-0 sm:inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-2 py-1 text-xs font-medium text-amber-800"
         data-env-badge title="สภาพแวดล้อม {{ cms_environment }} · ฐานข้อมูลทดสอบ">
-    <span class="rounded bg-amber-500 px-1.5 py-0.5 text-[11px] font-bold text-white">{{ cms_environment }}</span>
+    <span class="rounded bg-amber-700 px-1.5 py-0.5 text-xs font-bold text-white">{{ cms_environment }}</span>
     <span class="hidden md:inline">ฐานข้อมูลทดสอบ</span>
   </span>
   {% endif %}
@@ -55,7 +55,7 @@
     </button>
     {% if request.session.cms_permissions %}
     <a href="{% url 'help' %}" data-tour="help-link"
-       class="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-gray-200 text-gray-500 transition-colors hover:bg-gray-50 hover:text-brand-700 {% if request.resolver_match.url_name == 'help' %}border-brand-200 bg-brand-50 text-brand-700{% endif %}"
+       class="hidden h-10 w-10 sm:inline-flex items-center justify-center rounded-lg border border-gray-200 text-gray-500 transition-colors hover:bg-gray-50 hover:text-brand-700 {% if request.resolver_match.url_name == 'help' %}border-brand-200 bg-brand-50 text-brand-700{% endif %}"
        title="คู่มือการใช้งาน" aria-label="คู่มือการใช้งาน">
       <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
         <path stroke-linecap="round" stroke-linejoin="round" d="M9.879 7.519c1.171-1.025 3.071-1.025 4.242 0 1.172 1.025 1.172 2.687 0 3.712-.203.179-.43.326-.67.442-.745.361-1.45.999-1.45 1.827v.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9 5.25h.008v.008H12v-.008Z" />
@@ -63,7 +63,7 @@
     </a>
     {% endif %}
     {# บรรทัดบน: ป้ายบทบาท -- ทอง "ผู้ดูแลระบบ" (กดไปหน้าดูในมุมมองกลุ่ม) เมื่ออยู่ในกลุ่ม CMS_ADMIN_GROUP_IDS นอกนั้นเทา "เจ้าหน้าที่" / ชี้แล้วเห็นชื่อกลุ่มทั้งหมด #}
-    <div class="min-w-[4.5rem] text-right leading-tight"{% if cms_group_names %} title="กลุ่มผู้ใช้: {{ cms_group_names }}"{% endif %}>
+    <div class="hidden min-w-[4.5rem] text-right leading-tight sm:block"{% if cms_group_names %} title="กลุ่มผู้ใช้: {{ cms_group_names }}"{% endif %}>
       {% if cms_is_admin %}
       {# สีทองไล่เฉด + มงกุฎ = ผู้ดูแลระบบ (ผู้ใช้ขอให้ดูหรูหรา) -- ตั้งใจให้ต่างจากป้าย DEV ที่เป็นส้มทึบ #}
       {# กดป้ายเปิดเมนูผู้ดูแลระบบ (details/summary ใช้ได้แม้ไม่มี JS) -- ไม่อยู่ในแถบเมนูด้านข้างตามที่ผู้ใช้กำหนด #}
@@ -75,28 +75,28 @@
         </summary>
         <div class="absolute right-0 z-50 mt-2 w-56 overflow-hidden rounded-xl border border-gray-200 bg-white py-1 text-sm font-normal shadow-lg">
           <a href="{% url 'group_permissions' %}" class="block px-4 py-2.5 text-gray-700 hover:bg-brand-50 hover:text-brand-700">
-            สิทธิ์เมนูตามกลุ่ม<span class="block text-xs text-gray-400">ให้/ถอนสิทธิ์เมนูของกลุ่ม K2</span></a>
+            สิทธิ์เมนูตามกลุ่ม<span class="block text-xs text-gray-500">ให้/ถอนสิทธิ์เมนูของกลุ่ม K2</span></a>
           <a href="{% url 'view_as' %}" class="block border-t border-gray-100 px-4 py-2.5 text-gray-700 hover:bg-brand-50 hover:text-brand-700">
-            ดูในมุมมองกลุ่ม<span class="block text-xs text-gray-400">ตรวจว่ากลุ่มอื่นเห็นเมนูอะไร</span></a>
+            ดูในมุมมองกลุ่ม<span class="block text-xs text-gray-500">ตรวจว่ากลุ่มอื่นเห็นเมนูอะไร</span></a>
           {% if cms_can_announce %}
           <a href="{% url 'maintenance_announce' %}" class="block border-t border-gray-100 px-4 py-2.5 text-gray-700 hover:bg-brand-50 hover:text-brand-700">
-            ประกาศปิดปรับปรุง<span class="block text-xs text-gray-400">แจ้งผู้ใช้ล่วงหน้าก่อนปิดระบบ</span></a>
+            ประกาศปิดปรับปรุง<span class="block text-xs text-gray-500">แจ้งผู้ใช้ล่วงหน้าก่อนปิดระบบ</span></a>
           {% endif %}
         </div>
       </details>
       {% else %}
       <div><span class="inline-flex items-center whitespace-nowrap rounded-full bg-slate-100 px-1.5 text-[10px] sm:px-2 sm:text-[11px] font-semibold leading-[18px] text-slate-600 ring-1 ring-slate-200" data-role-badge-staff>เจ้าหน้าที่</span></div>
       {% endif %}
-      <div class="max-w-[90px] truncate text-sm font-semibold text-gray-700 sm:max-w-none">{{ request.session.cms_display_name|default:request.user.username }}</div>
+      <div class="hidden max-w-[90px] truncate text-sm font-semibold text-gray-700 sm:block sm:max-w-none">{{ request.session.cms_display_name|default:request.user.username }}</div>
     </div>
     {# สลับโหมดกลางวัน/กลางคืน -- จำในเบราว์เซอร์ (static/meters/js/theme.js) ไม่เก็บที่เซิร์ฟเวอร์ #}
-    <button type="button" id="themeToggle" aria-pressed="false" title="เปลี่ยนเป็นโหมดกลางคืน" aria-label="โหมดกลางคืน"
-            class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-gray-200 text-gray-600 transition-colors hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
+    <button type="button" id="themeToggle" data-theme-toggle aria-pressed="false" title="เปลี่ยนเป็นโหมดกลางคืน" aria-label="โหมดกลางคืน"
+            class="hidden h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-gray-200 text-gray-600 transition-colors hover:bg-gray-50 sm:inline-flex focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
       <svg data-theme-icon="moon" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M21.75 15.002A9.72 9.72 0 0118 15.75 9.75 9.75 0 018.25 6c0-1.33.266-2.597.748-3.752A9.753 9.753 0 003 11.25 9.75 9.75 0 0012.75 21a9.753 9.753 0 009-5.998z"/></svg>
       <svg data-theme-icon="sun" class="hidden h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v2.25m6.364.386l-1.591 1.591M21 12h-2.25m-.386 6.364l-1.591-1.591M12 18.75V21m-4.773-4.227l-1.591 1.591M5.25 12H3m4.227-4.773L5.636 5.636M15.75 12a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0z"/></svg>
     </button>
-    {# มือถือ: เหลือไอคอน ไม่งั้นป้าย Admin ทับปุ่มนี้ (ผู้ใช้แจ้ง 2026-12-03) #}
-    <form method="post" action="{% url 'logout' %}" class="shrink-0">
+    {# มือถือ (< sm): ชื่อ ป้ายบทบาท โหมดสี และออกจากระบบ ย้ายไปอยู่ในลิ้นชักเมนู (base.html) แถบบนเหลือ ☰ โลโก้ และปุ่มพาชม (ผู้ใช้เลือกแบบ A 2026-12-17) #}
+    <form method="post" action="{% url 'logout' %}" class="hidden shrink-0 sm:block">
       {% csrf_token %}
       <button type="submit" title="ออกจากระบบ" aria-label="ออกจากระบบ"
               class="inline-flex h-10 items-center justify-center whitespace-nowrap rounded-lg border border-gray-200 px-2.5 text-sm font-medium text-gray-600 transition-colors hover:border-red-200 hover:bg-red-50 hover:text-red-600 focus:outline-none focus:ring-2 focus:ring-red-100 sm:px-3">

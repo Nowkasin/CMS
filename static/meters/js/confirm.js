@@ -7,11 +7,11 @@
   checkbox.addEventListener('change', () => {
     if (checkbox.checked) {
       btn.disabled = false;
-      btn.classList.remove('bg-gray-200', 'text-gray-400');
+      btn.classList.remove('bg-gray-200', 'text-gray-500');
       btn.classList.add('bg-brand-500', 'hover:bg-brand-600', 'text-white');
     } else {
       btn.disabled = true;
-      btn.classList.add('bg-gray-200', 'text-gray-400');
+      btn.classList.add('bg-gray-200', 'text-gray-500');
       btn.classList.remove('bg-brand-500', 'hover:bg-brand-600', 'text-white');
     }
   });

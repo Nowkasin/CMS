@@ -38,7 +38,7 @@
             </svg>
           </div>
           <h3 id="billing-period-title" class="text-sm font-semibold text-gray-800">รอบบิลที่ดำเนินการ</h3>
-          <p class="mt-1 text-xs leading-5 text-gray-400">ระบุรอบบิลให้ตรงกับข้อมูลภายในไฟล์</p>
+          <p class="mt-1 text-xs leading-5 text-gray-500">ระบุรอบบิลให้ตรงกับข้อมูลภายในไฟล์</p>
 
           <div class="mt-5 space-y-3">
             <div>
@@ -68,7 +68,7 @@
           <div class="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h3 id="upload-file-title" class="text-sm font-semibold text-gray-800">อัปโหลดไฟล์ Excel</h3>
-              <p class="mt-0.5 text-xs text-gray-400">รองรับไฟล์ .xlsx หรือ .xlsm ขนาดไม่เกิน 10 MB</p>
+              <p class="mt-0.5 text-xs text-gray-500">รองรับไฟล์ .xlsx หรือ .xlsm ขนาดไม่เกิน 10 MB</p>
             </div>
             <a href="{% url 'download_form' %}"
                class="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-600 hover:text-brand-700 hover:underline">
@@ -90,7 +90,7 @@
                 </svg>
               </div>
               <div class="text-sm font-semibold text-gray-700">คลิกหรือลากไฟล์ Excel มาวางตรงนี้</div>
-              <div class="mt-1.5 text-xs text-gray-400">ระบบจะตรวจสอบรูปแบบไฟล์ก่อนนำเข้าสู่ขั้นตอนถัดไป</div>
+              <div class="mt-1.5 text-xs text-gray-500">ระบบจะตรวจสอบรูปแบบไฟล์ก่อนนำเข้าสู่ขั้นตอนถัดไป</div>
             </div>
 
             <div id="dzFile" class="hidden">
@@ -128,7 +128,7 @@
           ยกเลิกรายการ
         </button>
         <div class="flex flex-col items-center gap-3 sm:flex-row">
-          <span class="text-center text-xs text-gray-400 sm:text-right">ข้อมูลจะยังไม่ถูกบันทึกจนกว่าจะยืนยันใน Step 3</span>
+          <span class="text-center text-xs text-gray-500 sm:text-right">ข้อมูลจะยังไม่ถูกบันทึกจนกว่าจะยืนยันใน Step 3</span>
           <button type="submit" id="btnSubmit"
                   class="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-brand-500 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 sm:w-auto">
             อัปโหลดและตรวจสอบข้อมูล

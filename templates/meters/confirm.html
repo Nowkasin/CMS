@@ -34,15 +34,15 @@
 
       <div class="grid grid-cols-2 gap-4 mb-6">
         <div class="border border-gray-100 rounded-xl p-4">
-          <div class="text-xs text-gray-400 mb-1">ไฟล์</div>
+          <div class="text-xs text-gray-500 mb-1">ไฟล์</div>
           <div class="text-sm font-medium text-gray-800">{{ staged.filename|default:"—" }}</div>
         </div>
         <div class="border border-gray-100 rounded-xl p-4">
-          <div class="text-xs text-gray-400 mb-1">รอบบิล</div>
+          <div class="text-xs text-gray-500 mb-1">รอบบิล</div>
           <div class="text-sm font-medium text-gray-800">{{ staged.billing_period|default:"—" }}</div>
         </div>
         <div class="border border-gray-100 rounded-xl p-4">
-          <div class="text-xs text-gray-400 mb-1">รายการที่พร้อมนำเข้า</div>
+          <div class="text-xs text-gray-500 mb-1">รายการที่พร้อมนำเข้า</div>
           <div class="text-sm font-medium text-brand-600">{{ staged.summary.ok|default:0 }} รายการ</div>
         </div>
         <div class="bg-brand-500 rounded-xl p-4">
@@ -114,7 +114,7 @@
             ย้อนกลับ
           </a>
           <button type="submit" id="btnConfirm" disabled
-                  class="inline-flex items-center gap-2 bg-gray-200 text-gray-400 text-sm font-semibold px-5 py-2.5 rounded-lg transition">
+                  class="inline-flex items-center gap-2 bg-gray-200 text-gray-500 text-sm font-semibold px-5 py-2.5 rounded-lg transition">
             ยืนยันนำเข้าข้อมูล
           </button>
         </div>

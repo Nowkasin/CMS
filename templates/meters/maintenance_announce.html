@@ -10,7 +10,7 @@
 <div class="mx-auto w-full max-w-3xl">
   <h1 class="flex items-center gap-3 text-xl font-bold tracking-tight text-gray-900 sm:text-3xl">{% include "meters/partials/page_icon.html" %}<span>ประกาศปิดปรับปรุง</span></h1>
   <p class="mt-1 text-sm text-gray-500">แจ้งผู้ใช้ทุกคนล่วงหน้า แถบประกาศขึ้นทุกหน้า {{ announce_days }} วันก่อนเวลาเริ่ม และหายเองเมื่อถึงเวลา</p>
-  <p class="mt-1 text-sm text-gray-500">ประกาศอย่างเดียวไม่ได้ปิดระบบ ถึงเวลาแล้วต้องให้ผู้ดูแลเซิร์ฟเวอร์ปิดระบบด้วย <span class="text-xs text-gray-400">(คำสั่ง <code class="rounded bg-gray-100 px-1">manage.py maintenance on</code>)</span></p>
+  <p class="mt-1 text-sm text-gray-500">ประกาศอย่างเดียวไม่ได้ปิดระบบ ถึงเวลาแล้วต้องให้ผู้ดูแลเซิร์ฟเวอร์ปิดระบบด้วย <span class="text-xs text-gray-500">(คำสั่ง <code class="rounded bg-gray-100 px-1">manage.py maintenance on</code>)</span></p>
 
   {% if saved %}<div class="mt-4 rounded-lg border border-brand-100 bg-brand-50 px-4 py-3 text-sm text-brand-700" role="status">บันทึกประกาศแล้ว</div>{% endif %}
   {% if cleared %}<div class="mt-4 rounded-lg border border-brand-100 bg-brand-50 px-4 py-3 text-sm text-brand-700" role="status">ยกเลิกประกาศแล้ว</div>{% endif %}
@@ -60,7 +60,7 @@
       <label for="announceMessage" class="mb-1 block text-xs font-medium text-gray-500">ข้อความเพิ่มเติม (ไม่บังคับ)</label>
       <textarea id="announceMessage" name="message" rows="2" maxlength="500" placeholder="ย้ายเซิร์ฟเวอร์ไปห้องใหม่"
                 class="w-full rounded-lg border border-gray-200 px-3 py-2 text-base focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-200 sm:text-sm">{{ message_value }}</textarea>
-      <p class="mt-1 text-xs text-gray-400">วันเวลาและคำเตือนให้บันทึกงานระบบเขียนให้เอง ช่องนี้ใส่เฉพาะสิ่งที่อยากแจ้งเพิ่ม</p>
+      <p class="mt-1 text-xs text-gray-500">วันเวลาและคำเตือนให้บันทึกงานระบบเขียนให้เอง ช่องนี้ใส่เฉพาะสิ่งที่อยากแจ้งเพิ่ม</p>
     </div>
     <button type="submit" class="mt-4 w-full rounded-lg bg-brand-500 px-5 py-2 text-sm font-semibold text-white hover:bg-brand-600 sm:w-auto">บันทึกประกาศ</button>
   </form>

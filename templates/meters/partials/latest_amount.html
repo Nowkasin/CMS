@@ -8,5 +8,5 @@
   {% if s.electric_meter_count %}<div class="tabular-nums text-amber-700">ไฟ {% if latest.electric is not None %}{{ latest.electric|floatformat:"2g" }}{% else %}—{% endif %}</div>{% endif %}
   {% if latest.unbilled %}<div class="text-xs text-orange-600">ยังไม่ตั้งหนี้</div>{% else %}<div class="text-xs text-brand-700">ตั้งหนี้แล้ว</div>{% endif %}
 {% else %}
-  <span class="text-gray-300">ยังไม่มีเลขอ่าน</span>
+  <span class="text-gray-500">ยังไม่มีเลขอ่าน</span>
 {% endif %}

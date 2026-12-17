@@ -501,6 +501,19 @@ class EditMeterReadingTests(NoDbTestCase):
         self.assertIn('CT 800/5 ×160', body)
         self.assertIn('data-multiplier="160.00"', body)
 
+    def test_reading_with_letters_is_rejected_and_not_saved(self):
+        # หน้าเว็บกรองให้เหลือแต่ตัวเลขแล้ว (edit_meter.js) แต่ server ต้องปฏิเสธเองด้วย เผื่อ JavaScript ไม่ทำงาน
+        for bad in ('12a12', '12,5x', '1.5'):
+            with self.subTest(bad=bad):
+                resp, _save_meters, save_reading = self.call(self.post(electric_reading_after=bad))
+                self.assertEqual(resp.status_code, 200)
+                save_reading.assert_not_called()
+                self.assertIn('เลขอ่านหลัง (ไฟ)', resp.content.decode())
+
+    def test_reading_inputs_ask_for_numeric_keyboard(self):
+        body = self.call(make_request('get', '/dashboard/edit/S1/?year=2569&month=11'))[0].content.decode()
+        self.assertIn('inputmode="numeric" pattern="[0-9]*" autocomplete="off"\n             id="electricReadingAfter"', body)
+
     def test_get_layout_keeps_form_contract(self):
         body = self.call(make_request('get', '/dashboard/edit/S1/?year=2569&month=11'))[0].content.decode()
         # รอบบิล: ฟอร์ม GET + ปุ่มเดือนเป็นลิงก์ เดือนที่เลือกมี aria-current

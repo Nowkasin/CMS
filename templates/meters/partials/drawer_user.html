@@ -1,0 +1,19 @@
+{% comment %}
+  หัวลิ้นชักเมนูบนมือถือ (< sm) -- ชื่อและป้ายบทบาทย้ายมาจากแถบบน (top_nav.html ซ่อนไว้ที่ < sm)
+  ใช้ไอคอนแทนอักษรย่อ เพราะชื่อไทยหลายชื่อขึ้นต้นด้วยสระหน้า (เ แ โ) ย่อแล้วอ่านไม่รู้เรื่อง
+  ห้ามใช้ data-role-badge ที่นี่ -- test_sidebar.py ใช้ตรวจป้ายในแถบบน
+{% endcomment %}
+<div class="flex min-w-0 items-center gap-3 sm:hidden"{% if cms_group_names %} title="กลุ่มผู้ใช้: {{ cms_group_names }}"{% endif %}>
+  <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand-50 text-brand-600 {% if cms_is_admin %}ring-2 ring-amber-400{% else %}ring-1 ring-brand-100{% endif %}" aria-hidden="true">
+    <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.501 20.118a7.5 7.5 0 0 1 14.998 0A17.933 17.933 0 0 1 12 21.75c-2.676 0-5.216-.584-7.499-1.632Z"/></svg>
+  </span>
+  <span class="min-w-0">
+    <span class="block truncate text-base font-semibold text-gray-900">{{ request.session.cms_display_name|default:request.user.username }}</span>
+    {% if cms_is_admin %}
+    <span class="mt-0.5 inline-flex rounded-full bg-amber-100 px-2 text-xs font-semibold leading-5 text-amber-800" data-drawer-role>ผู้ดูแลระบบ</span>
+    {% else %}
+    <span class="mt-0.5 inline-flex rounded-full bg-slate-100 px-2 text-xs font-semibold leading-5 text-slate-600" data-drawer-role>เจ้าหน้าที่</span>
+    {% endif %}
+  </span>
+</div>
+<span class="hidden text-sm font-semibold text-gray-900 sm:inline">เมนู</span>

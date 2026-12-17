@@ -90,7 +90,7 @@
               {# --- ช่องค้นหา + รายการผลลัพธ์ (JS เอา .hidden ออกเมื่อพร้อมใช้) --- #}
               <div id="subareaCombo" class="relative hidden">
                 <div class="relative">
-                  <svg class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400"
+                  <svg class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500"
                        fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
                     <circle cx="11" cy="11" r="7"/><path stroke-linecap="round" d="M21 21l-4.3-4.3"/>
                   </svg>
@@ -100,7 +100,7 @@
                          placeholder="รหัสพื้นที่ ชื่อพื้นที่ หรือชื่อสถานที่"
                          class="w-full rounded-lg border border-gray-200 py-2.5 pl-9 pr-10 text-base focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-200 sm:py-2 sm:pr-9 sm:text-sm">
                   <button type="button" id="subareaClear" aria-label="ล้างพื้นที่ที่เลือก" title="ล้างพื้นที่ที่เลือก"
-                          class="absolute right-1.5 top-1/2 flex hidden h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-gray-400 hover:bg-gray-100 hover:text-gray-600 sm:right-2 sm:h-6 sm:w-6">
+                          class="absolute right-1.5 top-1/2 flex hidden h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-gray-500 hover:bg-gray-100 hover:text-gray-600 sm:right-2 sm:h-6 sm:w-6">
                     <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
                       <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
                     </svg>
@@ -132,7 +132,7 @@
                 {% endfor %}
               </select>
 
-              <p id="subareaHint" class="mt-1.5 text-xs {% if selected_subarea_id %}font-medium text-brand-600{% else %}text-gray-400{% endif %}">
+              <p id="subareaHint" class="mt-1.5 text-xs {% if selected_subarea_id %}font-medium text-brand-600{% else %}text-gray-500{% endif %}">
                 {% if selected_subarea_id %}เลือกไว้: {{ selected_subarea_id }}{% else %}ยังไม่ได้เลือกพื้นที่{% endif %}
               </p>
               {% if meter_id %}

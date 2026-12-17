@@ -96,8 +96,8 @@
           {{ status.label }} {{ status.count }}
         </a>
         {% endfor %}
-        {% if tab == 'history' and not viewing_cancelled and not viewing_temporary %}<span class="text-xs text-gray-400">รายการยกเลิกและรายวัน/ชั่วคราวไม่แสดงในประวัติและ Dashboard · กดที่ชิปเพื่อดูรายชื่อ</span>{% endif %}
-        {% if tab == 'history' and viewing_cancelled or tab == 'history' and viewing_temporary %}<span class="text-xs text-gray-400">รายการเหล่านี้ไม่นับในประวัติและ Dashboard ของเดือนนี้</span>{% endif %}
+        {% if tab == 'history' and not viewing_cancelled and not viewing_temporary %}<span class="text-xs text-gray-500">รายการยกเลิกและรายวัน/ชั่วคราวไม่แสดงในประวัติและ Dashboard · กดที่ชิปเพื่อดูรายชื่อ</span>{% endif %}
+        {% if tab == 'history' and viewing_cancelled or tab == 'history' and viewing_temporary %}<span class="text-xs text-gray-500">รายการเหล่านี้ไม่นับในประวัติและ Dashboard ของเดือนนี้</span>{% endif %}
       </div>
     </div>
     <div class="overflow-x-auto">

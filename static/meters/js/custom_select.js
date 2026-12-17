@@ -225,7 +225,7 @@
       if (child.tagName === 'OPTGROUP') {
         const heading = document.createElement('li');
         heading.setAttribute('role', 'presentation');
-        heading.className = 'bg-gray-50 px-3 py-1.5 text-xs font-semibold text-gray-400';
+        heading.className = 'bg-gray-50 px-3 py-1.5 text-xs font-semibold text-gray-500';
         heading.textContent = child.label;
         list.appendChild(heading);
         Array.from(child.children).forEach(addOption);

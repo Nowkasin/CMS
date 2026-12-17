@@ -86,6 +86,13 @@
         body: 'ลากไฟล์ .xlsx มาวาง หรือกดเพื่อเลือกไฟล์ ต้องมีชีทชื่อขึ้นต้นด้วย "สัญญาปี" และคำว่า น้ำ / ไฟ' },
       { target: ['#btnSubmit'], title: '3. ไปตรวจสอบข้อมูล',
         body: 'ขั้นนี้ยังไม่บันทึกอะไรลงระบบ ระบบจะอ่านไฟล์แล้วพาไปหน้าตรวจสอบ' },
+      // เล่าล่วงหน้าว่าหน้าขั้น 2–4 จะเจออะไร -- หน้าเหล่านั้นเปิดได้เฉพาะหลังอัปโหลดไฟล์จริง (stepper.html data-tour="stepper")
+      { target: ['[data-tour="stepper"] > :nth-child(2)'], title: 'จากนั้น: ตรวจสอบข้อมูล',
+        body: 'ระบบแสดงทุกแถวในไฟล์แยกตามสถานะ "มีปัญหา" บอกเลขแถวใน Excel ที่ต้องแก้ "มีในระบบแล้ว" จะอัปเดตมิเตอร์ตัวเดิม ถ้ามีแถวที่มีปัญหาให้แก้ไฟล์แล้วอัปโหลดใหม่ ยังไม่มีอะไรถูกบันทึก' },
+      { target: ['[data-tour="stepper"] > :nth-child(3)'], title: 'จากนั้น: ยืนยันนำเข้า',
+        body: 'สรุปสิ่งที่จะนำเข้าให้ดูอีกครั้ง ติ๊กยืนยันแล้วกดบันทึก ระบบบันทึกทั้งไฟล์ในครั้งเดียว ถ้าแถวใดล้มจะไม่บันทึกอะไรเลยและบอกว่าแถวไหนมีปัญหา' },
+      { target: ['[data-tour="stepper"] > :nth-child(4)'], title: 'สุดท้าย: เสร็จสิ้น',
+        body: 'แสดงผลการนำเข้า ดาวน์โหลดเป็นไฟล์ CSV เก็บไว้ได้ และดูย้อนหลังได้ที่เมนูประวัติการใช้งาน แต่ละหน้ากดปุ่มพาชมเพื่อดูรายละเอียดของหน้านั้นได้อีก' },
     ],
 
     step2: [
@@ -285,7 +292,13 @@
     for (var i = 0; i < step.target.length; i++) {
       var list = document.querySelectorAll(step.target[i]);
       for (var j = 0; j < list.length; j++) {
-        if (isVisible(list[j])) return list[j];
+        var node = list[j];
+        // <select data-custom-select> ถูกซ่อน แล้ว custom_select.js แสดงปุ่ม #<id>-custom-button แทน -- ชี้ปุ่มนั้น
+        // (เดิมขั้น "เลือกรอบบิล" หน้าอัปโหลดถูกข้ามเงียบๆ เพราะ #billing-month มองไม่เห็น)
+        if (node.tagName === 'SELECT' && node.dataset.customSelectReady === '1') {
+          node = document.getElementById(node.id + '-custom-button') || node;
+        }
+        if (isVisible(node)) return node;
       }
     }
     return null;
@@ -377,10 +390,17 @@
       dots += '<span class="h-1.5 rounded-full transition-all ' +
         (i === index ? 'w-5 bg-brand-500' : 'w-1.5 bg-gray-200') + '"></span>';
     }
+    // ไกด์ "มิเตอร์จิ๋ว" (loader_mascot.js): หัวเล็กในวงกลมทุกขั้น ขั้นสุดท้ายตัวเต็มชูแขน -- ไม่มีสคริปต์นั้นก็แสดงการ์ดแบบเดิม
+    var guide = window.cmsGuideMascot;
+    var last = index === total - 1;
     card.innerHTML =
+      (guide && last ? '<div class="-mt-1 mb-1 flex justify-center">' + guide('cheer', 'cms-guide-bounce h-24 w-[4.2rem]') + '</div>' : '') +
       '<div class="mb-2 flex items-center justify-between gap-3">' +
-        '<span class="rounded-full bg-brand-50 px-2 py-0.5 text-xs font-semibold text-brand-700">ขั้นที่ ' + (index + 1) + ' / ' + total + '</span>' +
-        '<button type="button" data-tour-close class="rounded-lg p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-600" aria-label="ปิดทัวร์">' +
+        '<div class="flex items-center gap-2">' +
+          (guide && !last ? '<span class="flex h-9 w-9 shrink-0 items-end justify-center overflow-hidden rounded-full bg-brand-50 ring-2 ring-inset ring-brand-100">' + guide('head', 'h-9 w-8') + '</span>' : '') +
+          '<span class="rounded-full bg-brand-50 px-2 py-0.5 text-xs font-semibold text-brand-700">ขั้นที่ ' + (index + 1) + ' / ' + total + '</span>' +
+        '</div>' +
+        '<button type="button" data-tour-close class="rounded-lg p-1 text-gray-500 hover:bg-gray-100 hover:text-gray-600" aria-label="ปิดทัวร์">' +
           '<svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg>' +
         '</button>' +
       '</div>' +
@@ -404,17 +424,38 @@
 
     current = resolve(step);
     if (!current) { next(); return; }
-    current.scrollIntoView({ block: 'center', behavior: reduceMotion ? 'auto' : 'smooth' });
+    // เป้าที่สูงกว่าครึ่งจอ (เช่นรายการมิเตอร์บนมือถือ ยาวหลายพัน px) เลื่อนให้หัวอยู่บนจอแทนจัดกึ่งกลาง
+    // ไม่งั้นจอไปอยู่กลางรายการ ไม่เห็นหัวข้อ และกรอบ/พื้นมืดหลุดนอกจอทั้งหมด
+    var tall = current.getBoundingClientRect().height > window.innerHeight * 0.5;
+    if (tall) {
+      window.scrollTo({ top: Math.max(0, current.getBoundingClientRect().top + window.scrollY - TALL_TOP),
+        behavior: reduceMotion ? 'auto' : 'smooth' });
+    } else {
+      current.scrollIntoView({ block: 'center', behavior: reduceMotion ? 'auto' : 'smooth' });
+    }
     // รอการเลื่อนจอจบก่อนวางกรอบ (smooth scroll ไม่มี event จบที่ใช้ได้ทุกเบราว์เซอร์)
     setTimeout(place, reduceMotion ? 0 : 350);
     place();
     card.querySelector('[data-tour-next]').focus();
   }
 
+  // เว้นให้ Top Nav ที่ติดบนจอ ตอนเลื่อนหาเป้าที่สูงมาก
+  var TALL_TOP = 88;
+  // กรอบของเป้าที่สูงเกินครึ่งจอครอบแค่ส่วนบน (สูงสุดราวครึ่งจอ) ให้มีที่วางการ์ดคำอธิบายข้างใต้
+  // และไม่เกินขอบจอ -- กรอบสูงเท่าเป้า (หลายพัน px) ทำให้กรอบและเงามืดรอบกรอบอยู่นอกจอหมด
+  function visiblePart(r) {
+    var vh = window.innerHeight;
+    if (r.height <= vh * 0.5) return r;
+    var top = Math.max(r.top, 8);
+    var bottom = Math.min(r.bottom, top + vh * 0.45);
+    if (bottom <= top) return r;   // เป้าเลื่อนพ้นจอไปแล้ว ใช้ตำแหน่งจริง
+    return { top: top, bottom: bottom, left: r.left, right: r.right, width: r.width, height: bottom - top };
+  }
+
   function place() {
     if (!current || !card) return;
     var pad = 6;
-    var r = current.getBoundingClientRect();
+    var r = visiblePart(current.getBoundingClientRect());
     spot.style.top = (r.top - pad) + 'px';
     spot.style.left = (r.left - pad) + 'px';
     spot.style.width = (r.width + pad * 2) + 'px';
@@ -483,9 +524,12 @@
     if (overlay) return;   // ทัวร์เปิดอยู่แล้ว (เช่นกดปุ่มก่อนการ์ดชวนโผล่) ไม่ต้องชวนซ้อน
     offer = el('div', 'print:hidden fixed bottom-4 left-4 z-[60] w-[min(20rem,calc(100vw-2rem))] rounded-2xl border border-brand-100 bg-white p-4 shadow-xl transition duration-300 translate-y-3 opacity-0');
     offer.setAttribute('role', 'status');
+    offer.setAttribute('data-tour-offer', ''); // base.html ซ่อนไว้ระหว่างเปิดลิ้นชักเมนูบนมือถือ ไม่ให้ทับเมนู
     offer.innerHTML =
-      '<div class="flex items-start gap-3">' +
-        '<span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-50 text-lg" aria-hidden="true">👋</span>' +
+      '<div class="flex items-end gap-3">' +
+        (window.cmsGuideMascot
+          ? '<span class="-my-1 -mt-12 shrink-0">' + window.cmsGuideMascot('wave', 'h-[5.5rem] w-16') + '</span>'
+          : '<span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-50 text-lg" aria-hidden="true">👋</span>') +
         '<div class="min-w-0">' +
           '<p class="text-sm font-semibold text-gray-900">เข้าหน้านี้ครั้งแรก?</p>' +
           '<p class="mt-0.5 text-xs leading-5 text-gray-500">ให้ระบบพาชมจุดสำคัญของหน้านี้ ใช้เวลาไม่ถึงนาที</p>' +
