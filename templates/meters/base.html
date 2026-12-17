@@ -4,23 +4,13 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>{% block title %}ทะเบียนมิเตอร์น้ำ-ไฟ x สัญญา{% endblock %}</title>
-<script src="https://cdn.tailwindcss.com"></script>
+<link rel="icon" type="image/png" href="{% static 'meters/images/Srinakharinwirot_Logo_TH_favicon.png' %}">
+<link rel="apple-touch-icon" href="{% static 'meters/images/Srinakharinwirot_Logo_TH_favicon.png' %}">
 <script>
-  tailwind.config = {
-    theme: {
-      extend: {
-        colors: {
-          brand: {
-            50: '#ECFBF5', 100: '#D1F5E6', 500: '#006767',
-            600: '#0C8F5E', 700: '#0A7A4F',
-          },
-        },
-        fontFamily: {
-          sans: ['Prompt', 'sans-serif'],
-        },
-      },
-    },
-  };
+  /* คืนสถานะย่อเมนูก่อนวาดหน้า กันแถบกระพริบ (ปุ่มและตัวจัดการอยู่ใน static/meters/js/sidebar.js) */
+  try { if (localStorage.getItem('cms.sidebarCollapsed') === '1') document.documentElement.classList.add('sidebar-collapsed'); } catch (e) {}
+  /* โหมดกลางคืน -- ใส่ก่อนวาดหน้า กันจอขาววาบ (ปุ่มสลับอยู่ใน static/meters/js/theme.js) ค่าเริ่มต้นคือกลางวัน */
+  try { if (localStorage.getItem('cms.theme') === 'dark') document.documentElement.classList.add('dark'); } catch (e) {}
 </script>
 <style>
   @font-face {
@@ -53,22 +43,91 @@
   }
   /* กันหน้าไม่ให้ชนกับ .wrap เดิม (จำกัดความกว้าง 1180px) */
   .wrap{ max-width: none; padding: 0; }
+  /* ย่อแถบเมนูเหลือไอคอน -- เฉพาะจอ lg ขึ้นไป (มือถือใช้ลิ้นชักเหมือนเดิม) ชื่อเมนูยังอยู่ให้โปรแกรมอ่านหน้าจอ */
+  @media (min-width: 1024px) {
+    html.sidebar-collapsed #sidebarPanel { width: 4.5rem; }
+    html.sidebar-collapsed #sidebarPanel nav { padding-left: .5rem; padding-right: .5rem; }
+    html.sidebar-collapsed #sidebarPanel nav a,
+    html.sidebar-collapsed #sidebarPanel nav summary,
+    html.sidebar-collapsed #sidebarCollapse { justify-content: center; padding-left: 0; padding-right: 0; }
+    /* เมนูย่อยในกลุ่มพับ (แดชบอร์ด / ตั้งค่า) ไม่เยื้องและไม่มีเส้นซ้ายตอนเหลือไอคอน -- ไอคอนจะได้อยู่แนวเดียวกัน */
+    html.sidebar-collapsed #sidebarPanel nav details > div { margin-left: 0; padding-left: 0; border-left: 0; }
+    html.sidebar-collapsed #sidebarPanel [data-sidebar-label] {
+      position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    html.sidebar-collapsed #sidebarPanel [data-sidebar-heading] {
+      font-size: 0; height: 1px; padding: 0; margin: .5rem .5rem; background: #E5E7EB; }
+    html.sidebar-collapsed #sidebarPanel nav > div:first-child > [data-sidebar-heading]:first-child { display: none; }
+    html.sidebar-collapsed #sidebarCollapse svg { transform: rotate(180deg); }
+    html.sidebar-collapsed #sidebarFooter { display: none; }
+  }
 </style>
 
 {% block extra_css %}{% endblock %}
+{% comment %}
+Tailwind สร้างเป็นไฟล์ในโปรเจกต์ (tools\build_css.ps1) ไม่โหลด CDN -- ค่าสี brand อยู่ที่ tailwind.config.js
+   ต้องอยู่ท้าย head เหมือนที่ CDN เคยแทรก style ไว้ท้ายสุด class ของ Tailwind จึงยังทับ CSS ในหน้า (เช่น .wrap) ได้เหมือนเดิม
+{% endcomment %}
+<link rel="stylesheet" href="{% static 'meters/css/tailwind.css' %}">
 </head>
-<body class="min-h-screen bg-slate-50 font-sans text-gray-900">
+<body class="min-h-screen bg-slate-50 font-sans text-gray-900" data-page="{{ request.resolver_match.url_name|default:'' }}">
 {% include "meters/partials/top_nav.html" %}
 
 <div class="flex min-h-[calc(100vh-65px)] flex-col lg:flex-row">
-  <aside class="w-full border-b border-gray-200 bg-white lg:sticky lg:top-16 lg:h-[calc(100vh-64px)] lg:w-64 lg:shrink-0 lg:border-b-0 lg:border-r">
+
+  {# มือถือ/แท็บเล็ต: เมนูเป็นลิ้นชักเลื่อนออกจากขอบซ้าย เปิดด้วยปุ่มขีด 3 ขีดในแถบบน / จอ lg ขึ้นไป: แถบข้างติดจอเหมือนเดิม #}
+  <div id="sidebarBackdrop" class="fixed inset-0 z-[45] hidden bg-black/40 lg:hidden" aria-hidden="true"></div>
+
+  <aside id="sidebarPanel"
+         class="fixed inset-y-0 left-0 z-50 w-72 max-w-[85vw] -translate-x-full invisible overflow-y-auto border-r border-gray-200 bg-white shadow-xl transition-[transform,visibility,width] duration-200
+                lg:visible lg:sticky lg:bottom-auto lg:left-auto lg:top-16 lg:z-auto lg:h-[calc(100vh-64px)] lg:w-64 lg:max-w-none lg:flex lg:flex-col lg:translate-x-0 lg:overflow-hidden lg:shadow-none lg:shrink-0">
+    <div class="flex items-center justify-between border-b border-gray-100 px-4 py-3 lg:hidden">
+      <span class="text-sm font-semibold text-gray-900">เมนู</span>
+      <button type="button" id="sidebarClose"
+              class="flex h-9 w-9 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100"
+              aria-label="ปิดเมนู">
+        <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+        </svg>
+      </button>
+    </div>
     {% include "meters/partials/sidebar.html" %}
+    <div class="mt-auto hidden border-t border-gray-100 p-3 lg:block">
+      <button type="button" id="sidebarCollapse" aria-expanded="true" title="ย่อเมนู" aria-label="ย่อเมนู"
+              class="flex w-full items-center gap-3 rounded-lg px-4 py-2 text-sm font-medium text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
+        <svg class="h-5 w-5 shrink-0 transition-transform" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M18.75 19.5l-7.5-7.5 7.5-7.5m-6 15L5.25 12l7.5-7.5"/>
+        </svg>
+        <span data-sidebar-label>ย่อเมนู</span>
+      </button>
+    </div>
+    {# footer เล็กท้ายแถบเมนูแทนแถบเต็มความกว้าง ไม่กินพื้นที่ตาราง/หน้าพิมพ์ -- ซ่อนตอนย่อเมนู (CSS ด้านบน) #}
+    {# จอ lg อยู่กลุ่มเดียวกับปุ่มย่อเมนู (ไม่มีเส้นคั่นซ้อน) px-7 = p-3 + px-4 ของปุ่ม ให้ชิดซ้ายแนวเดียวกับลูกศร « #}
+    {# มือถือไม่มีปุ่มนั้นจึงมีเส้นคั่นเอง #}
+    <footer id="sidebarFooter" class="border-t border-gray-100 px-7 py-3 text-[11px] leading-4 text-gray-400 lg:border-t-0 lg:pt-0">
+      <p>&copy; {% now "Y" %} | SWU | CMS</p>
+      <p>Powered by
+        <a href="https://erp.op.swu.ac.th" target="_blank" rel="noopener noreferrer"
+           class="font-medium text-brand-500 hover:text-brand-600 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">SWU-ERP Division</a>
+      </p>
+    </footer>
   </aside>
   <main class="min-w-0 flex-1">
-    <div class="wrap px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+    <div class="wrap px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8">
+      {% include "meters/partials/maintenance_banner.html" %}
+      {% include "meters/partials/maintenance_announce.html" %}
+      {% include "meters/partials/view_as_banner.html" %}
       {% block content %}{% endblock %}
     </div>
   </main>
+
+  {# ปุ่มกลับขึ้นด้านบน -- โผล่เมื่อเลื่อนลงลึก ยกตัวเหนือแถบคำสั่งลอยของแต่ละหน้า (static/meters/js/back_to_top.js) #}
+  <button type="button" id="backToTop" title="กลับขึ้นด้านบน" aria-label="กลับขึ้นด้านบน" aria-hidden="true" tabindex="-1"
+          class="pointer-events-none fixed right-4 z-30 flex print:hidden h-11 w-11 translate-y-2 items-center justify-center rounded-full border border-gray-200 bg-white text-brand-600 opacity-0 shadow-md transition-[opacity,transform,bottom] duration-200 hover:border-brand-100 hover:bg-brand-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 sm:right-6"
+          style="bottom:20px">
+    <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+      <path stroke-linecap="round" stroke-linejoin="round" d="M4.5 15.75l7.5-7.5 7.5 7.5"/>
+    </svg>
+  </button>
 </div>
 
 {% comment %}
@@ -85,11 +144,18 @@
        class="absolute inset-0 bg-black/50 opacity-0 transition-opacity duration-200"></div>
 
   <div id="submitConfirmBox"
-       class="relative bg-white rounded-2xl shadow-xl w-full max-w-md mx-4 p-6 scale-90 opacity-0 transition-all duration-200">
-    <div class="flex items-center justify-center w-12 h-12 rounded-full bg-brand-50 mx-auto mb-4">
+       class="relative bg-white rounded-2xl shadow-xl w-full max-w-md mx-4 p-5 sm:p-6 max-h-[calc(100dvh-2rem)] overflow-y-auto scale-90 opacity-0 transition-all duration-200">
+    <div id="submitConfirmIcon" class="flex items-center justify-center w-12 h-12 rounded-full bg-brand-50 mx-auto mb-4">
       <svg class="w-6 h-6 text-brand-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
         <path stroke-linecap="round" stroke-linejoin="round"
               d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+      </svg>
+    </div>
+    {# data-confirm-danger: ใช้ไอคอนเตือนสีแดงแทนเครื่องหมายถูก #}
+    <div id="submitConfirmIconDanger" class="hidden items-center justify-center w-12 h-12 rounded-full bg-red-50 mx-auto mb-4">
+      <svg class="w-6 h-6 text-red-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <path stroke-linecap="round" stroke-linejoin="round"
+              d="M12 9v3.75m9-.75a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9 3.75h.008v.008H12v-.008Z"/>
       </svg>
     </div>
     <h3 id="submitConfirmTitle" class="text-center text-base font-bold text-gray-900 mb-1">
@@ -105,11 +171,11 @@
 
     <div class="flex gap-3">
       <button type="button" id="submitConfirmNo"
-              class="flex-1 px-4 py-2.5 rounded-lg text-sm font-semibold text-gray-600 bg-gray-100 hover:bg-gray-200 transition-colors">
+              class="flex-1 px-4 py-3 sm:py-2.5 rounded-lg text-sm font-semibold text-gray-600 bg-gray-100 hover:bg-gray-200 transition-colors">
         ยกเลิก
       </button>
       <button type="button" id="submitConfirmYes"
-              class="flex-1 px-4 py-2.5 rounded-lg text-sm font-semibold text-white bg-brand-500 hover:bg-brand-600 transition-colors">
+              class="flex-1 px-4 py-3 sm:py-2.5 rounded-lg text-sm font-semibold text-white bg-brand-500 hover:bg-brand-600 transition-colors">
         ยืนยันบันทึก
       </button>
     </div>
@@ -117,6 +183,36 @@
 </div>
 
 <script src="{% static 'meters/js/confirm_submit.js' %}" defer></script>
+<script src="{% static 'meters/js/custom_select.js' %}" defer></script>
+<script src="{% static 'meters/js/ui.js' %}" defer></script>
+<script src="{% static 'meters/js/tour.js' %}" defer></script>
+<script src="{% static 'meters/js/sidebar.js' %}" defer></script>
+<script src="{% static 'meters/js/theme.js' %}" defer></script>
+<script src="{% static 'meters/js/back_to_top.js' %}" defer></script>
+<script>
+  // ลิ้นชักเมนูบนมือถือ: ปุ่มขีด 3 ขีดอยู่ใน top_nav.html (id=sidebarOpen)
+  (function () {
+    var panel = document.getElementById('sidebarPanel');
+    var backdrop = document.getElementById('sidebarBackdrop');
+    var openBtn = document.getElementById('sidebarOpen');
+    var closeBtn = document.getElementById('sidebarClose');
+    if (!panel || !backdrop || !openBtn) return;
+
+    function setOpen(open) {
+      panel.classList.toggle('-translate-x-full', !open);
+      panel.classList.toggle('invisible', !open);
+      backdrop.classList.toggle('hidden', !open);
+      document.body.classList.toggle('overflow-hidden', open);
+      openBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    }
+
+    openBtn.addEventListener('click', function () { setOpen(true); });
+    backdrop.addEventListener('click', function () { setOpen(false); });
+    if (closeBtn) closeBtn.addEventListener('click', function () { setOpen(false); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') setOpen(false); });
+    window.addEventListener('resize', function () { if (window.innerWidth >= 1024) setOpen(false); });
+  })();
+</script>
 {% block extra_js %}{% endblock %}
 </body>
 </html>

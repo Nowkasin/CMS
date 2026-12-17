@@ -8,13 +8,15 @@ Re-export ทุก view จากโมดูลย่อย เพื่อใ
                       step4_done, restart
   dashboard.py    -> dashboard, edit_meter
   export.py       -> export_meters_excel
-  termination.py  -> termination_search, termination_detail,
+  termination_search.py -> termination_search
+  termination.py  -> termination_detail,
                       termination_toggle_installment,
                       termination_select_all_installments,
                       termination_delete
   download.py     -> download_form, download_excel
   meter_master.py -> meter_list, meter_form
   phase_master.py -> phase_list, phase_form
+  home.py         -> home
 """
 from .steppage import (
     step1_upload,
@@ -31,8 +33,8 @@ from .dashboard import (
 
 from .export import export_meters_excel
 
+from .termination_search import termination_search
 from .termination import (
-    termination_search,
     termination_detail,
     termination_toggle_installment,
     termination_select_all_installments,
@@ -46,7 +48,16 @@ from .download import download_form, download_excel
 from .meter_master import meter_list, meter_form
 
 from .phase_master import phase_list, phase_form
-from .auth import login_view, logout_view
+from .ct_master import ct_master
+from .auth import login_view, logout_view, no_permission_view
+from .home import home
+from .help import help_page
+from .invoice import invoice_search, invoice_print
+
+from .view_as import view_as, view_as_start, view_as_stop
+from .group_permissions import group_permissions
+from .maintenance_announce import maintenance_announce
+from .dishwash import dishwash
 
 __all__ = [
     'step1_upload', 'step2_review', 'step3_confirm',
@@ -58,6 +69,10 @@ __all__ = [
     'activity_log',
     'download_form', 'download_excel',
     'meter_list', 'meter_form',
-    'phase_list', 'phase_form',
-    'login_view', 'logout_view',
+    'phase_list', 'phase_form', 'ct_master',
+    'home', 'help_page',
+    'invoice_search', 'invoice_print',
+    'login_view', 'logout_view', 'no_permission_view',
+    'view_as', 'view_as_start', 'view_as_stop', 'group_permissions', 'maintenance_announce',
+    'dishwash',
 ]

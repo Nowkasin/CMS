@@ -4,6 +4,7 @@ import datetime
 from django.http import HttpResponse
 
 from .. import services
+from ..permissions import owner_scope
 
 
 def export_meters_excel(request):
@@ -18,7 +19,7 @@ def export_meters_excel(request):
     type_filter = request.GET.get('type', 'all')
     if type_filter not in ('all', '8', '9'):
         type_filter = 'all'
-    subareas = services.fetch_subareas(search, type_filter)
+    subareas = services.fetch_subareas(search, type_filter, owner_units=owner_scope(request.session))
     wb = services.build_subareas_workbook(subareas)
 
     response = HttpResponse(

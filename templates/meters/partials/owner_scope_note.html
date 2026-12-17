@@ -1,0 +1,4 @@
+{% comment %}
+  ใต้รายการมิเตอร์ที่ว่าง: บอกว่าระบบกรองตามหน่วยงานของผู้ใช้ (context_processors._owner_scope_note) ผู้ดูแลไม่เห็น
+{% endcomment %}
+{% if cms_owner_scope_note %}<p class="mt-2 text-xs text-amber-700" data-owner-scope-note>{{ cms_owner_scope_note }}</p>{% endif %}

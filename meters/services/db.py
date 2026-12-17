@@ -7,6 +7,15 @@ import pyodbc
 from decouple import config
 
 
+def _db_password():
+    """บนเซิร์ฟเวอร์ใช้ DB_PASSWORD_ENC (เข้ารหัส DPAPI ผูกกับเครื่อง) ถ้ามี ไม่งั้นใช้ DB_PASSWORD"""
+    enc = config('DB_PASSWORD_ENC', default='').strip()
+    if enc:
+        from meters.dpapi import unprotect
+        return unprotect(enc)
+    return config('DB_PASSWORD', default='')
+
+
 def get_db_connection():
     """
     ต่อ SQL Server ธุรกิจจริงผ่าน pyodbc โดยอ่านค่าเชื่อมต่อจาก .env โดยตรง
@@ -18,7 +27,7 @@ def get_db_connection():
     port = config('DB_PORT', default='1433')
     name = config('DB_NAME')
     user = config('DB_USER')
-    password = config('DB_PASSWORD')
+    password = _db_password()
 
     missing = [k for k, v in {
         'DB_HOST': host, 'DB_NAME': name, 'DB_USER': user, 'DB_PASSWORD': password,
@@ -39,4 +48,8 @@ def get_db_connection():
         f"UID={user};"
         f"PWD={{{safe_password}}};"
     )
+    # ODBC Driver 18 เข้ารหัสและตรวจ certificate เป็นค่าเริ่มต้น -- SQL Server ของมหาวิทยาลัยใช้ certificate
+    # ที่ Windows ไม่เชื่อถือ ถ้าเปิดค่านี้การเชื่อมต่อยังเข้ารหัส แต่ไม่ตรวจผู้ออก certificate
+    if config('DB_TRUST_SERVER_CERT', default=False, cast=bool):
+        conn_str += "TrustServerCertificate=yes;"
     return pyodbc.connect(conn_str)

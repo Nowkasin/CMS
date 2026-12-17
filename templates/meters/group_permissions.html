@@ -1,0 +1,122 @@
+{% extends "meters/base.html" %}
+{% load static %}
+
+{% block title %}สิทธิ์เมนูตามกลุ่ม{% endblock %}
+
+{% comment %}
+  ผู้ดูแลระบบแก้สิทธิ์เมนู CMS ของกลุ่ม K2 (meters/views/group_permissions.py)
+  - ทุกช่องมี hidden "cells" และ checkbox "grant" ค่าเดียวกัน "GROUPID|menuId" -- view หาช่องที่เปลี่ยนเอง
+  - data-orig ใช้ไฮไลต์ช่องที่แก้และสรุปในกล่องยืนยัน (static/meters/js/group_permissions.js)
+  - ปุ่ม "ดูในมุมมองนี้" อ้างฟอร์มแยกนอกฟอร์มหลักด้วย attribute form= (ฟอร์มซ้อนกันไม่ได้)
+{% endcomment %}
+
+{% block content %}
+<div class="mx-auto w-full max-w-6xl">
+  <header class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+    <div>
+      <p class="text-xs font-medium text-gray-500">ผู้ดูแลระบบ</p>
+      <h1 class="mt-1 text-xl font-bold tracking-tight text-gray-900 sm:text-3xl">สิทธิ์เมนูตามกลุ่ม</h1>
+      <p class="mt-1 text-sm text-gray-500">ติ๊กเพื่อให้กลุ่มเข้าเมนูนั้นได้ มีผลกับผู้ใช้ภายใน {{ refresh_minutes }} นาที · การเพิ่มคนเข้ากลุ่มยังทำที่ K2</p>
+    </div>
+    {% if other_groups %}
+    <form method="get" class="flex items-end gap-2" data-tour="perm-add">
+      <div>
+        <label for="permAddGroup" class="mb-1 block text-xs font-medium text-gray-500">เพิ่มกลุ่มจาก K2</label>
+        <select id="permAddGroup" name="add" data-custom-select data-custom-select-label="เพิ่มกลุ่ม"
+                class="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-700 sm:w-72">
+          {% for g in other_groups %}<option value="{{ g.id }}">{{ g.name }} ({{ g.members }} คน)</option>{% endfor %}
+        </select>
+      </div>
+      <button type="submit" class="shrink-0 rounded-lg border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50">+ เพิ่มคอลัมน์</button>
+    </form>
+    {% endif %}
+  </header>
+
+  {% if saved is not None %}
+  <div class="mt-4 rounded-xl border border-brand-100 bg-brand-50 px-4 py-3 text-sm text-brand-700" role="status">
+    {% if saved %}บันทึกสิทธิ์แล้ว {{ saved }} จุด ผู้ใช้จะเห็นผลภายใน {{ refresh_minutes }} นาที (หรือออกจากระบบแล้วเข้าใหม่){% else %}ไม่มีสิทธิ์ที่เปลี่ยน{% endif %}
+  </div>
+  {% endif %}
+  {% if error or load_error %}
+  <div class="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">{{ error|default:load_error }}</div>
+  {% endif %}
+
+  {% if sections %}
+  <form method="post" id="permForm" class="mt-5"
+        data-confirm-submit
+        data-confirm-title="ยืนยันการแก้สิทธิ์เมนู"
+        data-confirm-message="บันทึกลงตารางสิทธิ์ของ K2 ทันที ถอนสิทธิ์ = ปิดใช้งาน ไม่ลบข้อมูล และบันทึกลงประวัติการใช้งาน"
+        data-confirm-yes="ยืนยันบันทึก">
+    {% csrf_token %}
+    <div class="overflow-x-auto rounded-xl border border-gray-200 bg-white shadow-sm" data-tour="perm-table">
+      <table class="w-full min-w-[640px] text-sm">
+        <thead class="border-b border-gray-200 bg-gray-50 text-xs text-gray-500">
+          <tr>
+            {# คอลัมน์เมนูติดซ้าย -- เลื่อนดูกลุ่มด้านขวาแล้วยังรู้ว่าแถวไหนคือเมนูอะไร #}
+            <th class="sticky left-0 z-10 min-w-[200px] bg-gray-50 px-4 py-3 text-left font-semibold">เมนู</th>
+            {% for g in groups %}
+            <th class="min-w-[120px] px-3 py-3 text-center align-bottom font-semibold">
+              <div class="text-sm font-semibold text-gray-900">{{ g.name }}</div>
+              <div class="mt-0.5 font-normal text-gray-500">{{ g.members }} คน{% if g.is_admin %} · ผู้ดูแลระบบ{% endif %}</div>
+              {% if g.added %}<div class="mt-0.5 font-normal text-amber-700">เพิ่งเพิ่ม (ยังไม่มีสิทธิ์)</div>{% endif %}
+              <button type="submit" form="viewAs-{{ forloop.counter }}" class="mt-1 text-[11px] font-medium text-brand-600 hover:underline"
+                      title="ดูเมนูที่กลุ่ม {{ g.name }} เห็นจริง">ดูในมุมมองนี้</button>
+            </th>
+            {% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for section in sections %}
+          <tr class="bg-gray-50/70">
+            <td colspan="{{ groups|length|add:1 }}" class="px-4 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-gray-400"><span class="sticky left-4">{{ section.title }}</span></td>
+          </tr>
+          {% for m in section.menus %}
+          <tr class="border-t border-gray-100">
+            <td class="sticky left-0 z-10 bg-white px-4 py-2.5 {% if m.is_group %}text-gray-500{% else %}text-gray-800{% endif %}{% if m.parent_key %} pl-8{% endif %}">
+              {{ m.label }}
+              {% if m.is_group %}<div class="text-[11px] text-gray-400">ต้องมีด้วย เมนูย่อยของแดชบอร์ดถึงจะขึ้น</div>{% endif %}
+            </td>
+            {% for c in m.cells %}
+            <td class="px-3 py-2 text-center">
+              <input type="hidden" name="cells" value="{{ c.value }}">
+              {% if c.on %}<input type="hidden" name="orig" value="{{ c.value }}">{% endif %}
+              <label class="relative inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg hover:bg-brand-50" data-perm-cell
+                     {% if c.parent_missing %}title="กลุ่มนี้ยังไม่มีสิทธิ์ แดชบอร์ด (กลุ่มเมนู) เมนูนี้จึงยังไม่ขึ้น"{% endif %}>
+                <input type="checkbox" name="grant" value="{{ c.value }}" {% if c.on %}checked{% endif %} data-orig="{{ c.on|yesno:'1,0' }}"
+                       data-label="{{ c.group.name }} → {{ m.label }}"
+                       aria-label="{{ m.label }} · {{ c.group.name }}{% if c.parent_missing %} (ยังไม่ขึ้น: ไม่มีสิทธิ์แดชบอร์ด กลุ่มเมนู){% endif %}"
+                       class="h-4 w-4 rounded border-gray-300 accent-brand-500 focus:ring-brand-500">
+                {% if c.parent_missing %}<span class="absolute -right-0.5 -top-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-amber-400 text-[10px] font-bold text-amber-950" aria-hidden="true">!</span>{% endif %}
+              </label>
+            </td>
+            {% endfor %}
+          </tr>
+          {% endfor %}
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <input type="hidden" id="permSummary" data-confirm-field="การเปลี่ยนแปลง" value="">
+
+    <div class="sticky bottom-3 z-20 mt-4 flex flex-col gap-3 rounded-xl border border-gray-200 bg-white/95 px-4 py-3 shadow-sm backdrop-blur sm:flex-row sm:items-center sm:justify-between">
+      <span id="permDirty" class="text-sm text-gray-500" aria-live="polite">ยังไม่มีการแก้ไข</span>
+      <div class="grid grid-cols-2 gap-2 sm:flex">
+        <a href="{% url 'group_permissions' %}" class="rounded-lg border border-gray-200 bg-white px-5 py-2.5 text-center text-sm font-medium text-gray-600 hover:bg-gray-50 sm:py-2">ยกเลิก</a>
+        <button type="submit" id="permSave" data-tour="perm-save"
+                class="rounded-lg bg-brand-500 px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-600 sm:py-2">บันทึก</button>
+      </div>
+    </div>
+  </form>
+
+  {# ฟอร์มเริ่ม "ดูในมุมมองกลุ่ม" ต่อกลุ่ม -- อยู่นอกฟอร์มหลัก ปุ่มในหัวตารางอ้างด้วย form= #}
+  {% for g in groups %}
+  <form method="post" action="{% url 'view_as_start' %}" id="viewAs-{{ forloop.counter }}" hidden>
+    {% csrf_token %}<input type="hidden" name="group_id" value="{{ g.id }}">
+  </form>
+  {% endfor %}
+  {% endif %}
+</div>
+
+<script src="{% static 'meters/js/group_permissions.js' %}" defer></script>
+{% endblock %}

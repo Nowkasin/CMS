@@ -1,27 +1,87 @@
 # meters/views/meter_master.py
+import datetime
+import logging
+
+from django.core.paginator import Paginator
 from django.shortcuts import render, redirect
 
 from .. import services
+from django.http import Http404
+
+from ..permissions import editable_owner_units, owner_scope
+from ..services.billing import owner_unit_of
+from ..services.ct_master import ct_primary_options
+from ..utils import THAI_MONTHS, current_year_be
+
+logger = logging.getLogger(__name__)
+
+
+METERS_PER_PAGE = 20
 
 
 def meter_list(request):
     """
     หน้ารายการมิเตอร์ทั้งหมด (ระดับ Contract_meter_ms เอง ไม่ผูกกับสัญญา) พร้อมค้นหา/กรองประเภท
-    และกรองสถานะเปิด-ปิดใช้งาน (แท็บ: ใช้งานอยู่ / ปิดใช้งาน / ทั้งหมด)
+    และกรองสถานะเปิด-ปิดใช้งาน (แท็บ: ทั้งหมด / ใช้งาน / ปิดใช้งาน)
     """
     type_filter = request.GET.get('type', 'all')
     search = request.GET.get('q', '')
-    status_filter = request.GET.get('status', 'active')
+    status_filter = request.GET.get('status', 'all')
     if status_filter not in ('active', 'inactive', 'all'):
-        status_filter = 'active'
+        status_filter = 'all'
+
+    rows = services.fetch_meters(type_filter, search, status_filter, owner_units=owner_scope(request.session))
+    paginator = Paginator(rows, METERS_PER_PAGE)
+    page_obj = paginator.get_page(request.GET.get('page'))
+
+    # ลิงก์เปลี่ยนหน้าต้องคงตัวกรองเดิม และไม่พกเลขหน้าปัจจุบันซ้ำไปด้วย
+    params = request.GET.copy()
+    params.pop('page', None)
 
     context = {
-        'meters': services.fetch_meters(type_filter, search, status_filter),
+        'meters': page_obj.object_list,
+        'page_obj': page_obj,
+        'total_visible': paginator.count,
+        'filter_qs': params.urlencode(),
         'active_filter': type_filter,
         'search': search,
         'status_filter': status_filter,
     }
     return render(request, 'meters/meter_list.html', context)
+
+
+def _meter_side_info(meter):
+    """
+    ข้อมูลประกอบด้านขวาของหน้าแก้ไขมิเตอร์: สัญญา/ผู้เช่าของพื้นที่ และเลขอ่านล่าสุด
+    อ่านอย่างเดียวผ่าน service เดิม (fetch_subarea_meters / fetch_reading_history) ไม่มี SQL ใหม่
+    ล้มเหลวก็แค่ไม่แสดงแผงนี้ -- ไม่ควรทำให้แก้ทะเบียนมิเตอร์ไม่ได้
+    """
+    if not meter:
+        return None
+    info = {'contract_code': None, 'contract_no': None, 'customer_name': None,
+            'Area_name': None, 'last_after': None, 'last_label': None}
+    try:
+        area = services.fetch_subarea_meters(meter['SubArea_id']) or {}
+        for key in ('contract_code', 'contract_no', 'customer_name', 'Area_name'):
+            info[key] = area.get(key)
+        # fetch_reading_history คืนรอบที่ "ก่อน" รอบที่ส่งไป -- ส่งเดือนถัดไปเพื่อรวมเดือนปัจจุบันด้วย
+        today = datetime.date.today()
+        year_be, month = current_year_be(), today.month + 1
+        if month > 12:
+            year_be, month = year_be + 1, 1
+        past = services.fetch_reading_history([meter['Meter_id']], year_be, month).get(int(meter['Meter_id']), {})
+        last = past.get('last_period')
+        info['last_after'] = past.get('last_after')
+        info['last_label'] = f"{THAI_MONTHS[last[0] - 1]} {last[1]}" if last else None
+    except Exception:
+        logger.exception('meter side info failed meter_id=%s', meter.get('Meter_id'))
+        return None
+    info['billing'] = services.meter_billing_info(meter)
+    return info
+
+
+# ชื่อสั้นบนปุ่มเลือก (ชื่อเต็มอยู่ใน services.OWNER_LABELS ใช้ใน log/ป้าย)
+OWNER_SHORT = [('PHY', 'กายภาพ'), ('SUS', 'ยั่งยืน')]
 
 
 def meter_form(request, meter_id=None):
@@ -40,6 +100,14 @@ def meter_form(request, meter_id=None):
         meter = services.fetch_meter_by_id(meter_id)
         if not meter:
             return redirect('meter_list')
+        # มิเตอร์ของหน่วยงานอื่น = ไม่พบ (ไม่บอกว่ามีอยู่จริง เหมือน URL ที่ไม่มีสิทธิ์)
+        scope = owner_scope(request.session)
+        if scope is not None and owner_unit_of(meter.get('Owner_unit')) not in scope:
+            raise Http404
+
+    # ค่าการคิดเงินแก้ได้เฉพาะมิเตอร์ของหน่วยงานตัวเอง (5024 กายภาพ / 5025 ยั่งยืน) -- ช่องอื่นแก้ได้ตามเดิม
+    owner_units = editable_owner_units(request.session)
+    billing_locked = (owner_unit_of(meter.get('Owner_unit')) not in owner_units) if meter else not owner_units
 
     if request.method == 'POST':
         subarea_id = request.POST.get('subarea_id', '').strip()
@@ -61,6 +129,27 @@ def meter_form(request, meter_id=None):
         if meter_type_cd == '9':
             phase_type = None
 
+        if billing_locked:
+            # None = ไม่แตะค่าเดิม (save_standalone_meter) -- ไม่สนค่าที่ request ส่งมา
+            billing = loss = None
+        else:
+            # หน่วยงาน/ค่าสูญเสีย -- มิเตอร์น้ำได้ค่าสูญเสีย 0 เสมอ (parse_loss_settings บังคับ)
+            loss = services.parse_loss_settings(
+                meter_type_cd, request.POST.get('owner_unit'), request.POST.get('loss_pct'), errors,
+            )
+            # มิเตอร์กายภาพไม่มี CT (ผู้ใช้สั่ง 2026-12-14) -- ไม่สนค่า CT ที่ส่งมา
+            physical = bool(loss) and loss[0] == 'PHY'
+            # CT/ราคาต่อหน่วย -- มิเตอร์น้ำได้ Ct_flag = 0 เสมอ อัตราต้องมาจาก master (parse_ct_settings บังคับ)
+            billing = services.parse_ct_settings(
+                meter_type_cd,
+                '0' if physical else request.POST.get('ct_flag'), request.POST.get('ct_primary'),
+                request.POST.get('unit_price'), errors,
+                allowed=ct_primary_options((meter or {}).get('Ct_primary') if (meter or {}).get('Ct_flag') else None),
+            )
+            # ย้ายมิเตอร์ไปเป็นของอีกหน่วยงานไม่ได้ (แล้วจะแก้คืนเองไม่ได้)
+            if loss and loss[0] not in owner_units:
+                errors.append('เลือกหน่วยงานได้เฉพาะหน่วยงานของคุณ')
+
         if not subarea_id:
             errors.append('กรุณาเลือกพื้นที่ย่อย (SubArea)')
         if meter_type_cd not in ('8', '9'):
@@ -78,16 +167,20 @@ def meter_form(request, meter_id=None):
             errors.append(
                 f"เลขประจำเครื่องวัดถูกเว้นว่างไว้ ทั้งที่มิเตอร์ตัวนี้มีเลข '{meter['Meter_no']}' อยู่แล้ว "
                 f"-- ถ้าต้องการเปลี่ยนเลข ให้กรอกเลขใหม่ลงไป ถ้าต้องการเลิกใช้มิเตอร์ตัวนี้ "
-                f"ให้กดปุ่ม \"ปิดใช้งาน\" แทน (ระบบไม่ Gen เลขใหม่ให้ตอนแก้ไข เว้นว่างแล้วเลขเดิมจะหายถาวร)"
+                f"ให้กด \"ปิดใช้งานมิเตอร์นี้\" แทน (ระบบไม่ Gen เลขใหม่ให้ตอนแก้ไข เว้นว่างแล้วเลขเดิมจะหายถาวร)"
             )
 
         if not errors:
             try:
-                services.save_standalone_meter(
+                saved_id = services.save_standalone_meter(
                     subarea_id, int(meter_type_cd), meter_no, phase_type,
                     request.user.get_username(),
                     meter_id=meter_id, meter_remark=meter_remark, use_or_not=use_or_not,
+                    billing=billing, loss=loss,
                 )
+                # ส่ง Meter_id ให้ ActivityLogMiddleware -- ตอนเพิ่มใหม่ middleware จะอ่านข้อมูลจริง
+                # จาก DB (รวมเลขที่ SP Gen ให้) แทนการเดาจากช่องในฟอร์ม
+                request.activity_result = {'meter_id': saved_id}
                 return redirect('meter_list')
             except ValueError as exc:
                 # ValueError มาจากการ validate ของ service เอง -- ข้อความปลอดภัย แสดงให้ผู้ใช้ได้
@@ -105,6 +198,40 @@ def meter_form(request, meter_id=None):
         else (meter or {}).get('SubArea_id')
     )
 
+    # ค่า CT/ราคาที่จะแสดงในฟอร์ม: POST ที่ไม่ผ่าน -> คงค่าที่ผู้ใช้กรอก, ไม่งั้นอ่านจากมิเตอร์
+    if request.method == 'POST' and not billing_locked:
+        ct_flag = request.POST.get('ct_flag') == '1'
+        try:
+            ct_primary = int((request.POST.get('ct_primary') or '').replace(',', '').strip())
+        except ValueError:
+            ct_primary = None
+        unit_price_input = request.POST.get('unit_price', '').strip()
+    else:
+        ct_flag = bool((meter or {}).get('Ct_flag'))
+        ct_primary = (meter or {}).get('Ct_primary') if ct_flag else None
+        price = (meter or {}).get('Unit_price')
+        unit_price_input = f'{price:.2f}' if price is not None else ''
+    # หน่วยงาน/ค่าสูญเสียที่จะแสดง: POST ที่ไม่ผ่าน -> ค่าที่ผู้ใช้กรอก, ไม่งั้นอ่านจากมิเตอร์
+    if request.method == 'POST' and not billing_locked:
+        owner_unit = (request.POST.get('owner_unit') or '').strip().upper()
+        loss_input = request.POST.get('loss_pct', '').strip()
+    else:
+        owner_unit = (meter or {}).get('Owner_unit')
+        loss_value = (meter or {}).get('Loss_pct')
+        loss_input = f'{loss_value:.2f}' if loss_value is not None else ''
+    if not meter_id and not owner_unit and len(owner_units) == 1:
+        owner_unit = next(iter(owner_units))   # เพิ่มใหม่: เลือกหน่วยงานของผู้ใช้ไว้ให้
+    loss = {
+        'owner_unit': owner_unit if owner_unit in services.OWNER_LABELS else 'PHY',
+        'loss_input': loss_input,
+    }
+
+    ct = {
+        'ct_flag': ct_flag,
+        'ct_primary': ct_primary,
+        'multiplier': (ct_primary / services.CT_SECONDARY) if ct_flag and ct_primary else None,
+    }
+
     context = {
         'subarea_groups': services.fetch_subarea_options(selected_subarea_id or None),
         'selected_subarea_id': selected_subarea_id,
@@ -117,6 +244,24 @@ def meter_form(request, meter_id=None):
         # ไม่ hardcode ซ้ำในเทมเพลต จะได้ไม่หลุดจากกันเวลาแก้ขนาดคอลัมน์
         'max_meter_no_len': services.MAX_METER_NO_LEN,
         'max_meter_remark_len': services.MAX_METER_REMARK_LEN,
+        'ct': ct,
+        # ตัวเลือกจาก master อัตรา CT + อัตราเดิมของมิเตอร์ (ถ้าถูกปิดใช้งานแล้ว) -- ไม่มีช่องพิมพ์เอง
+        'ct_primary_options': ct_primary_options(
+            (meter or {}).get('Ct_primary') if (meter or {}).get('Ct_flag') else None),
+        'ct_secondary': services.CT_SECONDARY,
+        'unit_price_input': unit_price_input,
+        'loss': loss,
+        'owner_choices': OWNER_SHORT,
+        'owner_units': owner_units,
+        'billing_locked': billing_locked,
+        # ปุ่มเลือกหน่วยงานเฉพาะคนที่เลือกได้มากกว่า 1 (ผู้ดูแลระบบ) คนอื่นเห็นเป็นข้อความ
+        'owner_selectable': len(owner_units) > 1 and not billing_locked,
+        'default_loss_sustain': services.DEFAULT_LOSS_PCT[services.OWNER_SUSTAIN],
+        'default_price_water': services.DEFAULT_UNIT_PRICE[9],
+        'default_price_electric': services.DEFAULT_UNIT_PRICE[8],
         'errors': errors,
+        'side': _meter_side_info(meter),
+        # ลิงก์ไปหน้าบันทึกเลขอ่านของพื้นที่นี้ -- แสดงเฉพาะคนที่มีสิทธิ์เมนูแดชบอร์ด
+        'can_record_reading': bool((request.session.get('cms_permissions') or {}).get('dashboard_view')),
     }
     return render(request, 'meters/meter_form.html', context)

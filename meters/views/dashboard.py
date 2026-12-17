@@ -1,99 +1,103 @@
 # meters/views/dashboard.py
 import datetime
+import logging
 
 from django.shortcuts import render, redirect
 from django.urls import reverse
 
 from .. import services
+from ..permissions import owner_scope
+from ..utils import THAI_MONTHS, THAI_MONTHS_SHORT, current_year_be, safe_int, year_options
 
-THAI_MONTHS = [
-    'มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน',
-    'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม',
-]
+logger = logging.getLogger(__name__)
 
-
-def _current_year_be():
-    return datetime.date.today().year + 543
-
-
-def _safe_int(raw, field_label, errors, min_value=None, max_value=None):
+def _meter_calc(meter, history):
     """
-    แปลงค่าเป็น int อย่างปลอดภัย -- ถ้าแปลงไม่ได้ (เช่น พิมพ์ตัวอักษรปนมา) จะไม่ throw
-    แต่เก็บข้อความ error ไว้ใน errors list แทน แล้วคืน None ให้ผู้เรียกข้ามการบันทึกค่านั้นไป
-
-    min_value/max_value ใช้ตรวจช่วงที่ยอมรับได้ด้วย เพราะ "แปลงเป็น int ได้" ยังไม่พอ:
-      - เดือนต้องอยู่ 1-12 เท่านั้น ส่ง ?month=99 มาจะทำให้ sp_Contract_Meter_Reading_Save
-        ไปชน CHECK constraint CK_Contract_meter_reading_tr_Month แล้วเด้งเป็น error
-        จากฐานข้อมูลดิบๆ แทนที่จะบอกผู้ใช้ตรงๆ ว่าเดือนไม่ถูกต้อง
-      - เลขอ่านมิเตอร์ติดลบไม่ได้
+    ข้อมูลประกอบการคิดหน่วยของมิเตอร์ 1 ตัวบนหน้าแก้ไข (CT/ราคา + รอบก่อนหน้า)
+    prev_after = เลขครั้งนี้ของรอบล่าสุดก่อนหน้า ใช้เติมช่อง "เลขอ่านก่อน" เมื่อรอบนี้ยังไม่มีแถว
     """
-    if raw is None or raw == '':
+    if not meter:
         return None
-    try:
-        value = int(raw)
-    except (TypeError, ValueError):
-        errors.append(f"{field_label} ต้องเป็นตัวเลขเท่านั้น (พิมพ์มาว่า '{raw}')")
-        return None
-
-    if min_value is not None and value < min_value:
-        errors.append(f"{field_label} ต้องไม่น้อยกว่า {min_value} (พิมพ์มาว่า '{raw}')")
-        return None
-    if max_value is not None and value > max_value:
-        errors.append(f"{field_label} ต้องไม่เกิน {max_value} (พิมพ์มาว่า '{raw}')")
-        return None
-    return value
+    info = services.meter_billing_info(meter)
+    past = history.get(int(meter['Meter_id']), {})
+    last = past.get('last_period')
+    info.update({
+        'prev_after': past.get('last_after'),
+        'prev_label': f"{THAI_MONTHS[last[0] - 1]} {last[1]}" if last else None,
+        'avg_units': past.get('avg_units'),
+    })
+    return info
 
 
-def _safe_save_reading(meter_id, year_be, month, before_val, after_val, label, errors,
-                       user_id, contract_id=None, contract_code=None):
+def _reading_inputs(prefix, meter, readings, history, posted):
     """
-    ครอบการเรียก save_meter_reading() ด้วย try/except กันไม่ให้ error จากฐานข้อมูลหลุดเป็น 500
-
-    save_meter_reading() เรียก sp_Contract_Meter_Reading_Save ซึ่งทำ upsert ให้เอง
-    (ไม่มีแถวก็ INSERT มีแล้วก็ UPDATE) จึงไม่มีเคส "ไม่พบงวด" เหมือนเวอร์ชันเดิมที่เขียนลง
-    Contract_Installment_tr_dt แล้ว UPDATE ไม่โดนแถวไหนเลย
-
-    ค่าที่คืนกลับมาคือ Reading_id -- ถ้าเป็น None แปลว่า SP ไม่ได้คืนแถวผลลัพธ์มา ถือว่าผิดปกติ
-
-    contract_id/contract_code ส่งต่อไปเก็บในแถวเลขอ่าน เพื่อบันทึกว่ารอบบิลนี้อยู่ใต้สัญญาไหน
+    ค่าที่จะแสดงในช่องเลขอ่านก่อน/หลัง
+      - หน้าที่เด้งกลับจาก POST: คงค่าที่ผู้ใช้กรอก (เดิมหายไป ต้องกรอกใหม่)
+      - รอบนี้มีแถวแล้ว: ค่าจากฐานข้อมูล
+      - ยังไม่มี: เติมเลขอ่านก่อน = เลขครั้งนี้ของรอบก่อนหน้า (prefilled=True -> หน้าจอล็อกไว้ ปลดได้)
     """
-    try:
-        reading_id = services.save_meter_reading(
-            meter_id, year_be, month, before_val, after_val, user_id,
-            contract_id=contract_id, contract_code=contract_code,
-        )
-    except Exception:
-        errors.append(
-            f"บันทึกเลขอ่าน{label}ของเดือน {month}/{year_be} ไม่สำเร็จ -- เกิดข้อผิดพลาดจากระบบฐานข้อมูล"
-        )
-        return False
-
-    if not reading_id:
-        errors.append(f"บันทึกเลขอ่าน{label}ของเดือน {month}/{year_be} ไม่สำเร็จ -- ระบบไม่ได้เขียนข้อมูลลงฐานข้อมูล")
-        return False
-
-    return True
+    if not meter:
+        return {'before': '', 'after': '', 'prefilled': False}
+    if posted is not None:
+        return {'before': posted.get(f'{prefix}_reading_before', '').strip(),
+                'after': posted.get(f'{prefix}_reading_after', '').strip(),
+                'prefilled': False}
+    current = readings.get(meter['Meter_id'])
+    if current:
+        return {'before': '' if current['Reading_before'] is None else current['Reading_before'],
+                'after': '' if current['Reading_after'] is None else current['Reading_after'],
+                'prefilled': False}
+    prev = history.get(int(meter['Meter_id']), {}).get('last_after')
+    return {'before': '' if prev is None else prev, 'after': '', 'prefilled': prev is not None}
 
 
-def _edit_meter_context(data, year_be, month, errors):
+def _place_label(area_name, subarea_name):
+    """
+    ชื่อพื้นที่บนหัวหน้า -- ชื่อพื้นที่ย่อยมักมีชื่ออาคารอยู่แล้ว เช่น
+    Area "ภายในโรงอาหารโภชนาคารสีเขียว ชั้น 1" / SubArea "โรงอาหารโภชนาคารสีเขียว ชั้น 1 (ล็อคที่ 11)"
+    ต่อกันตรงๆ ชื่อเดียวกันขึ้นสองรอบ จึงแสดงเฉพาะพื้นที่ย่อยเมื่อมีชื่ออาคารอยู่ในนั้นแล้ว
+    """
+    area = (area_name or '').strip()
+    sub = (subarea_name or '').strip()
+    core = area.removeprefix('ภายใน').strip()
+    if sub and (not area or (core and core in sub)):
+        return sub
+    return ' · '.join(x for x in (area, sub) if x) or '—'
+
+
+def _edit_meter_context(data, year_be, month, errors, warnings=None, posted=None):
     """
     ประกอบ context ของหน้าแก้ไขมิเตอร์ -- แยกออกมาเป็นฟังก์ชันเพราะต้องใช้ 2 ที่
     (ตอนเรนเดอร์ปกติ และตอนเด้งกลับเพราะข้อมูลที่ส่งมาไม่ผ่านการตรวจ) ถ้าปล่อยให้ประกอบ
     ซ้ำสองชุด อีกวันแก้ที่เดียวแล้วลืมที่สองจะได้หน้าจอที่ context ไม่เหมือนกัน
     """
-    readings = services.fetch_readings_for_meters(
-        [data['water']['Meter_id'] if data['water'] else None,
-         data['electric']['Meter_id'] if data['electric'] else None],
-        year_be, month,
-    )
+    meter_ids = [data['water']['Meter_id'] if data['water'] else None,
+                 data['electric']['Meter_id'] if data['electric'] else None]
+    readings = services.fetch_readings_for_meters(meter_ids, year_be, month)
+    history = services.fetch_reading_history(meter_ids, year_be, month)
+    water_calc = _meter_calc(data['water'], history)
+    electric_calc = _meter_calc(data['electric'], history)
     return {
         'subarea': data,
+        'place_label': _place_label(data.get('Area_name'), data.get('SubArea_name')),
+        # หมายเหตุใต้แถบรอบบิล: รอบนี้มีแถวเลขอ่านแล้ว (บันทึกซ้ำ = เขียนทับ) หรือยัง
+        # ถ้ายัง บอกว่าเลขก่อนดึงมาจากรอบไหน (เอาของมิเตอร์ตัวแรกที่มีประวัติ)
+        'period_saved': any(readings.get(mid) for mid in meter_ids if mid),
+        'prev_period_label': next(
+            (c['prev_label'] for c in (water_calc, electric_calc) if c and c.get('prev_label')), None),
+        'month_choices': [(i + 1, short, THAI_MONTHS[i]) for i, short in enumerate(THAI_MONTHS_SHORT)],
         'water_reading': readings.get(data['water']['Meter_id']) if data['water'] else None,
         'electric_reading': readings.get(data['electric']['Meter_id']) if data['electric'] else None,
+        'water_calc': water_calc,
+        'electric_calc': electric_calc,
+        'water_inputs': _reading_inputs('water', data['water'], readings, history, posted),
+        'electric_inputs': _reading_inputs('electric', data['electric'], readings, history, posted),
+        'unusual_warnings': warnings or [],
         'thai_months': THAI_MONTHS,
         'billing_month': month,
+        'billing_month_name': THAI_MONTHS[month - 1],
         'billing_year': year_be,
-        'year_options': [_current_year_be() - 1, _current_year_be(), _current_year_be() + 1],
+        'year_options': year_options(),
         'reading_errors': errors,
         # ตัวเลือกระบบไฟฟ้าดึงจาก Master (Contract_meter_phase_ms) ไม่ hardcode ในเทมเพลตแล้ว
         # ส่งค่าปัจจุบันของมิเตอร์ไฟไปด้วย เผื่อค่านั้นถูกปิดใช้งานใน master ภายหลัง
@@ -112,10 +116,11 @@ def edit_meter(request, subarea_id):
     ส่วนเลขอ่านก่อน-หลังอ่าน/เขียนที่ Contract_meter_reading_tr โดยจับคู่ด้วย
     Meter_id + Billing_year_be (พ.ศ.) + Billing_month และเป็น upsert -- ถ้ายังไม่มีแถวของรอบบิลนั้น
     ระบบจะสร้างให้ใหม่เอง จึงบันทึกได้เสมอ ป้องกัน error 2 ชั้น:
-      1) _safe_int() ที่ view นี้ ดักค่าที่ไม่ใช่ตัวเลขก่อนแปลง
-      2) _safe_save_reading() ครอบ try/except รอบการเรียก service อีกที กันทุก error หลุดเป็น 500
+      1) safe_int() ที่ view นี้ ดักค่าที่ไม่ใช่ตัวเลขก่อนแปลง
+      2) save_subarea_meters() บันทึกมิเตอร์+เลขอ่านใน transaction เดียว ครอบ try/except กันหลุดเป็น 500
     """
-    data = services.fetch_subarea_meters(subarea_id)
+    # พื้นที่ที่มีมิเตอร์ของหน่วยงานอื่น = ไม่พบ (permissions.owner_scope)
+    data = services.fetch_subarea_meters(subarea_id, owner_scope(request.session))
     if not data:
         return redirect('dashboard')
 
@@ -129,10 +134,10 @@ def edit_meter(request, subarea_id):
     year_raw = request.GET.get('year') or request.POST.get('billing_year')
     month_raw = request.GET.get('month') or request.POST.get('billing_month')
     # ช่วงปีกว้างๆ พอให้กันค่าเพี้ยน (ปีเป็น พ.ศ.) ไม่ล็อกแคบ เพราะอาจต้องย้อนดูรอบบิลเก่า
-    year_be = _safe_int(year_raw, 'ปี', period_errors, min_value=2400, max_value=2700)
+    year_be = safe_int(year_raw, 'ปี', period_errors, min_value=2400, max_value=2700)
     if year_be is None:
-        year_be = _current_year_be()
-    month = _safe_int(month_raw, 'เดือน', period_errors, min_value=1, max_value=12)
+        year_be = current_year_be()
+    month = safe_int(month_raw, 'เดือน', period_errors, min_value=1, max_value=12)
     if month is None:
         month = datetime.date.today().month
     reading_errors = []
@@ -171,7 +176,7 @@ def edit_meter(request, subarea_id):
                 reading_errors.append(
                     f"เลขประจำตัวเครื่องวัด{label}ถูกเว้นว่างไว้ ทั้งที่มิเตอร์ตัวนี้มีเลข "
                     f"'{existing['Meter_no']}' อยู่แล้ว -- ถ้าต้องการเปลี่ยนเลข ให้กรอกเลขใหม่ลงไป "
-                    f"ถ้าต้องการเลิกใช้มิเตอร์ตัวนี้ ให้เอาเครื่องหมายถูกหน้าหัวข้อออกแทน "
+                    f"ถ้าต้องการเลิกใช้มิเตอร์ตัวนี้ ให้ปิดใช้งานที่เมนูจัดการมิเตอร์แทน "
                     f"(ระบบไม่ได้ Gen เลขใหม่ให้อัตโนมัติ เว้นว่างแล้วเลขเดิมจะหายถาวร)"
                 )
 
@@ -185,8 +190,8 @@ def edit_meter(request, subarea_id):
             if not (before_raw or after_raw):
                 continue
             errors_before_this = len(reading_errors)
-            before_val = _safe_int(before_raw, f'เลขอ่านก่อน ({label})', reading_errors, min_value=0)
-            after_val = _safe_int(after_raw, f'เลขอ่านหลัง ({label})', reading_errors, min_value=0)
+            before_val = safe_int(before_raw, f'เลขอ่านก่อน ({label})', reading_errors, min_value=0)
+            after_val = safe_int(after_raw, f'เลขอ่านหลัง ({label})', reading_errors, min_value=0)
 
             # เลขอ่านหลังต้องไม่น้อยกว่าเลขอ่านก่อน -- มิเตอร์เดินไปข้างหน้าเท่านั้น
             # ถ้าหลังน้อยกว่าก่อน หน่วยที่ใช้จะติดลบ ซึ่งจะกลายเป็นยอดเงินติดลบที่ปลายทาง
@@ -205,39 +210,65 @@ def edit_meter(request, subarea_id):
             if len(reading_errors) == errors_before_this:
                 pending_readings.append((prefix, label, before_val, after_val))
 
+        # หน่วยผิดปกติ (เป็น 0 หรือสูงกว่าค่าเฉลี่ยมาก) -- เตือนแล้วให้ผู้ใช้ติ๊กยืนยันก่อนบันทึก
+        # ไม่บล็อกถาวร เพราะอาจเป็นจริง (ร้านปิด / ใช้ไฟมากในเดือนนั้น) แต่ CT ขยายความผิดพลาด
+        # จากการพิมพ์เลขผิด 1 หลักให้กลายเป็นยอดเงินหลักแสน จึงต้องให้คนดูอีกรอบ
+        unusual = []
+        if not (period_errors or reading_errors) and request.POST.get('confirm_unusual') != '1':
+            history = services.fetch_reading_history(
+                [m['Meter_id'] for m in (data['water'], data['electric']) if m], year_be, month)
+            for prefix, label, before_val, after_val in pending_readings:
+                meter = data['water'] if prefix == 'water' else data['electric']
+                if not meter or before_val is None or after_val is None:
+                    continue
+                info = services.meter_billing_info(meter)
+                calc = services.compute_reading(before_val, after_val, info['multiplier'], info['unit_price'],
+                                               info['loss_pct'])
+                reason = services.unusual_reason(
+                    calc['units'], history.get(int(meter['Meter_id']), {}).get('avg_units'))
+                if reason:
+                    unusual.append(f'ค่า{label}: {reason}')
+        if unusual:
+            return render(request, 'meters/edit_meter.html',
+                          _edit_meter_context(data, year_be, month, [], unusual, posted=request.POST))
+
         # period_errors ต้องบล็อกการบันทึกด้วย -- ถ้าปี/เดือนที่ส่งมาไม่ถูกต้อง ระบบจะ fallback
         # ไปรอบบิลปัจจุบัน แล้วเลขอ่านจะถูกเขียนลงรอบบิลที่ผู้ใช้ไม่ได้ตั้งใจ
         if period_errors or reading_errors:
             return render(request, 'meters/edit_meter.html',
-                          _edit_meter_context(data, year_be, month, period_errors + reading_errors))
+                          _edit_meter_context(data, year_be, month, period_errors + reading_errors,
+                                              posted=request.POST))
 
         # ---------- 2) ผ่านการตรวจหมดแล้ว จึงเขียน ----------
-        _logs, result_meter_ids = services.save_subarea_meters(
-            location_id=data['Location_id'], area_id=data['Area_id'], subarea_id=data['SubArea_id'],
-            user_id=request.user.get_username(),
-            water_enabled=water_enabled,
-            water_meter_id=data['water']['Meter_id'] if data['water'] else None,
-            water_meter_no=water_meter_no,
-            electric_enabled=electric_enabled,
-            electric_meter_id=data['electric']['Meter_id'] if data['electric'] else None,
-            electric_meter_no=electric_meter_no,
-            electric_phase=request.POST.get('electric_phase') or None,
-        )
-
-        for prefix, label, before_val, after_val in pending_readings:
-            meter_id = result_meter_ids[prefix]
-            if not meter_id:
-                continue
-            _safe_save_reading(
-                meter_id, year_be, month, before_val, after_val, label, reading_errors,
-                request.user.get_username(),
+        # ทะเบียนมิเตอร์ + เลขอ่าน + ยอดเงิน commit ครั้งเดียว -- ล้มที่ไหนก็ไม่มีอะไรถูกบันทึก
+        # มิเตอร์ใหม่ได้หน่วยงานของผู้บันทึก (ผู้ใช้หน่วยงานเดียว) ไม่งั้นนับเป็นกายภาพแล้วยั่งยืนมองไม่เห็น
+        scope = owner_scope(request.session)
+        try:
+            services.save_subarea_meters(
+                owner_unit=next(iter(scope)) if scope and len(scope) == 1 else None,
+                readings=[(prefix, before_val, after_val) for prefix, _label, before_val, after_val in pending_readings],
+                billing_year_be=year_be, billing_month=month,
                 contract_id=reading_contract_id, contract_code=reading_contract_code,
+                location_id=data['Location_id'], area_id=data['Area_id'], subarea_id=data['SubArea_id'],
+                user_id=request.user.get_username(),
+                water_enabled=water_enabled,
+                water_meter_id=data['water']['Meter_id'] if data['water'] else None,
+                water_meter_no=water_meter_no,
+                electric_enabled=electric_enabled,
+                electric_meter_id=data['electric']['Meter_id'] if data['electric'] else None,
+                electric_meter_no=electric_meter_no,
+                electric_phase=request.POST.get('electric_phase') or None,
             )
-
-        if not reading_errors:
-            return redirect(f"{reverse('edit_meter', args=[subarea_id])}?year={year_be}&month={month}")
-
-        data = services.fetch_subarea_meters(subarea_id)
+        except Exception:
+            logger.exception('save_subarea_meters failed subarea_id=%s', subarea_id)
+            reading_errors.append(
+                'บันทึกมิเตอร์และเลขอ่านไม่สำเร็จ -- เกิดข้อผิดพลาดจากระบบฐานข้อมูล '
+                'ยังไม่มีข้อมูลใดถูกบันทึก กรุณาลองใหม่อีกครั้ง'
+            )
+            return render(request, 'meters/edit_meter.html',
+                          _edit_meter_context(data, year_be, month, period_errors + reading_errors,
+                                              posted=request.POST))
+        return redirect(f"{reverse('edit_meter', args=[subarea_id])}?year={year_be}&month={month}")
 
     return render(request, 'meters/edit_meter.html',
                   _edit_meter_context(data, year_be, month, period_errors + reading_errors))
@@ -261,7 +292,8 @@ def dashboard(request):
 
     # ดึงครั้งเดียวโดยไม่กรองประเภท แล้วค่อยนับ/กรองในหน่วยความจำ -- ได้ตัวเลขทั้ง 3 แท็บ
     # ที่การันตีว่าสอดคล้องกันและตรงกับแถวที่เรนเดอร์ โดยไม่ต้องยิง query เพิ่ม 3 รอบ
-    all_rows = services.fetch_subareas(search)
+    scope = owner_scope(request.session)
+    all_rows = services.fetch_subareas(search, owner_units=scope)
     tab_counts = {
         'all': len(all_rows),
         'water': sum(1 for r in all_rows if (r.get('water_meter_count') or 0) > 0),
@@ -274,8 +306,16 @@ def dashboard(request):
     else:
         subareas = all_rows
 
+    # ยอดรอบล่าสุดต่อพื้นที่ -- ให้ตรวจยอดค่าน้ำ/ค่าไฟที่ระบบคิดได้ก่อนตั้งหนี้ (ไม่มีช่องกรอกยอดเอง)
+    amounts = services.fetch_latest_amounts(r['SubArea_id'] for r in subareas)
+    for r in subareas:
+        latest = amounts.get(str(r['SubArea_id']).strip())
+        if latest:
+            latest['label'] = f"{THAI_MONTHS_SHORT[latest['month'] - 1]} {latest['year']}"
+        r['latest'] = latest
+
     context = {
-        'stats': services.fetch_dashboard_stats(),
+        'stats': services.fetch_dashboard_stats(scope),
         'subareas': subareas,
         'tab_counts': tab_counts,
         'active_filter': type_filter,

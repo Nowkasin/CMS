@@ -1,0 +1,34 @@
+{% comment %}
+  ช่องมิเตอร์ 1 ประเภทในตารางหน้าดาวน์โหลด (templates/meters/download_form.html)
+  with: m = แถวน้ำหรือไฟ (None = ไม่มีมิเตอร์ประเภทนี้), label (น้ำ/ไฟ), none_label,
+        mobile (True = ชิ้นสรุปในการ์ดมือถือ: แสดงแค่ยอดหรือสิ่งที่ขาด ไม่มีเลขอ่าน)
+  ตัวเลขทุกช่องเทียบ `is not None` ไม่ใช้ |default -- เลขอ่าน 0 หรือยอด 0 เป็นค่าจริง ไม่ใช่ค่าว่าง
+{% endcomment %}
+{% if mobile %}
+  {% if m %}
+    <span aria-hidden="true">·</span>
+    {% if m.Contract_read_number_before is None or m.Contract_read_number_after is None %}
+      <span class="text-amber-700">{{ label }}ยังไม่มีเลขอ่าน</span>
+    {% elif m.Contract_Installment_amt is None %}
+      <span class="text-amber-700">{{ label }}ยังไม่มียอด</span>
+    {% else %}
+      <span>{{ label }} <span class="tabular-nums text-gray-700">{{ m.Contract_Installment_amt|floatformat:"2g" }}</span></span>
+    {% endif %}
+  {% endif %}
+{% else %}
+  {% if m %}
+    <td class="hidden whitespace-nowrap px-3 py-2.5 align-top font-mono text-gray-700 md:table-cell">{{ m.Meter_no|default:"—" }}</td>
+    {% if m.Contract_read_number_before is not None and m.Contract_read_number_after is not None %}
+      <td class="hidden whitespace-nowrap px-3 py-2.5 align-top text-right tabular-nums text-gray-600 md:table-cell">{{ m.Contract_read_number_before }} → {{ m.Contract_read_number_after }}</td>
+      {% if m.Contract_Installment_amt is not None %}
+        <td class="hidden whitespace-nowrap px-3 py-2.5 align-top text-right font-medium tabular-nums text-gray-900 md:table-cell">{{ m.Contract_Installment_amt|floatformat:"2g" }}</td>
+      {% else %}
+        <td class="hidden whitespace-nowrap px-3 py-2.5 align-top text-right text-amber-700 md:table-cell">ยังไม่มียอด</td>
+      {% endif %}
+    {% else %}
+      <td class="hidden whitespace-nowrap px-3 py-2.5 align-top text-right text-amber-700 md:table-cell" colspan="2">ยังไม่มีเลขอ่าน</td>
+    {% endif %}
+  {% else %}
+    <td class="hidden px-3 py-2.5 align-top text-center text-gray-400 md:table-cell" colspan="3">{{ none_label }}</td>
+  {% endif %}
+{% endif %}

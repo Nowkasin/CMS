@@ -1,0 +1,5 @@
+{% comment %}
+  ไอคอนประเภทมิเตอร์ (แทน emoji ที่แสดงต่างกันแต่ละเครื่อง) -- with: water (True = หยดน้ำ, False = สายฟ้า), cls (ขนาด)
+  สีมาจาก currentColor ของ element รอบนอก: น้ำ sky-* ไฟ amber-* (AGENTS.md)
+{% endcomment %}
+<svg class="{{ cls|default:'h-3.5 w-3.5' }} shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">{% if water %}<path stroke-linecap="round" stroke-linejoin="round" d="M12 2.75c3.5 4.2 6 7.7 6 11a6 6 0 11-12 0c0-3.3 2.5-6.8 6-11z"/>{% else %}<path stroke-linecap="round" stroke-linejoin="round" d="M13 2L4 14h6l-1 8 9-12h-6l1-8z"/>{% endif %}</svg>

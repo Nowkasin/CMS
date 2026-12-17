@@ -1,0 +1,32 @@
+{% comment %}
+  แถบประกาศปิดปรับปรุงล่วงหน้า -- ตั้งด้วย `manage.py maintenance announce` (meters/maintenance.py announcement())
+  สีเหลือง = ประกาศล่วงหน้า ปิดได้ (ui.js จำไว้ในแท็บนั้น) / สีส้ม = ใกล้เวลา ปิดไม่ได้ เพราะงานที่ยังไม่บันทึกจะหาย
+  ปุ่มปิดซ่อนไว้จนกว่า ui.js จะทำงาน -- ถ้าไม่มี JS แถบยังแสดงครบ
+  include ด้วย preview=True (หน้าตั้งประกาศ) = ตัวอย่าง ไม่มีปุ่มปิด
+{% endcomment %}
+{% if cms_announcement %}
+  <div class="no-print mb-4 flex items-start gap-2 rounded-xl border px-4 py-3 text-sm {% if cms_announcement.urgent %}border-orange-300 bg-orange-50 text-orange-800{% else %}border-amber-300 bg-amber-50 text-amber-800{% endif %}"
+       role="status" data-announce="{{ cms_announcement.key }}"{% if not cms_announcement.urgent and not preview %} data-announce-dismissible{% endif %}>
+    <svg class="mt-0.5 h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+      <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126ZM12 15.75h.007v.008H12v-.008Z" />
+    </svg>
+    <span class="min-w-0 flex-1">
+      {% if cms_announcement.urgent %}
+        <span class="block font-semibold">อีก {{ cms_announcement.time_left }} ระบบจะปิดปรับปรุง ({{ cms_announcement.time_range }})</span>
+        งานที่ยังไม่ได้กดบันทึกหรือยืนยันจะหาย กรุณาบันทึกตอนนี้
+      {% else %}
+        <span class="block font-semibold">แจ้งปิดปรับปรุงระบบ {{ cms_announcement.when }}</span>
+        ระหว่างนั้นจะใช้งานระบบไม่ได้ กรุณาบันทึกค่ามิเตอร์และยืนยันการนำเข้า Excel ให้เสร็จก่อน
+      {% endif %}
+      {% if cms_announcement.message %}<span class="mt-1 block">{{ cms_announcement.message }}</span>{% endif %}
+    </span>
+    {% if not cms_announcement.urgent and not preview %}
+      <button type="button" data-announce-close title="ปิดประกาศ" aria-label="ปิดประกาศ"
+              class="hidden shrink-0 rounded-md p-1 hover:bg-amber-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500">
+        <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
+        </svg>
+      </button>
+    {% endif %}
+  </div>
+{% endif %}
