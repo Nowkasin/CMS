@@ -98,7 +98,7 @@ class ApplyBillingTests(NoDbTestCase):
     def test_updates_reading_from_meter_ct(self):
         def handler(sql, params):
             if 'SELECT rd.Reading_before' in sql:
-                return (12450, 12512, None, 8, True, 800, None, None)
+                return (12450, 12512, None, 8, True, 800, None, None, None)
             return None
         _, cursor = fake_connection(handler)
         result = billing.apply_reading_billing(cursor, 77)
@@ -106,11 +106,13 @@ class ApplyBillingTests(NoDbTestCase):
         sql, params = cursor.executed[1]
         self.assertIn('UPDATE dbo.Contract_meter_reading_tr', sql)
         self.assertIn('Contract_fi_doc IS NULL', sql)
+        # Owner_unit ว่าง = กายภาพ -> DR
         self.assertEqual(params, (62, Decimal('160.00'), Decimal('9920.00'), Decimal('6.00'),
-                                  Decimal('59520.00'), Decimal('0.00'), Decimal('0.00'), 77))
+                                  Decimal('59520.00'), Decimal('0.00'), Decimal('0.00'), 'DR', 77))
+        self.assertEqual(result['doc_type'], 'DR')
 
     def test_posted_row_is_not_recalculated(self):
-        _, cursor = fake_connection(lambda sql, params: (1, 2, '2100000001', 8, True, 800, None, Decimal('2')))
+        _, cursor = fake_connection(lambda sql, params: (1, 2, '2100000001', 8, True, 800, None, Decimal('2'), 'SUS'))
         self.assertIsNone(billing.apply_reading_billing(cursor, 77))
         self.assertEqual(len(cursor.executed), 1)
 
@@ -119,7 +121,7 @@ class ApplyBillingTests(NoDbTestCase):
             if 'sp_Contract_Meter_Reading_Save' in sql:
                 return (77,)
             if 'SELECT rd.Reading_before' in sql:
-                return (100, 150, None, 9, False, None, None, None)
+                return (100, 150, None, 9, False, None, None, None, None)
             return None
         conn, cursor = fake_connection(handler)
         with mock.patch.object(meter_service, 'get_db_connection', return_value=conn):
@@ -136,7 +138,7 @@ class ApplyBillingTests(NoDbTestCase):
                     raise RuntimeError('db')
                 return (77,)
             if 'SELECT rd.Reading_before' in sql:
-                return (100, 150, None, 8, False, None, None, Decimal('2'))
+                return (100, 150, None, 8, False, None, None, Decimal('2'), 'SUS')
             return None
         return handler
 
@@ -232,14 +234,14 @@ class LossTests(NoDbTestCase):
     def test_apply_snapshots_loss(self):
         def handler(sql, params):
             if 'SELECT rd.Reading_before' in sql:
-                return (1176, 1290, None, 8, True, 250, Decimal('10'), Decimal('2'))
+                return (1176, 1290, None, 8, True, 250, Decimal('10'), Decimal('2'), 'SUS')
             return None
         _, cursor = fake_connection(handler)
         result = billing.apply_reading_billing(cursor, 9)
         self.assertEqual(result['units'], Decimal('5814.00'))
         sql, params = cursor.executed[1]
-        self.assertIn('Loss_pct = ?, Loss_units = ?', sql)
-        self.assertEqual(params[-3:], (Decimal('2.00'), Decimal('2.28'), 9))
+        self.assertIn('Loss_pct = ?, Loss_units = ?, Document_type = ?', sql)
+        self.assertEqual(params[-4:], (Decimal('2.00'), Decimal('2.28'), '61', 9))
 
     def test_water_meter_never_gets_loss(self):
         self.assertEqual(billing.effective_loss_pct(9, Decimal('2')), Decimal('0.00'))

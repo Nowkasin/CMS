@@ -151,6 +151,53 @@ class DownloadDocTypeTests(NoDbTestCase):
         self.assertEqual([ws.cell(row=i, column=col).value for i in (2, 3)], ['61', 'DR'])
 
 
+class DownloadCtLossColumnTests(NoDbTestCase):
+    """คอลัมน์ CT / ตัวคูณ / ค่าสูญเสีย ในไฟล์ค่าไฟ -- แสดงให้ตรวจ หน้านำเข้าต้องไม่อ่าน"""
+
+    def sheet(self, *rows):
+        from openpyxl import Workbook
+        ws = Workbook().active
+        download_view._write_electric_sheet(ws, list(rows))
+        return ws
+
+    def values(self, ws, row):
+        start = download_view.ELECTRIC_HEADERS.index('อัตรา CT (แสดงเท่านั้น)') + 1
+        return [ws.cell(row=row, column=start + i).value for i in range(3)]
+
+    def test_reading_snapshot_wins_over_meter_master(self):
+        ws = self.sheet(
+            meter_row(_seq=1, Rd_ct_multiplier=Decimal('160.00'), Rd_loss_pct=Decimal('2.00'),
+                      Ct_flag=True, Ct_primary=400, Loss_pct=Decimal('5.00')),
+            meter_row(_seq=2, Ct_flag=True, Ct_primary=800, Loss_pct=Decimal('2.00')),
+            meter_row(_seq=3, Ct_flag=False, Ct_primary=None, Loss_pct=None),
+        )
+        self.assertEqual(self.values(ws, 2), ['800/5', Decimal('160.00'), Decimal('2.00')])
+        self.assertEqual(self.values(ws, 3), ['800/5', Decimal('160.00'), Decimal('2.00')])
+        self.assertEqual(self.values(ws, 4), ['ไม่มี CT', Decimal('1.00'), Decimal('0.00')])
+
+    def test_row_lengths_match_headers(self):
+        ws = self.sheet(meter_row(_seq=1))
+        self.assertEqual(ws.max_column, len(download_view.ELECTRIC_HEADERS))
+
+    def test_import_still_maps_columns_by_name_and_ignores_new_ones(self):
+        from meters.services.excel_import import build_column_map
+        col = build_column_map(download_view.ELECTRIC_HEADERS)
+        headers = download_view.ELECTRIC_HEADERS
+        self.assertEqual(headers[col['READING_AFTER']], 'เลขที่อ่านครั้งหลัง')
+        self.assertEqual(headers[col['PHASE']].startswith('กรอกระบบไฟฟ้า'), True)
+        self.assertEqual(headers[col['AMOUNT']], 'จำนวนเงินที่ต้องชำระ')
+        new = {headers.index(h) for h in headers if 'แสดงเท่านั้น' in h}
+        self.assertFalse(new & set(col.values()))
+
+    def test_document_type_from_reading_snapshot_first(self):
+        doc_col = next(i for i, h in enumerate(download_view.ELECTRIC_HEADERS) if h.startswith('Document Type')) + 1
+        # มิเตอร์ย้ายไปยั่งยืนแล้ว แต่รอบนี้บันทึกไว้เป็น DR -> ไฟล์ต้องคง DR / ยังไม่มีค่าในแถว -> ใช้หน่วยงานมิเตอร์
+        ws = self.sheet(meter_row(_seq=1, Owner_unit='SUS', Rd_doc_type='DR'),
+                        meter_row(_seq=2, Owner_unit='SUS'))
+        self.assertEqual(ws.cell(row=2, column=doc_col).value, 'DR')
+        self.assertEqual(ws.cell(row=3, column=doc_col).value, '61')
+
+
 class DownloadExcelErrorTests(NoDbTestCase):
     def test_nothing_selected_keeps_table_of_same_period(self):
         with mock.patch.object(services, 'fetch_contracts_for_download', return_value=[meter_row()]):

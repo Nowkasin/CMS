@@ -87,6 +87,22 @@ def ct_multiplier(ct_flag, ct_primary):
     return Decimal('1.00')
 
 
+def ct_loss_columns(row):
+    """
+    คอลัมน์ CT / ตัวคูณ / ค่าสูญเสีย ในไฟล์ดาวน์โหลดค่าไฟ (แสดงให้ตรวจยอด ไม่ได้นำเข้ากลับ)
+    ใช้ค่าที่บันทึกไว้กับเลขอ่านรอบนั้นก่อน (Ct_multiplier/Loss_pct ใน Contract_meter_reading_tr = ค่าที่คิดยอดจริง)
+    ไม่มีค่อยใช้ค่าปัจจุบันของทะเบียนมิเตอร์ -- อัตราแสดงจากตัวคูณ (ทุติยภูมิ 5 A เสมอ) จึงตรงกับยอดเสมอ
+    คืน (อัตรา เช่น '800/5' หรือ 'ไม่มี CT', ตัวคูณ, ค่าสูญเสีย %)
+    """
+    multiplier = row.get('Rd_ct_multiplier')
+    multiplier = (Decimal(multiplier).quantize(_CENT) if multiplier is not None
+                  else ct_multiplier(row.get('Ct_flag'), row.get('Ct_primary')))
+    loss = row.get('Rd_loss_pct')
+    loss = Decimal(loss).quantize(_CENT) if loss is not None else effective_loss_pct(ELECTRIC_TYPE, row.get('Loss_pct'))
+    ratio = f'{int(multiplier * CT_SECONDARY)}/{CT_SECONDARY}' if multiplier > 1 else 'ไม่มี CT'
+    return ratio, multiplier, loss
+
+
 def effective_unit_price(meter_type_cd, unit_price):
     if unit_price is not None:
         return Decimal(unit_price).quantize(_CENT)
@@ -257,7 +273,7 @@ def apply_reading_billing(cursor, reading_id):
     cursor.execute(
         """
         SELECT rd.Reading_before, rd.Reading_after, rd.Contract_fi_doc,
-               ms.Meter_type_cd, ms.Ct_flag, ms.Ct_primary, ms.Unit_price, ms.Loss_pct
+               ms.Meter_type_cd, ms.Ct_flag, ms.Ct_primary, ms.Unit_price, ms.Loss_pct, ms.Owner_unit
         FROM dbo.Contract_meter_reading_tr rd
         INNER JOIN dbo.Contract_meter_ms ms ON ms.Meter_id = rd.Meter_id
         WHERE rd.Reading_id = ?
@@ -267,24 +283,26 @@ def apply_reading_billing(cursor, reading_id):
     row = cursor.fetchone()
     if not row:
         return None
-    before, after, fi_doc, type_cd, ct_flag, ct_primary, unit_price, loss_raw = row
+    before, after, fi_doc, type_cd, ct_flag, ct_primary, unit_price, loss_raw, owner = row
     if fi_doc:
         return None
     multiplier = ct_multiplier(ct_flag, ct_primary)
     price = effective_unit_price(type_cd, unit_price)
     loss_pct = effective_loss_pct(type_cd, loss_raw)
+    # Document Type ที่ SP F22 ส่ง SAP (deploy/2026-12-reading-doc-type) -- เก็บ ณ ตอนบันทึกเหมือน CT
+    doc_type = doc_type_of(owner)
     result = compute_reading(before, after, multiplier, price, loss_pct)
     cursor.execute(
         """
         UPDATE dbo.Contract_meter_reading_tr
         SET Dial_diff = ?, Ct_multiplier = ?, Units_used = ?, Unit_price = ?, Amount = ?,
-            Loss_pct = ?, Loss_units = ?
+            Loss_pct = ?, Loss_units = ?, Document_type = ?
         WHERE Reading_id = ? AND Contract_fi_doc IS NULL
         """,
         result['dial_diff'], multiplier, result['units'], price, result['amount'],
-        loss_pct, result['loss_units'], int(reading_id),
+        loss_pct, result['loss_units'], doc_type, int(reading_id),
     )
-    return dict(result, multiplier=multiplier, unit_price=price, loss_pct=loss_pct)
+    return dict(result, multiplier=multiplier, unit_price=price, loss_pct=loss_pct, doc_type=doc_type)
 
 
 def fetch_reading_history(meter_ids, billing_year_be, billing_month, periods=AVERAGE_PERIODS):

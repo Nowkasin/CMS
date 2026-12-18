@@ -33,6 +33,8 @@ ELECTRIC_HEADERS = [
     'ยืนยันพื้นที่ที่คิดค่าไฟ โดยใส่ 1 = มี, 0 = ไม่มี', 'ประเภทค่าใช้จ่าย',
     'ลำดับมิเตอร์EE_seq หากมี > 1เลข ให้ใส่เลขลำดับ เช่น 1, 2, 3…', 'เลขประจำเครื่องวัดไฟฟ้า',
     'กรอกระบบไฟฟ้า 2 ประเภท คือ ระบบไฟฟ้า 1 เฟส, ระบบไฟฟ้า 3 เฟส',
+    # แสดงให้ตรวจยอดเท่านั้น หน้านำเข้าไม่อ่าน (แก้ได้ที่ทะเบียนมิเตอร์) -- ห้ามมีคำที่เป็นคีย์ใน excel_import.COL_KEYS
+    'อัตรา CT (แสดงเท่านั้น)', 'ตัวคูณ CT (แสดงเท่านั้น)', 'ค่าสูญเสีย % (แสดงเท่านั้น)',
     'เลขที่อ่านครั้งหลัง', 'เลขที่อ่านครั้งก่อน', 'วันที่อ่านเลขมิเตอร์ไฟฟ้า', 'จำนวนเงินที่ต้องชำระ',
     'Document Date', 'Posting Date',
     'Document Type ส่วนพัฒนากายภาพ = DR, ส่วนพัฒนาความยั่งยืน = 61',
@@ -189,7 +191,7 @@ def _write_water_sheet(ws, rows):
             r['Status_contract_Desc'], 1, 'ค่าน้ำประปา', r['_seq'], r['Meter_no'],
             r['Contract_read_number_after'], r['Contract_read_number_before'],
             r['Contract_effective_date'], r['Contract_Installment_amt'],
-            None, None, services.doc_type_of(r.get('Owner_unit')), r['Contract_duedate'], None, None, None,
+            None, None, r.get('Rd_doc_type') or services.doc_type_of(r.get('Owner_unit')), r['Contract_duedate'], None, None, None,
         ])
 
 
@@ -204,9 +206,9 @@ def _write_electric_sheet(ws, rows):
             r['Contract_id'], r['Contract_code'], r['Contract_Location_seq'], r['Location_id'],
             r['Location_name'], r['Area_id'], r['Area_name'], r['SubArea_id'],
             r['Contract_area_desc'], r['Status_contract_Desc'], 1, 'ค่าไฟฟ้า', r['_seq'],
-            r['Meter_no'], r['Phase_type'], r['Contract_read_number_after'],
+            r['Meter_no'], r['Phase_type'], *services.ct_loss_columns(r), r['Contract_read_number_after'],
             r['Contract_read_number_before'], r['Contract_effective_date'],
-            r['Contract_Installment_amt'], None, None, services.doc_type_of(r.get('Owner_unit')),
+            r['Contract_Installment_amt'], None, None, r.get('Rd_doc_type') or services.doc_type_of(r.get('Owner_unit')),
             r['Contract_duedate'],
             None, None, None,
         ])

@@ -75,6 +75,9 @@ def fetch_contracts_for_download(meter_type_cd, billing_year_be, billing_month):
                 rd.Meter_id AS Reading_meter_id,
                 rd.Reading_before AS New_read_before,
                 rd.Reading_after AS New_read_after,
+                -- CT / ค่าสูญเสีย สำหรับคอลัมน์ตรวจยอดในไฟล์ค่าไฟ (billing.ct_loss_columns) ค่ารอบนั้นก่อน ค่าทะเบียนรอง
+                rd.Ct_multiplier AS Rd_ct_multiplier, rd.Loss_pct AS Rd_loss_pct, rd.Document_type AS Rd_doc_type,
+                m.Ct_flag, m.Ct_primary, m.Loss_pct,
                 -- เลขอ่านจากตารางงวดเดิม (fallback เมื่อไม่มีแถวในตารางใหม่)
                 dt.Contract_read_number_before,
                 dt.Contract_read_number_after,
