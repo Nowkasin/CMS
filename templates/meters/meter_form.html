@@ -416,6 +416,16 @@
        class="relative mx-4 max-h-[calc(100dvh-2rem)] w-full max-w-sm scale-90 overflow-y-auto rounded-2xl bg-white p-5 opacity-0 shadow-xl transition-all duration-200 sm:p-6">
     <h3 id="confirmTitle" class="text-base font-semibold text-gray-900">ปิดใช้งานมิเตอร์ {{ meter.Meter_no|default:meter_id }}?</h3>
     <p class="mt-1 text-sm text-gray-500">ทะเบียนและเลขอ่านเดิมยังอยู่ครบ เปิดใช้งานกลับได้ภายหลัง ค่าที่แก้ในหน้านี้จะถูกบันทึกไปพร้อมกัน</p>
+    {% if side.final_missing %}
+    <div class="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800" data-final-reading-warning>
+      <p>ยังไม่ได้บันทึกเลขอ่านรอบ {{ side.current_label }}{% if side.last_label %} (ล่าสุด {{ side.last_label }}){% endif %} ปิดแล้วจะเก็บเงินช่วงสุดท้ายไม่ได้</p>
+      {% if can_record_reading %}<a href="{% url 'edit_meter' meter.SubArea_id %}" class="mt-1 inline-block font-medium underline underline-offset-4">บันทึกเลขอ่านก่อน</a>{% endif %}
+      <label class="mt-2 flex items-start gap-2">
+        <input type="checkbox" name="confirm_no_final_reading" value="1" form="meterForm" id="confirmNoFinalReading" class="mt-0.5">
+        <span>ยืนยันว่าไม่มียอดต้องเก็บแล้ว</span>
+      </label>
+    </div>
+    {% endif %}
     <div class="mt-5 flex gap-3">
       <button type="button" id="confirmNo"
               class="flex-1 rounded-lg border border-gray-200 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50">ไม่ปิด</button>

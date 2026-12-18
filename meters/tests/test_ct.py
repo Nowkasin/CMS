@@ -314,6 +314,49 @@ class MeterFormTests(NoDbTestCase):
         self.assertIn('id="openDisableBtn"', body)
         self.assertIn('id="meterDirty"', body)
 
+    # ----- ปิดมิเตอร์ที่ยังไม่มีเลขอ่านรอบนี้ (ยอดช่วงสุดท้ายจะไม่ถูกตั้งหนี้) -----
+    DISABLE_POST = {'subarea_id': 'S1', 'meter_no': 'E1', 'use_or_not': '', 'ct_flag': '0',
+                    'owner_unit': 'PHY', 'loss_pct': ''}
+
+    def _current_history(self, after=18450):
+        import datetime
+        from meters.utils import current_year_be
+        return {5: {'last_after': after, 'last_period': (datetime.date.today().month, current_year_be()),
+                    'avg_units': None}}
+
+    def test_disable_without_current_reading_needs_confirm(self):
+        req = make_request('post', '/meters/5/edit/', dict(self.DISABLE_POST), dept='BOTH')
+        resp, saver = self.call(req)
+        saver.assert_not_called()
+        body = resp.content.decode()
+        self.assertIn('ยังไม่ได้บันทึกเลขอ่านรอบ', body)
+        self.assertIn('id="confirmNoFinalReading"', body)
+
+    def test_disable_with_confirm_saves(self):
+        req = make_request('post', '/meters/5/edit/',
+                           dict(self.DISABLE_POST, confirm_no_final_reading='1'), dept='BOTH')
+        resp, saver = self.call(req)
+        self.assertEqual(resp.status_code, 302)
+        self.assertEqual(saver.call_args.kwargs['use_or_not'], 0)
+
+    def test_disable_with_current_reading_needs_no_confirm(self):
+        self.HISTORY = self._current_history()
+        resp, saver = self.call(make_request('post', '/meters/5/edit/', dict(self.DISABLE_POST), dept='BOTH'))
+        self.assertEqual(resp.status_code, 302)
+        # เลขรอบนี้มีแต่เลขก่อน (ยังไม่จดเลขหลัง) = ยังถือว่าไม่มีเลขสุดท้าย
+        self.HISTORY = self._current_history(after=None)
+        resp, saver = self.call(make_request('post', '/meters/5/edit/', dict(self.DISABLE_POST), dept='BOTH'))
+        saver.assert_not_called()
+
+    def test_disable_not_blocked_when_history_fails(self):
+        resp, saver = self.call(make_request('post', '/meters/5/edit/', dict(self.DISABLE_POST), dept='BOTH'),
+                                area=RuntimeError('db'))
+        self.assertEqual(resp.status_code, 302)
+
+    def test_save_while_active_is_not_warned(self):
+        req = make_request('post', '/meters/5/edit/', dict(self.DISABLE_POST, use_or_not='on'), dept='BOTH')
+        self.assertEqual(self.call(req)[0].status_code, 302)
+
     def test_post_sustain_without_loss_gets_default_two_percent(self):
         req = make_request('post', '/meters/5/edit/', {
             'subarea_id': 'S1', 'meter_no': 'E1', 'use_or_not': 'on', 'ct_flag': '0',
