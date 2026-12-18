@@ -1,4 +1,4 @@
-﻿# meters/services/__init__.py
+# meters/services/__init__.py
 """
 Re-export ทุกฟังก์ชัน/ค่าคงที่จากโมดูลย่อย เพื่อให้โค้ดเดิมที่เรียก services.xxx()
 (เช่นใน views.py) ยังทำงานได้เหมือนเดิมทุกจุด โดยไม่ต้องแก้ import ที่อื่นเลย
@@ -67,6 +67,7 @@ from .billing import (
     DEFAULT_UNIT_PRICE,
     apply_reading_billing,
     compute_reading,
+    ct_loss_columns,
     fetch_reading_history,
     meter_billing_info,
     parse_ct_settings,
@@ -131,7 +132,7 @@ __all__ = [
     'MAX_METER_NO_LEN', 'MAX_METER_REMARK_LEN',
     'CT_SECONDARY', 'DEFAULT_UNIT_PRICE', 'apply_reading_billing',
     'compute_reading', 'fetch_reading_history', 'meter_billing_info', 'parse_ct_settings',
-    'parse_loss_settings', 'doc_type_of', 'owner_unit_of', 'OWNER_LABELS', 'OWNER_SUSTAIN', 'DEFAULT_LOSS_PCT',
+    'parse_loss_settings', 'ct_loss_columns', 'doc_type_of', 'owner_unit_of', 'OWNER_LABELS', 'OWNER_SUSTAIN', 'DEFAULT_LOSS_PCT',
     'unusual_reason',
     'build_subareas_workbook',
     'BLOCKED_CONTRACT_STATUSES',

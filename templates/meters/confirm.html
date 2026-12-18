@@ -27,22 +27,22 @@
     <div class="bg-white rounded-2xl border border-gray-200 shadow-sm p-8 mb-6">
 
       <div class="flex items-center gap-3 mb-1">
-        <span class="text-[11px] font-bold tracking-wide text-brand-600 bg-brand-50 px-2 py-0.5 rounded">STEP 03</span>
+        <span class="text-xs font-bold tracking-wide text-brand-600 bg-brand-50 px-2 py-0.5 rounded">STEP 03</span>
         <h2 class="text-lg font-bold text-gray-900">ตรวจสอบและยืนยันครั้งสุดท้ายก่อนบันทึกเข้าระบบ</h2>
       </div>
       <p class="text-sm text-gray-500 mb-6">ข้อมูลด้านล่างจะถูกเขียนลงฐานข้อมูลจริงทันทีที่กด "ยืนยันนำเข้าข้อมูล"</p>
 
       <div class="grid grid-cols-2 gap-4 mb-6">
         <div class="border border-gray-100 rounded-xl p-4">
-          <div class="text-xs text-gray-400 mb-1">ไฟล์</div>
+          <div class="text-xs text-gray-500 mb-1">ไฟล์</div>
           <div class="text-sm font-medium text-gray-800">{{ staged.filename|default:"—" }}</div>
         </div>
         <div class="border border-gray-100 rounded-xl p-4">
-          <div class="text-xs text-gray-400 mb-1">รอบบิล</div>
+          <div class="text-xs text-gray-500 mb-1">รอบบิล</div>
           <div class="text-sm font-medium text-gray-800">{{ staged.billing_period|default:"—" }}</div>
         </div>
         <div class="border border-gray-100 rounded-xl p-4">
-          <div class="text-xs text-gray-400 mb-1">รายการที่พร้อมนำเข้า</div>
+          <div class="text-xs text-gray-500 mb-1">รายการที่พร้อมนำเข้า</div>
           <div class="text-sm font-medium text-brand-600">{{ staged.summary.ok|default:0 }} รายการ</div>
         </div>
         <div class="bg-brand-500 rounded-xl p-4">
@@ -92,7 +92,7 @@
       <form method="post" id="confirmForm"
             data-confirm-submit
             data-confirm-title="ยืนยันนำเข้าข้อมูลเข้าระบบ"
-            data-confirm-message="ระบบจะบันทึกข้อมูลมิเตอร์จากไฟล์ลงฐานข้อมูลจริงทั้งหมด ย้อนกลับไม่ได้จากหน้านี้"
+            data-confirm-message="{% if demo %}โหมดสาธิต -- ใช้งานจริงหน้าต่างนี้จะเตือนว่าบันทึกลงฐานข้อมูลจริงและย้อนกลับไม่ได้ ครั้งนี้ไม่บันทึกอะไร{% else %}ระบบจะบันทึกข้อมูลมิเตอร์จากไฟล์ลงฐานข้อมูลจริงทั้งหมด ย้อนกลับไม่ได้จากหน้านี้{% endif %}"
             data-confirm-yes="ยืนยันนำเข้า">
         {% csrf_token %}
         <label class="flex items-start gap-2.5 text-sm text-gray-700 cursor-pointer mb-8">
@@ -114,7 +114,7 @@
             ย้อนกลับ
           </a>
           <button type="submit" id="btnConfirm" disabled
-                  class="inline-flex items-center gap-2 bg-gray-200 text-gray-400 text-sm font-semibold px-5 py-2.5 rounded-lg transition">
+                  class="inline-flex items-center gap-2 bg-gray-200 text-gray-500 text-sm font-semibold px-5 py-2.5 rounded-lg transition">
             ยืนยันนำเข้าข้อมูล
           </button>
         </div>

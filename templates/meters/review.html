@@ -27,7 +27,7 @@
     <div class="bg-white rounded-2xl border border-gray-200 shadow-sm p-8 mb-6">
 
       <div class="flex items-center gap-3 mb-1">
-        <span class="text-[11px] font-bold tracking-wide text-brand-600 bg-brand-50 px-2 py-0.5 rounded">STEP 02</span>
+        <span class="text-xs font-bold tracking-wide text-brand-600 bg-brand-50 px-2 py-0.5 rounded">STEP 02</span>
         <h2 class="text-lg font-bold text-gray-900">การตรวจสอบข้อมูลก่อนนำเข้า</h2>
       </div>
       <p class="text-sm text-gray-500 mb-4">
@@ -126,7 +126,7 @@
           </thead>
           <tbody class="divide-y divide-gray-100">
             {% for r in page_obj %}
-            <tr class="align-top {% if r.status == 'error' %}bg-red-50/60{% elif r.status == 'duplicate' %}bg-amber-50/50{% elif r.status == 'skip' %}text-gray-400{% endif %}">
+            <tr class="align-top {% if r.status == 'error' %}bg-red-50/60{% elif r.status == 'duplicate' %}bg-amber-50/50{% elif r.status == 'skip' %}text-gray-500{% endif %}">
               <td class="px-4 py-3">
                 {% if r.status == 'ok' %}
                   <span class="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700">
@@ -143,7 +143,7 @@
                   {% if r.amount_warning %}<div class="mt-1 text-xs font-medium leading-5 text-orange-700">{{ r.amount_warning }}</div>{% endif %}
                 {% elif r.status == 'skip' %}
                   <span class="inline-flex items-center rounded-full bg-gray-100 px-2 py-0.5 text-xs font-semibold text-gray-500">ข้าม</span>
-                  <div class="mt-1 text-xs leading-5 text-gray-400">{{ r.message }}</div>
+                  <div class="mt-1 text-xs leading-5 text-gray-500">{{ r.message }}</div>
                 {% else %}
                   <span class="inline-flex items-center gap-1 rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-700">
                     <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m0 3.75h.007" /></svg>
@@ -151,12 +151,12 @@
                   </span>
                   <div class="mt-1 text-xs font-medium leading-5 text-red-700">{{ r.message }}</div>
                 {% endif %}
-                <div class="mt-1 font-mono text-[11px] text-gray-400">แถวที่ {{ r.idx }}</div>
+                <div class="mt-1 font-mono text-xs text-gray-500">แถวที่ {{ r.idx }}</div>
               </td>
               <td class="px-4 py-3">
                 <div class="font-mono text-sm font-medium text-gray-800">{{ r.contract_code|default:"—" }}</div>
                 <div class="text-xs text-gray-600">{{ r.customer_name|default:"—" }}</div>
-                <div class="font-mono text-[11px] text-gray-400">
+                <div class="font-mono text-xs text-gray-500">
                   เลขที่สัญญา {{ r.contract_id|default:"—" }}{% if r.tax_id %} · {{ r.tax_id }}{% endif %}
                 </div>
               </td>
@@ -171,13 +171,13 @@
               </td>
               {# ใช้ is not None แทน |default เพราะเลข 0 เป็นค่าจริงที่ต้องแสดง และ session เก่าที่ไม่มีคีย์นี้จะขึ้น — #}
               <td class="px-4 py-3 text-right font-mono text-xs whitespace-nowrap">
-                {% if r.reading_before is not None %}{{ r.reading_before }}{% else %}<span class="text-gray-300">—</span>{% endif %}
+                {% if r.reading_before is not None %}{{ r.reading_before }}{% else %}<span class="text-gray-500">—</span>{% endif %}
                 <span class="text-gray-300" aria-hidden="true">→</span>
-                {% if r.reading_after is not None %}<span class="font-semibold text-gray-800">{{ r.reading_after }}</span>{% else %}<span class="text-gray-300">—</span>{% endif %}
+                {% if r.reading_after is not None %}<span class="font-semibold text-gray-800">{{ r.reading_after }}</span>{% else %}<span class="text-gray-500">—</span>{% endif %}
               </td>
             </tr>
             {% empty %}
-            <tr><td colspan="4" class="text-center text-gray-400 text-sm py-10">
+            <tr><td colspan="4" class="text-center text-gray-500 text-sm py-10">
               {% if status_filter == 'error' %}🎉 ไม่มีรายการที่มีปัญหา{% else %}ไม่พบข้อมูลที่ค้นหา{% endif %}
             </td></tr>
             {% endfor %}
@@ -200,7 +200,7 @@
       </div>
       {% endif %}
 
-      <div class="text-xs text-gray-400 mt-3">
+      <div class="text-xs text-gray-500 mt-3">
         รวม {{ total_filtered }} รายการ (พร้อมนำเข้า {{ staged.summary.ok }}
         {% if staged.summary.duplicate %}· มีในระบบแล้ว {{ staged.summary.duplicate }}{% endif %}
         · ข้าม {{ staged.summary.skip }} · ผิดพลาด {{ staged.summary.error }})
@@ -220,7 +220,7 @@
           ย้อนกลับ
         </a>
         {% if staged.summary.error > 0 %}
-          <span data-tour="next" class="inline-flex items-center gap-2 bg-gray-200 text-gray-400 text-sm font-semibold px-5 py-2.5 rounded-lg cursor-not-allowed">
+          <span data-tour="next" class="inline-flex items-center gap-2 bg-gray-200 text-gray-500 text-sm font-semibold px-5 py-2.5 rounded-lg cursor-not-allowed">
             ถัดไป (แก้ไขข้อผิดพลาดก่อน)
           </span>
         {% else %}

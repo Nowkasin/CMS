@@ -88,7 +88,7 @@
       const raw = readableValue(el);
       value.className = raw
         ? 'text-xs font-medium text-gray-900 text-right break-words'
-        : 'text-xs text-gray-400 text-right';
+        : 'text-xs text-gray-500 text-right';
       value.textContent = raw || '(ไม่ได้กรอก)';
 
       row.appendChild(label);
@@ -189,6 +189,7 @@
         // ดีกว่าปล่อยให้บันทึกไปเงียบๆ โดยไม่ถามอะไรเลย
         if (window.confirm(form.dataset.confirmMessage || 'ยืนยันการบันทึกข้อมูลหรือไม่?')) {
           form.dataset.confirmed = '1';
+          if (window.cmsBusy) window.cmsBusy(form, lastTrigger && form.contains(lastTrigger) ? lastTrigger : null);
           form.submit();
         }
         return;
@@ -215,6 +216,8 @@
 
     form.dataset.confirmed = '1';
     closeModal();
+    // ปุ่มที่กดขึ้น "กำลังบันทึก…" + แถบโหลด (ui.js) -- form.submit() ไม่ยิง event submit ให้ ui.js จับเอง
+    if (window.cmsBusy) window.cmsBusy(form, lastTrigger && form.contains(lastTrigger) ? lastTrigger : null);
     form.submit();
   });
 

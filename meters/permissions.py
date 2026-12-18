@@ -43,6 +43,7 @@ URL_PERMISSION_MAP = {
     'step3': 'excel_upload',
     'step4': 'excel_upload',
     'restart': 'excel_upload',
+    'upload_demo': 'excel_upload',
 
     'dashboard': 'dashboard_view',
     'dashboard_legacy': 'dashboard_view',

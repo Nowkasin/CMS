@@ -59,7 +59,8 @@ def _meter_side_info(meter):
     if not meter:
         return None
     info = {'contract_code': None, 'contract_no': None, 'customer_name': None,
-            'Area_name': None, 'last_after': None, 'last_label': None}
+            'Area_name': None, 'last_after': None, 'last_label': None,
+            'current_label': None, 'final_missing': False}
     try:
         area = services.fetch_subarea_meters(meter['SubArea_id']) or {}
         for key in ('contract_code', 'contract_no', 'customer_name', 'Area_name'):
@@ -73,6 +74,9 @@ def _meter_side_info(meter):
         last = past.get('last_period')
         info['last_after'] = past.get('last_after')
         info['last_label'] = f"{THAI_MONTHS[last[0] - 1]} {last[1]}" if last else None
+        # ปิดมิเตอร์ก่อนจดเลขรอบนี้ = เก็บเงินช่วงสุดท้ายไม่ได้ (ดาวน์โหลด/F22_3 ข้ามมิเตอร์ที่ปิดแล้ว)
+        info['current_label'] = f"{THAI_MONTHS[today.month - 1]} {current_year_be()}"
+        info['final_missing'] = last != (today.month, current_year_be()) or info['last_after'] is None
     except Exception:
         logger.exception('meter side info failed meter_id=%s', meter.get('Meter_id'))
         return None
@@ -108,6 +112,7 @@ def meter_form(request, meter_id=None):
     # ค่าการคิดเงินแก้ได้เฉพาะมิเตอร์ของหน่วยงานตัวเอง (5024 กายภาพ / 5025 ยั่งยืน) -- ช่องอื่นแก้ได้ตามเดิม
     owner_units = editable_owner_units(request.session)
     billing_locked = (owner_unit_of(meter.get('Owner_unit')) not in owner_units) if meter else not owner_units
+    side = _meter_side_info(meter)
 
     if request.method == 'POST':
         subarea_id = request.POST.get('subarea_id', '').strip()
@@ -168,6 +173,15 @@ def meter_form(request, meter_id=None):
                 f"เลขประจำเครื่องวัดถูกเว้นว่างไว้ ทั้งที่มิเตอร์ตัวนี้มีเลข '{meter['Meter_no']}' อยู่แล้ว "
                 f"-- ถ้าต้องการเปลี่ยนเลข ให้กรอกเลขใหม่ลงไป ถ้าต้องการเลิกใช้มิเตอร์ตัวนี้ "
                 f"ให้กด \"ปิดใช้งานมิเตอร์นี้\" แทน (ระบบไม่ Gen เลขใหม่ให้ตอนแก้ไข เว้นว่างแล้วเลขเดิมจะหายถาวร)"
+            )
+
+        # ปิดมิเตอร์ที่ยังไม่มีเลขอ่านรอบนี้ -- เตือนให้ติ๊กยืนยัน ไม่บล็อกถาวร (มิเตอร์ที่ไม่เคยใช้ปิดได้จริง)
+        # side เป็น None เมื่อดึงข้อมูลไม่ได้ -- ไม่ขวางการแก้ทะเบียน
+        if (meter_id and (meter or {}).get('UseOrNot') and not use_or_not and side and side['final_missing']
+                and request.POST.get('confirm_no_final_reading') != '1'):
+            errors.append(
+                f"ยังไม่ได้บันทึกเลขอ่านรอบ {side['current_label']} ของมิเตอร์นี้ ปิดใช้งานแล้วจะเก็บเงินช่วงสุดท้ายไม่ได้ "
+                f"-- บันทึกเลขอ่านก่อน หรือติ๊กยืนยันในกล่องปิดใช้งานถ้าไม่มียอดต้องเก็บ"
             )
 
         if not errors:
@@ -260,7 +274,7 @@ def meter_form(request, meter_id=None):
         'default_price_water': services.DEFAULT_UNIT_PRICE[9],
         'default_price_electric': services.DEFAULT_UNIT_PRICE[8],
         'errors': errors,
-        'side': _meter_side_info(meter),
+        'side': side,
         # ลิงก์ไปหน้าบันทึกเลขอ่านของพื้นที่นี้ -- แสดงเฉพาะคนที่มีสิทธิ์เมนูแดชบอร์ด
         'can_record_reading': bool((request.session.get('cms_permissions') or {}).get('dashboard_view')),
     }

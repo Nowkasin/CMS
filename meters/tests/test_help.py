@@ -74,6 +74,34 @@ class TourDefinitionTests(NoDbTestCase):
         missing = sorted(n for n in names if f'data-tour="{n}"' not in html)
         self.assertEqual(missing, [])
 
+    def test_upload_tour_stepper_has_four_direct_steps(self):
+        # ทัวร์หน้า step1 ชี้ขั้น 2–4 ด้วย [data-tour="stepper"] > :nth-child(n) -- ลูกตรงของกริดต้องเป็นขั้นละ 1 element
+        from html.parser import HTMLParser
+        from django.template.loader import render_to_string
+        from meters.views.steppage import STEP_LABELS
+        html = render_to_string('meters/stepper.html', {'step_labels': STEP_LABELS, 'current_step': 1})
+
+        class Children(HTMLParser):
+            depth = None
+            level = 0
+            count = 0
+
+            def handle_starttag(self, tag, attrs):
+                self.level += 1
+                if self.depth is not None and self.level == self.depth + 1:
+                    self.count += 1
+                if ('data-tour', 'stepper') in attrs:
+                    self.depth = self.level
+
+            def handle_endtag(self, tag):
+                if self.depth is not None and self.level == self.depth:
+                    self.depth = -99
+                self.level -= 1
+
+        parser = Children()
+        parser.feed(html)
+        self.assertEqual(parser.count, 4)
+
     def test_tour_pages_are_real_url_names(self):
         js = open(os.path.join(settings.BASE_DIR, 'static', 'meters', 'js', 'tour.js'), encoding='utf-8').read()
         block = js.split('var TOURS = {', 1)[1].split('\n  };', 1)[0]

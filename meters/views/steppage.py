@@ -64,7 +64,100 @@ def _previous_month():
     return last_month.month, last_month.year + 543
 
 
+# ---------------------------------------------------------------- โหมดสาธิต (ผู้ใช้ขอ 2026-12-17)
+# ทัวร์พาเดินหน้าขั้น 2–4 จริงด้วยข้อมูลตัวอย่าง ไม่ต้องมีไฟล์ Excel และไม่เขียนอะไรลงฐานข้อมูล
+# - เก็บในคีย์ session แยก (demo_staged / demo_committed) ไม่ทับไฟล์จริงที่ผู้ใช้อัปโหลดค้างไว้ใน staged
+# - ขั้น 3 ในโหมดนี้ไม่เรียก services.commit_staged_rows เด็ดขาด สร้างผลจำลองแทน (Test ใน test_upload_demo.py)
+# - เข้าโหมดด้วย POST upload_demo ออกเมื่อเปิดหน้า step1 / restart / อัปโหลดไฟล์จริง
+DEMO_FLAG = 'upload_demo'
+DEMO_KEYS = ('demo_staged', 'demo_committed')
+
+
+def _is_demo(request):
+    return bool(request.session.get(DEMO_FLAG))
+
+
+def _keys(request):
+    """คืน (คีย์ staged, คีย์ committed) ของโหมดปัจจุบัน"""
+    return DEMO_KEYS if _is_demo(request) else ('staged', 'committed')
+
+
+def _end_demo(session):
+    for key in (DEMO_FLAG,) + DEMO_KEYS:
+        session.pop(key, None)
+
+
+def _demo_row(idx, type_cd, subarea_id, subarea_name, contract_code, customer, meter_no,
+              before, after, status='ok', message='', amount_warning=None):
+    return {
+        'idx': idx, 'type_cd': type_cd, 'type_label': 'น้ำประปา' if type_cd == 9 else 'ไฟฟ้า',
+        'contract_year': None, 'customer_name': customer, 'tax_id': None,
+        'location_id': None, 'area_id': None, 'subarea_id': subarea_id, 'subarea_name': subarea_name,
+        'contract_id': None, 'contract_code': contract_code,
+        'meter_no': meter_no, 'meter_no_status': None, 'phase_type': None,
+        'reading_before': before, 'reading_after': after, 'read_date': None, 'amount': None,
+        'status': status, 'message': message, 'amount_warning': amount_warning,
+    }
+
+
+def _demo_staged():
+    """ข้อมูลตัวอย่างสมมุติ (ชื่อร้าน/รหัสขึ้นต้น DEMO ไม่ตรงกับข้อมูลจริง) ครบทุกสถานะที่ไปต่อได้"""
+    month_idx, year_be = _previous_month()
+    rows = [
+        _demo_row(1, 9, 'DEMO-A1', 'ร้านตัวอย่าง ก', 'DEMO-A1/2569', 'ร้านข้าวมันไก่ตัวอย่าง', None, 120, 138),
+        _demo_row(2, 8, 'DEMO-A1', 'ร้านตัวอย่าง ก', 'DEMO-A1/2569', 'ร้านข้าวมันไก่ตัวอย่าง', 'DEMO-E001', 4520, 4690),
+        _demo_row(3, 9, 'DEMO-B2', 'ร้านตัวอย่าง ข', 'DEMO-B2/2569', 'ร้านกาแฟตัวอย่าง', 'DEMO-W002', 88, 95,
+                  status='duplicate', message='มีมิเตอร์เลขนี้ในพื้นที่แล้ว -- จะอัปเดตเลขอ่านของมิเตอร์ตัวเดิม'),
+        _demo_row(4, 8, 'DEMO-B2', 'ร้านตัวอย่าง ข', 'DEMO-B2/2569', 'ร้านกาแฟตัวอย่าง', 'DEMO-E002', 1200, 1385,
+                  amount_warning='ยอดในไฟล์ 1,200.00 บาท ไม่ตรงกับที่ระบบคิด 1,110.00 บาท -- นำเข้าได้ แต่บันทึกตามยอดของระบบ'),
+        _demo_row(5, 9, 'DEMO-C3', 'พื้นที่ตัวอย่าง ค', None, None, None, None, None,
+                  status='skip', message='พื้นที่ไม่คิดค่าน้ำ-ค่าไฟในรอบนี้'),
+    ]
+    statuses = [r['status'] for r in rows]
+    return {
+        'filename': 'ตัวอย่าง-ค่าน้ำค่าไฟ.xlsx',
+        'billing_period': f"{THAI_MONTHS[month_idx - 1]} {year_be}",
+        'billing_month': month_idx,
+        'billing_year_be': year_be,
+        'rows': rows,
+        'summary': {
+            'total': len(rows),
+            'ok': statuses.count('ok'), 'duplicate': statuses.count('duplicate'),
+            'skip': statuses.count('skip'), 'error': statuses.count('error'),
+            'amount_mismatch': sum(1 for r in rows if r.get('amount_warning')),
+        },
+    }
+
+
+def _demo_commit_result(staged):
+    """ผลจำลองของขั้น 3 รูปแบบเดียวกับ commit_staged_rows -- ไม่แตะฐานข้อมูล"""
+    rows, stats = [], {'meter_ok': 0, 'meter_reused': 0, 'reading_ok': 0, 'skipped': 0, 'errors': 0}
+    for r in staged['rows']:
+        row = dict(r)
+        if r['status'] == 'skip':
+            row['final_status'] = 'skip'
+            stats['skipped'] += 1
+        else:
+            row['final_status'] = 'success'
+            stats['meter_ok'] += 1
+            stats['meter_reused'] += r['status'] == 'duplicate'
+            stats['reading_ok'] += r.get('reading_after') is not None
+        rows.append(row)
+    return {'logs': [('skip', 'โหมดสาธิต -- ไม่ได้บันทึกข้อมูลลงระบบ')], 'stats': stats, 'rows': rows}
+
+
+def upload_demo(request):
+    """เริ่มโหมดสาธิตการนำเข้า (POST + CSRF เพราะเปลี่ยน session) แล้วพาไปหน้าตรวจสอบ"""
+    if request.method != 'POST':
+        return redirect('step1')
+    _end_demo(request.session)
+    request.session[DEMO_FLAG] = True
+    request.session['demo_staged'] = _demo_staged()
+    return redirect('step2')
+
+
 def step1_upload(request):
+    _end_demo(request.session)   # กลับมาหน้าแรกหรืออัปโหลดไฟล์จริง = ออกจากโหมดสาธิต
     prev_month_idx, prev_year_be = _previous_month()
     context = {
         'form': ExcelUploadForm(),
@@ -138,7 +231,8 @@ def step1_upload(request):
 
 
 def step2_review(request):
-    staged = request.session.get('staged')
+    staged_key, _committed_key = _keys(request)
+    staged = request.session.get(staged_key)
     if not staged:
         return redirect('step1')
 
@@ -190,12 +284,14 @@ def step2_review(request):
         'search': q, 'active_filter': type_filter,
         'status_filter': status_filter, 'status_tabs': status_tabs,
         'total_filtered': len(filtered),
+        'demo': _is_demo(request),
     }
     return render(request, 'meters/review.html', context)
 
 
 def step3_confirm(request):
-    staged = request.session.get('staged')
+    staged_key, committed_key = _keys(request)
+    staged = request.session.get(staged_key)
     if not staged:
         return redirect('step1')
 
@@ -203,6 +299,16 @@ def step3_confirm(request):
     if request.method == 'POST':
         if request.POST.get('confirm') != 'on':
             error = 'กรุณายืนยันว่าตรวจสอบข้อมูลถูกต้องและครบถ้วนแล้วก่อนบันทึก'
+        elif _is_demo(request):
+            # โหมดสาธิต: ห้ามเรียก commit_staged_rows -- ผลจำลอง ไม่แตะฐานข้อมูลและไม่ลง activity log
+            request.session['demo_committed'] = {
+                'filename': staged['filename'],
+                'billing_period': staged['billing_period'],
+                **_demo_commit_result(staged),
+            }
+            request.session.pop('demo_staged', None)
+            request.session.modified = True
+            return redirect('step4')
         else:
             # commit_staged_rows ทำ rollback ให้แล้วถ้าพัง แต่เดิมไม่มีใครรับ exception
             # ผู้ใช้จึงเห็นหน้า 500 -- ข้อมูล staged ยังอยู่ใน session (ดี) แต่ไม่มี
@@ -247,17 +353,19 @@ def step3_confirm(request):
 
     context = {
         'current_step': 3, 'step_labels': STEP_LABELS,
-        'staged': staged, 'error': error,
+        'staged': staged, 'error': error, 'demo': _is_demo(request),
     }
     return render(request, 'meters/confirm.html', context)
 
 
 def step4_done(request):
-    committed = request.session.get('committed')
+    _staged_key, committed_key = _keys(request)
+    committed = request.session.get(committed_key)
     if not committed:
         return redirect('step1')
 
-    context = {'current_step': 4, 'step_labels': STEP_LABELS, 'committed': committed}
+    context = {'current_step': 4, 'step_labels': STEP_LABELS, 'committed': committed,
+               'demo': _is_demo(request)}
     return render(request, 'meters/done.html', context)
 
 
@@ -265,6 +373,10 @@ def restart(request):
     # ล้างข้อมูลที่ค้างอยู่เฉพาะ POST (ปุ่มในหน้า wizard ส่ง form="restartForm" พร้อม CSRF)
     # GET เฉยๆ ไม่ล้าง -- กันลิงก์/การ prefetch ของเบราว์เซอร์ทิ้งงานที่ผู้ใช้ทำค้างไว้
     if request.method != 'POST':
+        return redirect('step1')
+    if _is_demo(request):
+        # ออกจากโหมดสาธิตอย่างเดียว ไฟล์จริงที่อัปโหลดค้างไว้ (staged) ยังอยู่
+        _end_demo(request.session)
         return redirect('step1')
     request.session.pop('staged', None)
     request.session.pop('committed', None)

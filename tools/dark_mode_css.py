@@ -56,9 +56,11 @@ STATE = {
     'aria-pressed': '[aria-pressed="true"]', 'group-hover': '',
     # ปุ่มสลับแบบ radio (หน่วยงาน / CT ในฟอร์มมิเตอร์) -- เดิมไม่แปลง ช่องที่เลือกพื้นขาวตัวอักษรขาว มองไม่เห็น
     'has-[:checked]': ':has(:checked)',
+    # ตัวหนาในขั้นตอนคู่มือ (help.html: [&_b]:text-gray-900) -- เดิมไม่แปลง คำที่เน้นเป็นสีดำบนพื้นมืด มองไม่เห็น
+    '[&_b]': ' b',
 }
 CLASS = re.compile(
-    r'(?<![\w\-\[/])((?:has-\[:checked\]:|[a-z\-]+:)?(bg|text|border|ring|divide|from|to)-'
+    r'(?<![\w\-\[/])((?:has-\[:checked\]:|\[&_b\]:|[a-z\-]+:)?(bg|text|border|ring|divide|from|to)-'
     r'(white|(' + '|'.join(list(HUE) + list(NEUTRAL)) + r')-(\d{2,3}))(?:/(\d{1,3}))?)(?![\w\-\]])'
 )
 
@@ -104,7 +106,7 @@ def value(kind, hue, shade, alpha):
 
 
 def escape(cls):
-    return re.sub(r'([:/\[\]#.])', r'\\\1', cls)
+    return re.sub(r'([:/\[\]#.&])', r'\\\1', cls)
 
 
 def rules_for(classes):

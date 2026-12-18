@@ -98,7 +98,7 @@ class ApplyBillingTests(NoDbTestCase):
     def test_updates_reading_from_meter_ct(self):
         def handler(sql, params):
             if 'SELECT rd.Reading_before' in sql:
-                return (12450, 12512, None, 8, True, 800, None, None)
+                return (12450, 12512, None, 8, True, 800, None, None, None)
             return None
         _, cursor = fake_connection(handler)
         result = billing.apply_reading_billing(cursor, 77)
@@ -106,11 +106,13 @@ class ApplyBillingTests(NoDbTestCase):
         sql, params = cursor.executed[1]
         self.assertIn('UPDATE dbo.Contract_meter_reading_tr', sql)
         self.assertIn('Contract_fi_doc IS NULL', sql)
+        # Owner_unit ว่าง = กายภาพ -> DR
         self.assertEqual(params, (62, Decimal('160.00'), Decimal('9920.00'), Decimal('6.00'),
-                                  Decimal('59520.00'), Decimal('0.00'), Decimal('0.00'), 77))
+                                  Decimal('59520.00'), Decimal('0.00'), Decimal('0.00'), 'DR', 77))
+        self.assertEqual(result['doc_type'], 'DR')
 
     def test_posted_row_is_not_recalculated(self):
-        _, cursor = fake_connection(lambda sql, params: (1, 2, '2100000001', 8, True, 800, None, Decimal('2')))
+        _, cursor = fake_connection(lambda sql, params: (1, 2, '2100000001', 8, True, 800, None, Decimal('2'), 'SUS'))
         self.assertIsNone(billing.apply_reading_billing(cursor, 77))
         self.assertEqual(len(cursor.executed), 1)
 
@@ -119,7 +121,7 @@ class ApplyBillingTests(NoDbTestCase):
             if 'sp_Contract_Meter_Reading_Save' in sql:
                 return (77,)
             if 'SELECT rd.Reading_before' in sql:
-                return (100, 150, None, 9, False, None, None, None)
+                return (100, 150, None, 9, False, None, None, None, None)
             return None
         conn, cursor = fake_connection(handler)
         with mock.patch.object(meter_service, 'get_db_connection', return_value=conn):
@@ -136,7 +138,7 @@ class ApplyBillingTests(NoDbTestCase):
                     raise RuntimeError('db')
                 return (77,)
             if 'SELECT rd.Reading_before' in sql:
-                return (100, 150, None, 8, False, None, None, Decimal('2'))
+                return (100, 150, None, 8, False, None, None, Decimal('2'), 'SUS')
             return None
         return handler
 
@@ -232,14 +234,14 @@ class LossTests(NoDbTestCase):
     def test_apply_snapshots_loss(self):
         def handler(sql, params):
             if 'SELECT rd.Reading_before' in sql:
-                return (1176, 1290, None, 8, True, 250, Decimal('10'), Decimal('2'))
+                return (1176, 1290, None, 8, True, 250, Decimal('10'), Decimal('2'), 'SUS')
             return None
         _, cursor = fake_connection(handler)
         result = billing.apply_reading_billing(cursor, 9)
         self.assertEqual(result['units'], Decimal('5814.00'))
         sql, params = cursor.executed[1]
-        self.assertIn('Loss_pct = ?, Loss_units = ?', sql)
-        self.assertEqual(params[-3:], (Decimal('2.00'), Decimal('2.28'), 9))
+        self.assertIn('Loss_pct = ?, Loss_units = ?, Document_type = ?', sql)
+        self.assertEqual(params[-4:], (Decimal('2.00'), Decimal('2.28'), '61', 9))
 
     def test_water_meter_never_gets_loss(self):
         self.assertEqual(billing.effective_loss_pct(9, Decimal('2')), Decimal('0.00'))
@@ -311,6 +313,49 @@ class MeterFormTests(NoDbTestCase):
         self.assertIn('<div id="subareaPicker" class="hidden">', body)
         self.assertIn('id="openDisableBtn"', body)
         self.assertIn('id="meterDirty"', body)
+
+    # ----- ปิดมิเตอร์ที่ยังไม่มีเลขอ่านรอบนี้ (ยอดช่วงสุดท้ายจะไม่ถูกตั้งหนี้) -----
+    DISABLE_POST = {'subarea_id': 'S1', 'meter_no': 'E1', 'use_or_not': '', 'ct_flag': '0',
+                    'owner_unit': 'PHY', 'loss_pct': ''}
+
+    def _current_history(self, after=18450):
+        import datetime
+        from meters.utils import current_year_be
+        return {5: {'last_after': after, 'last_period': (datetime.date.today().month, current_year_be()),
+                    'avg_units': None}}
+
+    def test_disable_without_current_reading_needs_confirm(self):
+        req = make_request('post', '/meters/5/edit/', dict(self.DISABLE_POST), dept='BOTH')
+        resp, saver = self.call(req)
+        saver.assert_not_called()
+        body = resp.content.decode()
+        self.assertIn('ยังไม่ได้บันทึกเลขอ่านรอบ', body)
+        self.assertIn('id="confirmNoFinalReading"', body)
+
+    def test_disable_with_confirm_saves(self):
+        req = make_request('post', '/meters/5/edit/',
+                           dict(self.DISABLE_POST, confirm_no_final_reading='1'), dept='BOTH')
+        resp, saver = self.call(req)
+        self.assertEqual(resp.status_code, 302)
+        self.assertEqual(saver.call_args.kwargs['use_or_not'], 0)
+
+    def test_disable_with_current_reading_needs_no_confirm(self):
+        self.HISTORY = self._current_history()
+        resp, saver = self.call(make_request('post', '/meters/5/edit/', dict(self.DISABLE_POST), dept='BOTH'))
+        self.assertEqual(resp.status_code, 302)
+        # เลขรอบนี้มีแต่เลขก่อน (ยังไม่จดเลขหลัง) = ยังถือว่าไม่มีเลขสุดท้าย
+        self.HISTORY = self._current_history(after=None)
+        resp, saver = self.call(make_request('post', '/meters/5/edit/', dict(self.DISABLE_POST), dept='BOTH'))
+        saver.assert_not_called()
+
+    def test_disable_not_blocked_when_history_fails(self):
+        resp, saver = self.call(make_request('post', '/meters/5/edit/', dict(self.DISABLE_POST), dept='BOTH'),
+                                area=RuntimeError('db'))
+        self.assertEqual(resp.status_code, 302)
+
+    def test_save_while_active_is_not_warned(self):
+        req = make_request('post', '/meters/5/edit/', dict(self.DISABLE_POST, use_or_not='on'), dept='BOTH')
+        self.assertEqual(self.call(req)[0].status_code, 302)
 
     def test_post_sustain_without_loss_gets_default_two_percent(self):
         req = make_request('post', '/meters/5/edit/', {
@@ -500,6 +545,19 @@ class EditMeterReadingTests(NoDbTestCase):
         self.assertIn('ดึงจากเลขหลังรอบ ตุลาคม 2569', body)
         self.assertIn('CT 800/5 ×160', body)
         self.assertIn('data-multiplier="160.00"', body)
+
+    def test_reading_with_letters_is_rejected_and_not_saved(self):
+        # หน้าเว็บกรองให้เหลือแต่ตัวเลขแล้ว (edit_meter.js) แต่ server ต้องปฏิเสธเองด้วย เผื่อ JavaScript ไม่ทำงาน
+        for bad in ('12a12', '12,5x', '1.5'):
+            with self.subTest(bad=bad):
+                resp, _save_meters, save_reading = self.call(self.post(electric_reading_after=bad))
+                self.assertEqual(resp.status_code, 200)
+                save_reading.assert_not_called()
+                self.assertIn('เลขอ่านหลัง (ไฟ)', resp.content.decode())
+
+    def test_reading_inputs_ask_for_numeric_keyboard(self):
+        body = self.call(make_request('get', '/dashboard/edit/S1/?year=2569&month=11'))[0].content.decode()
+        self.assertIn('inputmode="numeric" pattern="[0-9]*" autocomplete="off"\n             id="electricReadingAfter"', body)
 
     def test_get_layout_keeps_form_contract(self):
         body = self.call(make_request('get', '/dashboard/edit/S1/?year=2569&month=11'))[0].content.decode()

@@ -62,6 +62,10 @@
   }
 </style>
 
+<style>
+  /* ระหว่างเปิดลิ้นชักเมนู (body.drawer-open ตั้งโดยสคริปต์ท้ายไฟล์) ซ่อนกล่องชวนทัวร์ของ tour.js ที่ลอยมุมซ้ายล่างทับเมนู */
+  body.drawer-open [data-tour-offer] { display: none; }
+</style>
 {% block extra_css %}{% endblock %}
 {% comment %}
 Tailwind สร้างเป็นไฟล์ในโปรเจกต์ (tools\build_css.ps1) ไม่โหลด CDN -- ค่าสี brand อยู่ที่ tailwind.config.js
@@ -80,8 +84,8 @@ Tailwind สร้างเป็นไฟล์ในโปรเจกต์ (
   <aside id="sidebarPanel"
          class="fixed inset-y-0 left-0 z-50 w-72 max-w-[85vw] -translate-x-full invisible overflow-y-auto border-r border-gray-200 bg-white shadow-xl transition-[transform,visibility,width] duration-200
                 lg:visible lg:sticky lg:bottom-auto lg:left-auto lg:top-16 lg:z-auto lg:h-[calc(100vh-64px)] lg:w-64 lg:max-w-none lg:flex lg:flex-col lg:translate-x-0 lg:overflow-hidden lg:shadow-none lg:shrink-0">
-    <div class="flex items-center justify-between border-b border-gray-100 px-4 py-3 lg:hidden">
-      <span class="text-sm font-semibold text-gray-900">เมนู</span>
+    <div class="flex items-center justify-between gap-2 border-b border-gray-100 px-4 py-3 lg:hidden">
+      {% include "meters/partials/drawer_user.html" %}
       <button type="button" id="sidebarClose"
               class="flex h-9 w-9 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100"
               aria-label="ปิดเมนู">
@@ -100,10 +104,11 @@ Tailwind สร้างเป็นไฟล์ในโปรเจกต์ (
         <span data-sidebar-label>ย่อเมนู</span>
       </button>
     </div>
+    {% include "meters/partials/drawer_actions.html" %}
     {# footer เล็กท้ายแถบเมนูแทนแถบเต็มความกว้าง ไม่กินพื้นที่ตาราง/หน้าพิมพ์ -- ซ่อนตอนย่อเมนู (CSS ด้านบน) #}
     {# จอ lg อยู่กลุ่มเดียวกับปุ่มย่อเมนู (ไม่มีเส้นคั่นซ้อน) px-7 = p-3 + px-4 ของปุ่ม ให้ชิดซ้ายแนวเดียวกับลูกศร « #}
     {# มือถือไม่มีปุ่มนั้นจึงมีเส้นคั่นเอง #}
-    <footer id="sidebarFooter" class="border-t border-gray-100 px-7 py-3 text-[11px] leading-4 text-gray-400 lg:border-t-0 lg:pt-0">
+    <footer id="sidebarFooter" class="border-t border-gray-100 px-7 py-3 text-xs leading-4 text-gray-500 lg:border-t-0 lg:pt-0">
       <p>&copy; {% now "Y" %} | SWU | CMS</p>
       <p>Powered by
         <a href="https://erp.op.swu.ac.th" target="_blank" rel="noopener noreferrer"
@@ -112,7 +117,7 @@ Tailwind สร้างเป็นไฟล์ในโปรเจกต์ (
     </footer>
   </aside>
   <main class="min-w-0 flex-1">
-    <div class="wrap px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8">
+    <div class="wrap px-4 py-5 sm:px-6 sm:py-6 lg:px-8 lg:py-8">
       {% include "meters/partials/maintenance_banner.html" %}
       {% include "meters/partials/maintenance_announce.html" %}
       {% include "meters/partials/view_as_banner.html" %}
@@ -184,6 +189,7 @@ Tailwind สร้างเป็นไฟล์ในโปรเจกต์ (
 
 <script src="{% static 'meters/js/confirm_submit.js' %}" defer></script>
 <script src="{% static 'meters/js/custom_select.js' %}" defer></script>
+<script src="{% static 'meters/js/loader_mascot.js' %}" defer></script>
 <script src="{% static 'meters/js/ui.js' %}" defer></script>
 <script src="{% static 'meters/js/tour.js' %}" defer></script>
 <script src="{% static 'meters/js/sidebar.js' %}" defer></script>
@@ -203,6 +209,7 @@ Tailwind สร้างเป็นไฟล์ในโปรเจกต์ (
       panel.classList.toggle('invisible', !open);
       backdrop.classList.toggle('hidden', !open);
       document.body.classList.toggle('overflow-hidden', open);
+      document.body.classList.toggle('drawer-open', open);
       openBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
     }
 

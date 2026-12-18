@@ -47,6 +47,7 @@ logger = logging.getLogger(__name__)
 EXCLUDE = frozenset({
     'login', 'logout',
     'step1', 'step2', 'step3', 'step4', 'restart',
+    'upload_demo',   # โหมดสาธิตการนำเข้า -- แค่ใส่ข้อมูลตัวอย่างใน session ไม่ใช่การกระทำจริง
     'termination_detail', 'termination_toggle', 'termination_toggle_all',
     'termination_delete', 'termination_close_meters',
 })

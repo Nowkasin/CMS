@@ -46,7 +46,7 @@
             <span class="text-amber-500">{% include "meters/partials/meter_type_icon.html" with water=False cls="h-4 w-4" %}</span>
             <span class="break-words">{{ p.Phase_type }}</span>
           </div>
-          <div class="mt-0.5 font-mono text-xs text-gray-400">รหัส {{ p.Phase_id }}</div>
+          <div class="mt-0.5 font-mono text-xs text-gray-500">รหัส {{ p.Phase_id }}</div>
         </div>
         <a href="{% url 'phase_edit' p.Phase_id %}"
            aria-label="แก้ไขระบบไฟฟ้า {{ p.Phase_type }}" title="แก้ไข"
@@ -68,36 +68,36 @@
         {% if p.meters_using %}
           <span class="inline-flex items-center rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-700">{{ p.meters_using }} มิเตอร์</span>
         {% else %}
-          <span class="inline-flex items-center rounded-full bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-400">ยังไม่มีมิเตอร์</span>
+          <span class="inline-flex items-center rounded-full bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-500">ยังไม่มีมิเตอร์</span>
         {% endif %}
       </div>
 
       <div class="text-sm text-gray-600">
-        <div class="text-xs text-gray-400">คำบรรยาย</div>
+        <div class="text-xs text-gray-500">คำบรรยาย</div>
         <div class="mt-0.5 break-words">{{ p.Phase_desc|default:"—" }}</div>
       </div>
 
       <dl class="grid grid-cols-2 gap-x-4 gap-y-2 border-t border-gray-100 pt-3 text-xs">
         <div>
-          <dt class="text-gray-400">ผู้บันทึก</dt>
+          <dt class="text-gray-500">ผู้บันทึก</dt>
           <dd class="mt-0.5 text-gray-600 break-words">{{ p.UserEntry|default:"—" }}</dd>
         </div>
         <div>
-          <dt class="text-gray-400">วันที่บันทึก</dt>
+          <dt class="text-gray-500">วันที่บันทึก</dt>
           <dd class="mt-0.5 text-gray-600">{{ p.DateEntry|date:"d/m/Y H:i"|default:"—" }}</dd>
         </div>
         <div>
-          <dt class="text-gray-400">ผู้แก้ไข</dt>
+          <dt class="text-gray-500">ผู้แก้ไข</dt>
           <dd class="mt-0.5 text-gray-600 break-words">{{ p.UserUpdate|default:"—" }}</dd>
         </div>
         <div>
-          <dt class="text-gray-400">วันที่แก้ไข</dt>
+          <dt class="text-gray-500">วันที่แก้ไข</dt>
           <dd class="mt-0.5 text-gray-600">{{ p.DateUpdate|date:"d/m/Y H:i"|default:"—" }}</dd>
         </div>
       </dl>
     </article>
     {% empty %}
-    <div class="rounded-xl border border-gray-200 bg-white px-4 py-10 text-center text-sm text-gray-400 shadow-sm">ไม่พบรายการระบบไฟฟ้า</div>
+    <div class="rounded-xl border border-gray-200 bg-white px-4 py-10 text-center text-sm text-gray-500 shadow-sm">ไม่พบรายการระบบไฟฟ้า</div>
     {% endfor %}
   </div>
 
@@ -121,7 +121,7 @@
       <tbody class="divide-y divide-gray-50">
         {% for p in phases %}
         <tr class="group hover:bg-gray-50">
-          <td class="px-4 py-2.5 text-gray-400 font-mono text-xs">{{ p.Phase_id }}</td>
+          <td class="px-4 py-2.5 text-gray-500 font-mono text-xs">{{ p.Phase_id }}</td>
           <td class="px-4 py-2.5 font-medium text-gray-800">{{ p.Phase_type }}</td>
           <td class="px-4 py-2.5 text-gray-600">{{ p.Phase_desc|default:"—" }}</td>
           <td class="px-4 py-2.5">
@@ -135,7 +135,7 @@
             {% if p.meters_using %}
               {{ p.meters_using }} มิเตอร์
             {% else %}
-              <span class="text-gray-400">ยังไม่มี</span>
+              <span class="text-gray-500">ยังไม่มี</span>
             {% endif %}
           </td>
           <td class="px-4 py-2.5 text-gray-500 text-xs">{{ p.UserEntry|default:"—" }}</td>
@@ -154,7 +154,7 @@
           </td>
         </tr>
         {% empty %}
-        <tr><td colspan="10" class="px-4 py-8 text-center text-gray-400">ไม่พบรายการระบบไฟฟ้า</td></tr>
+        <tr><td colspan="10" class="px-4 py-8 text-center text-gray-500">ไม่พบรายการระบบไฟฟ้า</td></tr>
         {% endfor %}
       </tbody>
     </table>
