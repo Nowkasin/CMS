@@ -9,7 +9,7 @@
 {% load cms_text %}
 <nav class="relative flex flex-col gap-1.5 p-3 lg:min-h-0 lg:flex-1 lg:gap-1 lg:overflow-y-auto lg:p-4" aria-label="เมนูหลัก" data-tour="sidebar">
   {% with permissions=cms_effective_permissions url_name=request.resolver_match.url_name %}
-  {% with item="flex items-center gap-3 rounded-lg px-4 py-3 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 lg:py-2.5" active="bg-brand-500 text-white shadow-sm" idle="text-gray-600 hover:bg-brand-50 hover:text-brand-700" heading="px-4 pb-1 pt-4 text-[11px] font-semibold uppercase tracking-wider text-gray-500 first:pt-1" %}
+  {% with item="flex items-center gap-3 rounded-lg px-4 py-3 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 lg:py-2.5" active="bg-brand-500 text-white shadow-sm" idle="text-gray-600 hover:bg-brand-50 hover:text-brand-700" heading="px-4 pb-1 pt-4 text-xs font-semibold uppercase tracking-wider text-gray-500 first:pt-1" %}
 
   {% if permissions.dashboard_view or permissions.space_dashboard_view %}
   <div class="flex flex-col gap-1.5 pt-3 first:pt-0 lg:gap-1" data-tour="menu-overview">

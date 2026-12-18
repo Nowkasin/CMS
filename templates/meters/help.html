@@ -274,7 +274,7 @@
   <section id="{{ s.key }}" class="scroll-mt-24 overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm" aria-labelledby="{{ s.key }}-title">
     <div class="grid gap-0 {% if s.demo %}xl:grid-cols-[minmax(0,1fr)_minmax(0,420px)]{% endif %}">
       <div class="p-5 sm:p-7">
-        <span class="text-[11px] font-bold tracking-wide text-brand-600">หัวข้อที่ {{ forloop.counter }}</span>
+        <span class="text-xs font-bold tracking-wide text-brand-600">หัวข้อที่ {{ forloop.counter }}</span>
         <h2 id="{{ s.key }}-title" class="mt-1 text-lg font-bold text-gray-900">{{ s.title }}</h2>
         <p class="mt-1 text-sm text-gray-500">{{ s.summary }}</p>
         <ol class="mt-4 space-y-3">

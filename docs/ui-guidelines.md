@@ -9,7 +9,7 @@
 สิ่งที่ใช้อยู่:
 
 - หน้าภายใน extends [base.html](../templates/meters/base.html)
-- Top Nav: [top_nav.html](../templates/meters/partials/top_nav.html) แสดงแบรนด์ ชื่อบัญชี ปุ่ม Logout และข้อมูลสภาพแวดล้อม/บทบาท/โหมดจำลองตาม Context บนมือถือ (< sm) ชื่อ บทบาท เมนูผู้ดูแล โหมดสี และ Logout ย้ายไปหัว/ท้ายลิ้นชักเมนู (drawer_user.html, drawer_actions.html ท้ายลิ้นชักติดล่างจอ)
+- Top Nav: [top_nav.html](../templates/meters/partials/top_nav.html) แสดงแบรนด์ ชื่อบัญชี ปุ่ม Logout และข้อมูลสภาพแวดล้อม/บทบาท/โหมดจำลองตาม Context บนมือถือ (< sm) ชื่อ บทบาท เมนูผู้ดูแล โหมดสี และ Logout ย้ายไปหัว/ท้ายลิ้นชักเมนู (drawer_user.html, drawer_actions.html ท้ายลิ้นชักติดล่างจอ) หัวลิ้นชักแสดงหน่วยงานของเจ้าหน้าที่ (`cms_unit_label` ผู้ดูแลไม่แสดง)
 - Sidebar: [sidebar.html](../templates/meters/partials/sidebar.html) กรองตามสิทธิ์ และใช้ aria-current="page" กับลิงก์ที่เลือก
 - แดชบอร์ดเป็นเมนูแม่ มี “ข้อมูลมิเตอร์” และ “ภาพรวมพื้นที่เช่า” แยกสิทธิ์กัน
 - แสดงเมนูลูกเมื่อมี dashboard_group และสิทธิ์ลูกนั้นพร้อมกัน; มีแม่อย่างเดียวไม่แสดงกลุ่มว่าง มีลูกอย่างเดียวไม่แสดงเมนูและเข้า URL ไม่ได้

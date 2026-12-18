@@ -88,7 +88,7 @@
               <td class="px-4 py-2.5 font-mono text-xs">{{ r.contract_code|default:"—" }}</td>
               <td class="px-4 py-2.5 font-mono text-xs">{{ r.subarea_id }}</td>
               <td class="px-4 py-2.5">
-                <span class="text-xs font-semibold px-2 py-0.5 rounded-full {% if r.type_cd == 9 %}bg-cyan-50 text-cyan-600{% else %}bg-amber-50 text-amber-600{% endif %}">
+                <span class="text-xs font-semibold px-2 py-0.5 rounded-full {% if r.type_cd == 9 %}bg-sky-50 text-sky-700{% else %}bg-amber-50 text-amber-700{% endif %}">
                   {{ r.type_label }}
                 </span>
               </td>
@@ -100,9 +100,9 @@
                   <span class="text-xs font-semibold px-2 py-0.5 rounded-full bg-gray-100 text-gray-500">ข้าม</span>
                 {% else %}
                   <div>
-                    <span class="text-xs font-semibold px-2 py-0.5 rounded-full bg-red-50 text-red-500">ผิดพลาด</span>
+                    <span class="text-xs font-semibold px-2 py-0.5 rounded-full bg-red-50 text-red-700">ผิดพลาด</span>
                     {% if r.message %}
-                      <div class="text-xs text-red-400 mt-1">{{ r.message }}</div>
+                      <div class="text-xs text-red-700 mt-1">{{ r.message }}</div>
                     {% endif %}
                   </div>
                 {% endif %}

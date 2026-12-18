@@ -27,7 +27,7 @@
     <div class="bg-white rounded-2xl border border-gray-200 shadow-sm p-8 mb-6">
 
       <div class="flex items-center gap-3 mb-1">
-        <span class="text-[11px] font-bold tracking-wide text-brand-600 bg-brand-50 px-2 py-0.5 rounded">STEP 02</span>
+        <span class="text-xs font-bold tracking-wide text-brand-600 bg-brand-50 px-2 py-0.5 rounded">STEP 02</span>
         <h2 class="text-lg font-bold text-gray-900">การตรวจสอบข้อมูลก่อนนำเข้า</h2>
       </div>
       <p class="text-sm text-gray-500 mb-4">
@@ -151,12 +151,12 @@
                   </span>
                   <div class="mt-1 text-xs font-medium leading-5 text-red-700">{{ r.message }}</div>
                 {% endif %}
-                <div class="mt-1 font-mono text-[11px] text-gray-500">แถวที่ {{ r.idx }}</div>
+                <div class="mt-1 font-mono text-xs text-gray-500">แถวที่ {{ r.idx }}</div>
               </td>
               <td class="px-4 py-3">
                 <div class="font-mono text-sm font-medium text-gray-800">{{ r.contract_code|default:"—" }}</div>
                 <div class="text-xs text-gray-600">{{ r.customer_name|default:"—" }}</div>
-                <div class="font-mono text-[11px] text-gray-500">
+                <div class="font-mono text-xs text-gray-500">
                   เลขที่สัญญา {{ r.contract_id|default:"—" }}{% if r.tax_id %} · {{ r.tax_id }}{% endif %}
                 </div>
               </td>
@@ -171,9 +171,9 @@
               </td>
               {# ใช้ is not None แทน |default เพราะเลข 0 เป็นค่าจริงที่ต้องแสดง และ session เก่าที่ไม่มีคีย์นี้จะขึ้น — #}
               <td class="px-4 py-3 text-right font-mono text-xs whitespace-nowrap">
-                {% if r.reading_before is not None %}{{ r.reading_before }}{% else %}<span class="text-gray-300">—</span>{% endif %}
+                {% if r.reading_before is not None %}{{ r.reading_before }}{% else %}<span class="text-gray-500">—</span>{% endif %}
                 <span class="text-gray-300" aria-hidden="true">→</span>
-                {% if r.reading_after is not None %}<span class="font-semibold text-gray-800">{{ r.reading_after }}</span>{% else %}<span class="text-gray-300">—</span>{% endif %}
+                {% if r.reading_after is not None %}<span class="font-semibold text-gray-800">{{ r.reading_after }}</span>{% else %}<span class="text-gray-500">—</span>{% endif %}
               </td>
             </tr>
             {% empty %}

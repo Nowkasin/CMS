@@ -129,7 +129,7 @@
               <input id="amt-{{ r.Contract_id }}" name="amount_{{ r.Contract_id }}" value="{{ r.amount_input }}"
                      inputmode="decimal" autocomplete="off" placeholder="0.00"
                      class="w-full rounded-lg border border-gray-200 px-3 py-2 text-right text-base tabular-nums focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-200 sm:text-sm">
-              {% if r.saved_label %}<div class="mt-1 text-right text-[11px] text-gray-500">{{ r.Saved_by }} · {{ r.saved_label }}</div>{% endif %}
+              {% if r.saved_label %}<div class="mt-1 text-right text-xs text-gray-500">{{ r.Saved_by }} · {{ r.saved_label }}</div>{% endif %}
             </td>
             <td class="px-4 py-2">
               <label for="rmk-{{ r.Contract_id }}" class="sr-only">หมายเหตุ สัญญา {{ r.Contract_code }}</label>

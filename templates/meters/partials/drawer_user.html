@@ -14,6 +14,7 @@
     {% else %}
     <span class="mt-0.5 inline-flex rounded-full bg-slate-100 px-2 text-xs font-semibold leading-5 text-slate-600" data-drawer-role>เจ้าหน้าที่</span>
     {% endif %}
+    {% if cms_unit_label %}<span class="mt-0.5 block truncate text-xs text-gray-500" data-drawer-unit>{{ cms_unit_label }}</span>{% endif %}
   </span>
 </div>
 <span class="hidden text-sm font-semibold text-gray-900 sm:inline">เมนู</span>

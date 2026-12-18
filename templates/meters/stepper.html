@@ -33,7 +33,7 @@
           {% endif %}
         </div>
 
-        <span class="mt-2 max-w-[150px] text-[11px] leading-4 sm:text-xs {% if step_num == current_step %}font-semibold text-brand-600{% else %}text-gray-500{% endif %}">
+        <span class="mt-2 max-w-[150px] text-xs leading-4 {% if step_num == current_step %}font-semibold text-brand-600{% else %}text-gray-500{% endif %}">
           {{ step_num }}. {{ label }}
         </span>
       </div>
