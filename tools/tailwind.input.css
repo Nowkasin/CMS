@@ -54,6 +54,10 @@ nav.spot-on a[aria-current="page"] { background-color: transparent; box-shadow: 
   .cms-run-leg-a, .cms-run-leg-b, .cms-run-arm-a, .cms-run-arm-b, .cms-run-needle, .cms-run-bolt, .cms-run-speed { animation: none; }
 }
 
+/* สลับธีมแบบวงกลมขยายจากปุ่ม (theme.js, View Transitions API) -- ปิดภาพเฟดค่าเริ่มต้นของเบราว์เซอร์
+   ให้เหลือแค่วงกลม clip-path ที่ theme.js สั่ง เบราว์เซอร์ที่ไม่รองรับสลับทันทีแบบเดิม */
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+
 /*
   โหมดกลางคืน: html.dark (ปุ่มใน partials/top_nav.html, static/meters/js/theme.js, ค่าเริ่มต้นอ่านใน <head> ของ base.html)
   ด้านล่างคือพื้นฐาน (พื้นหน้า ช่องกรอก) ส่วนกฎแปลง class สีทุกตัวสร้างอัตโนมัติท้ายไฟล์โดย tools/dark_mode_css.py

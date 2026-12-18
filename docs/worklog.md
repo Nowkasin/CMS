@@ -80,6 +80,12 @@ Test: `.\venv\Scripts\python.exe manage.py test meters` — 495 ผ่าน (20
 
 ใหม่อยู่บน รูปแบบ: `### YYYY-MM-DD — หัวข้อ` แล้วตามด้วยสิ่งที่ทำ การตัดสินใจ และสิ่งที่ค้าง
 
+### 2026-12-18 — สลับธีมแบบวงกลมขยายจากปุ่ม
+- ผู้ใช้ส่งคลิปแดชบอร์ดตัวอย่าง (Facebook reel ของเพจ Code & Chill) ที่กดปุ่มธีมแล้วธีมใหม่ขยายเป็นวงกลมจากปุ่ม
+- theme.js ใช้ `document.startViewTransition` + `clip-path: circle()` บน `::view-transition-new(root)` 0.65 วินาที รัศมีถึงมุมจอที่ไกลที่สุด ใช้ได้ทั้งปุ่มแถบบนและท้ายลิ้นชักมือถือ
+  ไม่รองรับ/ลดการเคลื่อนไหว = สลับทันทีแบบเดิม ตรวจในเบราว์เซอร์ทั้งไป-กลับ (หน้า render เป็นไฟล์ ไม่ได้ล็อกอินจริง)
+- PR ของ branch `fix/ui-contrast` (ปลายทาง `feature/invoice-annual-year` ซ้อนบน #9) ยังไม่ได้เปิด รอผู้ใช้ลงชื่อ GitHub ในแผงเบราว์เซอร์ (เครื่องนี้ไม่มี gh)
+
 ### 2026-12-17 — แก้ contrast UI (branch `fix/ui-contrast`)
 - ตรวจ UI จากโค้ด สรุปไว้ใน design canvas "ตรวจสอบ UI ระบบ CMS" (claude.ai artifact ส่วนตัวของผู้ใช้)
 - แก้ 4 ข้อหลัก: `text-gray-400` → `text-gray-500` ทั้ง template และ JS (173 จุด, เว้น placeholder/disabled),
