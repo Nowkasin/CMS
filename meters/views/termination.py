@@ -1,4 +1,4 @@
-﻿# meters/views/termination.py
+# meters/views/termination.py
 import datetime
 import re
 from urllib.parse import urlencode

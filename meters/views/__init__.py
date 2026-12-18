@@ -1,4 +1,4 @@
-﻿# meters/views/__init__.py
+# meters/views/__init__.py
 """
 Re-export ทุก view จากโมดูลย่อย เพื่อให้ urls.py ที่เรียก views.xxx เหมือนเดิม
 ยังทำงานได้ทุกจุดโดยไม่ต้องแก้ import
