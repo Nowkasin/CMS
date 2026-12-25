@@ -22,6 +22,10 @@ STATUS_MAP = {
 # ยอดในไฟล์ต่างจากยอดที่ระบบคิดเกินนี้ (บาท) จึงเตือน -- กันเศษจากการปัดคนละจุด
 AMOUNT_TOLERANCE = Decimal('1.00')
 
+# ไฟล์จิ๋วประกาศชีทกว้าง/ยาวสุดของ Excel ได้ (68 KB ทำให้อ่านค้าง) -- จำกัดที่อ่านจริง รวมแถวว่าง
+MAX_SCAN_COLUMNS = 200
+MAX_SCAN_ROWS = 50_000
+
 COL_KEYS = {
     'YEAR': ['ปีที่สร้างสัญญา'],
     'CUSTOMER_NAME': ['ชื่อลูกหนี้'],
@@ -402,7 +406,7 @@ def _parse_workbook(wb, owner_units=None):
         type_label = 'น้ำ' if type_cd == 9 else 'ไฟฟ้า'
 
         ws = wb[sheet_name]
-        header_row = next(ws.iter_rows(min_row=1, max_row=1, values_only=True))
+        header_row = next(ws.iter_rows(min_row=1, max_row=1, max_col=MAX_SCAN_COLUMNS, values_only=True))
         col = build_column_map(header_row)
 
         # เลขอ่านมิเตอร์ก่อน/หลังเป็นคอลัมน์บังคับ -- ถ้า header ไม่ตรง ให้แจ้งผู้ใช้ทันที
@@ -420,7 +424,12 @@ def _parse_workbook(wb, owner_units=None):
             )
         has_location = 'LOCATION' in col
 
-        for row in ws.iter_rows(min_row=2, values_only=True):
+        for scanned, row in enumerate(ws.iter_rows(min_row=2, max_col=MAX_SCAN_COLUMNS, values_only=True), 1):
+            if scanned > MAX_SCAN_ROWS:
+                raise ValueError(
+                    f"ชีท '{sheet_name}' มีแถวเกิน {MAX_SCAN_ROWS:,} แถว (นับแถวว่างด้วย) "
+                    f"กรุณาลบแถวว่างท้ายชีทแล้วลองใหม่"
+                )
             if not row:
                 continue
 

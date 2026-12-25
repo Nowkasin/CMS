@@ -111,7 +111,7 @@ def escape(cls):
 
 def rules_for(classes):
     # พื้นสีเข้ม/ทึบ (เฉด 300 ขึ้นไป) ไม่ถูกแปลง ข้อความบนพื้นนั้น (และในนั้น) จึงต้องคงสีเดิม
-    # เช่นป้ายทอง "ผู้ดูแลระบบ" (from-amber-300 + text-amber-900) ถ้าแปลงข้อความเป็นสีอ่อนจะกลืนพื้น
+    # เช่นข้อความเข้มบน bg-amber-400 ถ้าแปลงข้อความเป็นสีอ่อนจะกลืนพื้น
     strong = sorted('.' + escape(full) for full, kind, color, hue, shade, alpha in classes
                     if ':' not in full and kind in ('bg', 'from', 'to') and hue
                     and shade not in ('white', '50', '100', '200') and (not alpha or int(alpha) >= 50))

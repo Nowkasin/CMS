@@ -84,4 +84,6 @@ urlpatterns = [
     path('admin/view-as/stop/', views.view_as_stop, name='view_as_stop'),
     path('admin/permissions/', views.group_permissions, name='group_permissions'),
     path('admin/announce/', views.maintenance_announce, name='maintenance_announce'),
+    path('admin/sql/', views.sql_flows, name='sql_flows'),
+    path('admin/sql/code/<str:name>/', views.sql_object_code, name='sql_object_code'),
 ]

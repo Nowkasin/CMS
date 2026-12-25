@@ -36,7 +36,12 @@ class CMSMenuPermissionMiddleware:
         self.get_response = get_response
 
     def __call__(self, request):
-        return self.get_response(request)
+        response = self.get_response(request)
+        match = request.resolver_match
+        if match and match.url_name != 'static_files' and request.user.is_authenticated:
+            # เครื่องที่ใช้ร่วมกัน: ออกจากระบบแล้วกด Back ต้องไม่เห็นข้อมูลเดิม
+            response.headers.setdefault('Cache-Control', 'private, no-store')
+        return response
 
     @staticmethod
     def _refresh_access(request):

@@ -49,6 +49,7 @@ SQL Server เป็นแหล่งข้อมูลธุรกิจ ส�
 | ดูในมุมมองกลุ่ม | /admin/view-as/ | view_as | กลุ่ม Admin จริง |
 | สิทธิ์เมนูตามกลุ่ม | /admin/permissions/ | group_permissions | กลุ่ม Admin จริง (เปิดจากเมนูบัญชี (กดชื่อ) บนแถบบน ไม่อยู่ใน Sidebar) |
 | ประกาศปิดปรับปรุง | /admin/announce/ | maintenance_announce | กลุ่ม Admin จริง + หน่วยงาน CMS_ANNOUNCE_DEPT_CODES (5029 ฝ่ายบริหารข้อมูลทรัพยากร จาก CUR_DEPT_CD ใน v_sarabun_ess_Person) เขียนแค่ไฟล์ใน var/ ลงประวัติเป็น announce_save; ช่วงเริ่ม–สิ้นสุดระบบปิดปรับปรุงให้อัตโนมัติ (503) ผู้ดูแลเข้าได้ด้วยลิงก์ผ่านที่แสดงในหน้านี้ |
+| คำสั่ง SQL ของระบบ | `/admin/sql/` | `sql_flows` | กลุ่ม Admin จริง + หน่วยงาน `CMS_ANNOUNCE_DEPT_CODES` เช่นเดียวกับประกาศ ดูอย่างเดียว อ่าน SQL จากซอร์สโค้ดผ่าน `services/sql_catalog.py` โค้ดใน SP/View อ่านสดจาก `sys.objects` เมื่อกดดู (`/admin/sql/code/<ชื่อ>/` เฉพาะชื่อที่อยู่ในหน้านี้) |
 
 - /dashboard/ เดิมส่งต่อไป URL name dashboard พร้อม query string
 - หน้า / ส่งต่อไปเมนูแรกตาม PERMISSION_HOME_ROUTES ไม่มีหน้า Home สำหรับเลือกเมนูซ้ำ
@@ -180,6 +181,7 @@ Input เลือกค่ากลาง Contract_id = 0 ก่อน หา�
 - URL ที่ไม่มีหรือไม่มีสิทธิ์ใช้หน้า 404 กลาง ส่วนบัญชีไม่มีเมนูใช้ no_permission และ HTTP 403
 - โหมดจำลองสิทธิ์ปฏิเสธการเขียนด้วยหน้า view_as_readonly และ HTTP 403
 - Session หมดอายุเมื่อไม่ใช้งานครบ `SESSION_COOKIE_AGE` (2 ชม.) ต่ออายุทุก request (`SESSION_SAVE_EVERY_REQUEST`) หน้าภายในนับถอยหลังและเตือนเมื่อเหลือ 5 นาที ปุ่มใช้งานต่อ POST ไป `/session/keepalive/` (session_keepalive ตอบ 204)
+- ความปลอดภัยระดับเว็บ: CSP แบบ nonce, ห้ามเว็บอื่นฝังหน้า, จำกัดล็อกอินผิด (ต่อบัญชี 5 / ต่อ IP 30 ครั้งใน 15 นาที นับก่อนตรวจรหัสผ่าน), หน้าหลังล็อกอินเป็น `no-store`, จำกัดแถว/คอลัมน์ที่อ่านจาก Excel, จำกัดขนาดไฟล์ Excel ทั้งก่อนและหลังแตก และ log `django.security` ลง `var/logs/cms.log`
 - Maintenance ใช้หน้า 503 แบบ Standalone และสถานะจาก meters/maintenance.py ควบคุมผ่านคำสั่ง maintenance on/off; แจ้งล่วงหน้าด้วย maintenance announce "เริ่ม" "สิ้นสุด" [--message] (ไฟล์ข้างไฟล์ธง แถบเหลืองใน 3 วันก่อนเริ่ม แถบส้มปิดไม่ได้ใน 2 ชั่วโมงสุดท้าย หายเองเมื่อถึงเวลา)
 - Activity log มี Middleware, เหตุการณ์ใน Transaction ของงาน และสัญญาณ Login/Logout ห้ามถือว่าเพิ่ม View แล้วจะได้ log เฉพาะงานครบอัตโนมัติ
 - ติดตั้งบนเซิร์ฟเวอร์ตาม DEPLOY.md (IIS → waitress `serve.py` → NSSM แบบ royal_web) Static ต้อง collectstatic แล้ว Django ส่งจาก STATIC_ROOT เอง (route `static_files` ใน config/urls.py) การรวม Git ไม่ได้ติดตั้ง SQL หรือกำหนดสิทธิ์ K2 ให้อัตโนมัติ

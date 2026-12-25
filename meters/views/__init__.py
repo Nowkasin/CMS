@@ -58,6 +58,7 @@ from .invoice import invoice_search, invoice_print
 from .view_as import view_as, view_as_start, view_as_stop
 from .group_permissions import group_permissions
 from .maintenance_announce import maintenance_announce
+from .sql_flows import sql_flows, sql_object_code
 from .dishwash import dishwash
 
 __all__ = [
@@ -74,6 +75,6 @@ __all__ = [
     'home', 'help_page',
     'invoice_search', 'invoice_print',
     'login_view', 'logout_view', 'no_permission_view', 'session_keepalive',
-    'view_as', 'view_as_start', 'view_as_stop', 'group_permissions', 'maintenance_announce',
+    'view_as', 'view_as_start', 'view_as_stop', 'group_permissions', 'maintenance_announce', 'sql_flows', 'sql_object_code',
     'dishwash',
 ]

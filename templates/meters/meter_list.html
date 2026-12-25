@@ -41,7 +41,7 @@
         <input type="hidden" name="status" value="{{ status_filter }}">
         <div>
           <label for="meter-type" class="sr-only">ประเภทมิเตอร์</label>
-          <select id="meter-type" name="type" onchange="this.form.submit()"
+          <select id="meter-type" name="type" data-autosubmit
                   data-custom-select data-custom-select-label="ประเภทมิเตอร์"
                   class="w-full rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-base text-gray-700 outline-none transition focus:border-brand-500 focus:ring-4 focus:ring-brand-50 sm:text-sm">
             <option value="all" {% if active_filter == 'all' %}selected{% endif %}>ทุกประเภท</option>

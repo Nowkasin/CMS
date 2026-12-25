@@ -128,7 +128,7 @@
     </p>
   </footer>
 
-  <script>
+  <script nonce="{{ csp_nonce }}">
     // กันกดซ้ำระหว่างรอ LDAP: ครั้งแรกผ่านแล้ว token เปลี่ยน ครั้งที่สองจะโดน 403
     (function () {
       var form = document.getElementById('loginForm');

@@ -45,7 +45,7 @@ class HelpPageTests(NoDbTestCase):
         # prefix ของ class เคอร์เซอร์ในแต่ละภาพสาธิต (partials/help_demo.html)
         cursor_class = {'upload': 'up', 'dashboard': 'db', 'meters': 'mt', 'download': 'dl', 'termination': 'tm'}
         for key, perm, _title, _sum, _url, demo, _steps in help_view.HELP_SECTIONS:
-            if perm == help_view.ADMIN_ONLY:
+            if perm in (help_view.ADMIN_ONLY, help_view.CAN_ANNOUNCE):
                 continue   # ตรวจจากกลุ่มผู้ดูแลระบบจริง -- ดู AdminHelpSectionTests
             self.assertIn(f'id="{key}"', body)
             if demo:
@@ -62,17 +62,34 @@ class HelpPageTests(NoDbTestCase):
 class TourDefinitionTests(NoDbTestCase):
     """ทุก data-tour ที่ tour.js อ้างถึงต้องมีอยู่จริงใน template -- กันเปลี่ยนชื่อแล้วทัวร์ข้ามขั้นเงียบๆ"""
 
-    def test_tour_anchors_exist_in_templates(self):
-        js = open(os.path.join(settings.BASE_DIR, 'static', 'meters', 'js', 'tour.js'), encoding='utf-8').read()
-        names = set(re.findall(r'\[data-tour="([\w-]+)"\]', js))
-        templates_dir = os.path.join(settings.BASE_DIR, 'templates', 'meters')
+    @staticmethod
+    def all_templates():
         html = ''
-        for root, _dirs, files in os.walk(templates_dir):
+        for root, _dirs, files in os.walk(os.path.join(settings.BASE_DIR, 'templates', 'meters')):
             for name in files:
                 if name.endswith('.html'):
                     html += open(os.path.join(root, name), encoding='utf-8-sig').read()
+        # แผงน้ำ/ไฟ (partials/meter_panel.html) สร้าง id และ data-tour จาก {{ prefix }}
+        return html + html.replace('{{ prefix }}', 'water') + html.replace('{{ prefix }}', 'electric')
+
+    def test_tour_anchors_exist_in_templates(self):
+        js = open(os.path.join(settings.BASE_DIR, 'static', 'meters', 'js', 'tour.js'), encoding='utf-8').read()
+        names = set(re.findall(r'\[data-tour="([\w-]+)"\]', js))
+        html = self.all_templates()
         missing = sorted(n for n in names if f'data-tour="{n}"' not in html)
         self.assertEqual(missing, [])
+
+    def test_tour_ids_and_attributes_exist_in_templates(self):
+        # เป้าที่อ้าง #id / [data-x] / [attr="..."] เดิมของหน้า -- เปลี่ยนชื่อแล้วทัวร์จะข้ามขั้นเงียบๆ เช่นกัน
+        js = open(os.path.join(settings.BASE_DIR, 'static', 'meters', 'js', 'tour.js'), encoding='utf-8').read()
+        block = js.split('var TOURS = {', 1)[1].split('\n  };', 1)[0]
+        targets = ' '.join(re.findall(r'target: \[(.*?)\], title', block))
+        html = self.all_templates()
+        wanted = {f'id="{i}"' for i in re.findall(r'#([\w-]+)', targets)}
+        wanted |= set(re.findall(r'\[(data-[\w-]+)\]', targets))
+        wanted |= {f'{a}="{v}' for a, v in re.findall(r'\[([\w-]+)\^?="([^"]+)"\]', targets) if a != 'data-tour'}
+        self.assertGreater(len(wanted), 40)
+        self.assertEqual(sorted(w for w in wanted if w not in html), [])
 
     def test_upload_tour_stepper_has_four_direct_steps(self):
         # ทัวร์หน้า step1 ชี้ขั้น 2–4 ด้วย [data-tour="stepper"] > :nth-child(n) -- ลูกตรงของกริดต้องเป็นขั้นละ 1 element
@@ -141,7 +158,13 @@ class AdminHelpSectionTests(NoDbTestCase):
             req.session['cms_groups'] = [{'id': 'X', 'name': 'staff'}]
             self.assertNotIn('สิทธิ์เมนูตามกลุ่ม', help_view.help_page(req).content.decode())
             req.session['cms_groups'] = [{'id': admin_id, 'name': 'Admin'}]
-            self.assertIn('สิทธิ์เมนูตามกลุ่ม (ผู้ดูแลระบบ)', help_view.help_page(req).content.decode())
+            body = help_view.help_page(req).content.decode()
+            self.assertIn('สิทธิ์เมนูตามกลุ่ม (ผู้ดูแลระบบ)', body)
+            # ผู้ดูแลนอกหน่วยงานที่ตั้งประกาศได้ ไม่เห็นหัวข้อประกาศ
+            self.assertNotIn('id="announce"', body)
+            with override_settings(CMS_ANNOUNCE_DEPT_CODES=['5029']):
+                req.session['cms_dept_code'] = '5029'
+                self.assertIn('id="announce"', help_view.help_page(req).content.decode())
 
 
 class ThemeAndSpotlightTests(NoDbTestCase):
@@ -175,8 +198,8 @@ class DarkModeCssTests(NoDbTestCase):
         self.assertTrue(any('.text-brand-500' in r for r in expected))
 
     def test_text_on_strong_background_keeps_day_colour(self):
-        """ป้ายทองผู้ดูแลระบบ (from-amber-300 + text-amber-900) -- ข้อความต้องไม่ถูกแปลงเป็นสีอ่อนจนกลืนพื้น"""
+        """ข้อความเข้มบนพื้นทึบ (เช่น bg-amber-400) ต้องไม่ถูกแปลงเป็นสีอ่อนจนกลืนพื้น"""
         css = (__import__('pathlib').Path(__file__).resolve().parents[2] / 'tools' / 'tailwind.input.css').read_text(encoding='utf-8')
-        rule = next(line for line in css.splitlines() if 'html.dark .text-amber-900' in line)
-        self.assertIn('.from-amber-300 *', rule)
-        self.assertIn('.from-amber-300,', rule)
+        rule = next(line for line in css.splitlines() if 'html.dark .text-amber-800' in line)
+        self.assertIn('.bg-amber-400 *', rule)
+        self.assertIn('.bg-amber-400,', rule)

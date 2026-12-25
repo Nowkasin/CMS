@@ -95,9 +95,24 @@
     e.preventDefault();
     var text = btn.getAttribute('data-copy');
     copyText(text).then(
-      function () { toast('คัดลอก "' + text + '" แล้ว'); },
+      function () { toast(text.length > 60 ? 'คัดลอกแล้ว' : 'คัดลอก "' + text + '" แล้ว'); },
       function () { toast('คัดลอกไม่สำเร็จ', 'error'); }
     );
+  });
+
+  // ---------------------------------------------------------------- แทน onclick/onchange ในแท็ก (CSP ไม่อนุญาตสคริปต์ในแท็ก)
+  document.addEventListener('change', function (e) {
+    if (e.target.matches('[data-autosubmit]')) e.target.form.submit();
+  });
+  document.addEventListener('focusin', function (e) {
+    if (e.target.matches('[data-select-on-focus]')) e.target.select();
+  });
+  document.addEventListener('click', function (e) {
+    var btn = e.target.closest('[data-confirm-click], [data-history-back], [data-start-tour]');
+    if (!btn) return;
+    if (btn.hasAttribute('data-confirm-click') && !window.confirm(btn.getAttribute('data-confirm-click'))) e.preventDefault();
+    if (btn.hasAttribute('data-history-back')) history.back();
+    if (btn.hasAttribute('data-start-tour') && window.cmsStartTour) window.cmsStartTour();
   });
 
   // ---------------------------------------------------------------- relative time
@@ -211,7 +226,7 @@
   //   2) ถ้าเกิน LOADING_DELAY ms ขึ้นหน้าจอรอโหลด "มิเตอร์จิ๋ว" กลางจอ (โหลดเร็วจะไม่เห็น ไม่กะพริบ)
   //   3) ปุ่ม submit ที่กดขึ้นวงหมุน + ข้อความ และ disabled กันส่งซ้ำ (data-busy-text เปลี่ยนข้อความได้)
   // ฟอร์ม/ลิงก์ที่ได้ไฟล์กลับมา (หน้าไม่เปลี่ยน) ใส่ data-download -- ปุ่มขึ้น "กำลังเตรียมไฟล์…" แล้วคืนเองหลัง DOWNLOAD_RESET ms
-  // การเปลี่ยนหน้าด้วย form.submit() หรือ onchange="this.form.submit()" ไม่ยิง event submit จึงจับด้วย beforeunload อีกชั้น
+  // การเปลี่ยนหน้าด้วย form.submit() หรือ data-autosubmit ไม่ยิง event submit จึงจับด้วย beforeunload อีกชั้น
   // confirm_submit.js เรียก window.cmsBusy(form, ปุ่ม) ก่อน form.submit() หลังผู้ใช้กดยืนยัน
   var LOADING_DELAY = 350;   // ผู้ใช้ขอให้ขึ้นเร็วขึ้น (เดิม 700) 2026-12-17
   var DOWNLOAD_RESET = 6000;

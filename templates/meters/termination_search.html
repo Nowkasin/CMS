@@ -43,7 +43,7 @@
       ไม่ซ่อนถาวร -- สลับมาดูได้ เพราะยังแยกไม่ออกว่าแถวไหนจริงแถวไหนทดสอบ
       {% endcomment %}
       <select name="scope"
-              onchange="this.form.submit()"
+              data-autosubmit
               data-custom-select
               data-custom-select-label="ขอบเขตข้อมูล"
               class="w-full border border-gray-200 rounded-lg bg-white px-3 py-2.5 sm:py-2 text-base sm:text-sm text-gray-700">
@@ -54,7 +54,7 @@
         {% endfor %}
       </select>
       <select name="status"
-              onchange="this.form.submit()"
+              data-autosubmit
               data-custom-select
               data-custom-select-label="สถานะสัญญา"
               class="w-full border border-gray-200 rounded-lg bg-white px-3 py-2.5 sm:py-2 text-base sm:text-sm text-gray-700">

@@ -280,7 +280,7 @@
       </div>
     </section>
   </main>
-  <script>
+  <script nonce="{{ csp_nonce }}">
     (function () {
       // "ลดการเคลื่อนไหว": CSS หยุดเองแล้ว ส่วนการหมุน (SMIL) ต้องสั่งหยุดที่นี่
       if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {

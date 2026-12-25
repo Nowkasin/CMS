@@ -10,7 +10,7 @@
   <span class="min-w-0">
     <span class="block truncate text-base font-semibold text-gray-900">{{ request.session.cms_display_name|default:request.user.username }}</span>
     {% if cms_is_admin %}
-    <span class="mt-0.5 inline-flex rounded-full bg-amber-100 px-2 text-xs font-semibold leading-5 text-amber-800" data-drawer-role>ผู้ดูแลระบบ</span>
+    <span class="mt-0.5 inline-flex rounded-full bg-tyrian-600 px-2 text-xs font-semibold leading-5 text-white" data-drawer-role>ผู้ดูแลระบบ</span>
     {% else %}
     <span class="mt-0.5 inline-flex rounded-full bg-slate-100 px-2 text-xs font-semibold leading-5 text-slate-600" data-drawer-role>เจ้าหน้าที่</span>
     {% endif %}

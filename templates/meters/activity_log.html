@@ -62,7 +62,7 @@
       </div>
       <div class="sm:col-span-2 xl:col-span-1">
         <label for="log-user" class="mb-1 block text-xs font-medium text-gray-500">ผู้ทำรายการ</label>
-        <select id="log-user" name="user" onchange="this.form.submit()"
+        <select id="log-user" name="user" data-autosubmit
                 data-custom-select data-custom-select-label="ผู้ทำรายการ"
                 class="w-full rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-base text-gray-700 sm:py-2 sm:text-sm">
           <option value="">ทุกคน</option>
@@ -273,7 +273,7 @@
 
 </div>
 
-<script>
+<script nonce="{{ csp_nonce }}">
   // เช็ครายการใหม่ทุก 15 วินาที (ถามแค่ตัวเลข ไม่ดึงรายการ) -- หยุดเมื่อแท็บถูกซ่อน
   (function () {
     var latest = parseInt('{{ latest_id|default:0 }}', 10) || 0;

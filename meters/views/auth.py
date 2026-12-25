@@ -1,3 +1,6 @@
+import logging
+import threading
+import unicodedata
 from urllib.parse import urlsplit
 
 from django.contrib.auth import login, logout
@@ -20,6 +23,8 @@ from ..permissions import (
     has_menu_permission,
     first_allowed_url_name,
 )
+
+logger = logging.getLogger(__name__)
 
 
 def _safe_next_url(request):
@@ -56,27 +61,40 @@ LOGIN_MAX_FAILURES_PER_IP = 30
 LOGIN_LOCKOUT_SECONDS = 15 * 60
 
 
+_throttle_lock = threading.Lock()   # waitress รันหลาย thread -- กันยิงพร้อมกันให้นับไม่ทัน
+
+
 def _login_throttle_keys(request, username):
-    """คืน [key ต่อบัญชี, key ต่อ IP] -- ลำดับนี้ใช้คู่กับ _login_blocked"""
+    """คืน [key ต่อบัญชี, key ต่อ IP] -- ลำดับนี้ใช้คู่กับ _reserve_login_attempt"""
     ip = request.META.get('REMOTE_ADDR') or '-'
-    name = (username or '').strip().lower()
+    # ฟอร์มของ Django แปลงชื่อแบบ NFKC ก่อนส่ง LDAP ต้องแปลงเหมือนกัน ไม่งั้นพิมพ์ชื่อเดิมด้วยอักษรเต็มความกว้างแล้วได้ตัวนับใหม่
+    name = unicodedata.normalize('NFKC', username or '').strip().lower()
     return [f'cms-login-fail:user:{name}', f'cms-login-fail:ip:{ip}']
 
 
-def _login_blocked(keys):
+def _count_login(key, step):
+    # ไม่ใช้ cache.incr: cache แบบไฟล์จะตั้งอายุใหม่เป็น 5 นาที (ค่าเริ่มต้น) แทน 15 นาที
+    cache.set(key, max(0, (cache.get(key) or 0) + step), LOGIN_LOCKOUT_SECONDS)
+
+
+def _reserve_login_attempt(keys):
+    """นับครั้งนี้ก่อนตรวจรหัสผ่าน -- คืน False ถ้าครบจำนวนแล้ว (ล็อกอินผ่านจึงค่อยคืนด้วย _release_login_attempt)"""
     user_key, ip_key = keys
-    return ((cache.get(user_key) or 0) >= LOGIN_MAX_FAILURES_PER_USER
-            or (cache.get(ip_key) or 0) >= LOGIN_MAX_FAILURES_PER_IP)
+    with _throttle_lock:
+        if ((cache.get(user_key) or 0) >= LOGIN_MAX_FAILURES_PER_USER
+                or (cache.get(ip_key) or 0) >= LOGIN_MAX_FAILURES_PER_IP):
+            return False
+        for key in keys:
+            _count_login(key, 1)
+        return True
 
 
-def _record_login_failure(keys):
-    for key in keys:
-        # add ไม่ทับค่าที่มีอยู่ (ตั้งอายุครั้งแรก) แล้ว incr นับต่อ
-        cache.add(key, 0, LOGIN_LOCKOUT_SECONDS)
-        try:
-            cache.incr(key)
-        except ValueError:
-            cache.set(key, 1, LOGIN_LOCKOUT_SECONDS)
+def _release_login_attempt(keys):
+    """ล็อกอินผ่าน: ล้างตัวนับของบัญชีนี้ ส่วนต่อ IP ลบเฉพาะครั้งนี้ ครั้งที่ผิดก่อนหน้ายังนับอยู่"""
+    user_key, ip_key = keys
+    with _throttle_lock:
+        cache.delete(user_key)
+        _count_login(ip_key, -1)
 
 
 @login_not_required
@@ -92,7 +110,8 @@ def login_view(request):
 
     form = AuthenticationForm(request, data=request.POST or None)
     throttle_keys = _login_throttle_keys(request, request.POST.get('username'))
-    if request.method == 'POST' and _login_blocked(throttle_keys):
+    if request.method == 'POST' and not _reserve_login_attempt(throttle_keys):
+        logger.warning('login blocked after repeated failures ip=%s', request.META.get('REMOTE_ADDR'))
         # ไม่เรียก form.is_valid() -> ไม่ส่งรหัสผ่านไปลอง LDAP ระหว่างถูกพักไว้
         return render(
             request,
@@ -108,12 +127,8 @@ def login_view(request):
             status=429,
         )
 
-    if request.method == 'POST' and not form.is_valid():
-        _record_login_failure(throttle_keys)
-
     if request.method == 'POST' and form.is_valid():
-        # ล้างเฉพาะตัวนับของบัญชีนี้ -- ตัวนับต่อ IP ปล่อยให้หมดอายุเอง
-        cache.delete(throttle_keys[0])
+        _release_login_attempt(throttle_keys)
         user = form.get_user()
         login(request, user)
         store_access_in_session(request.session, {
