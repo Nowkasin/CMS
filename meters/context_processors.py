@@ -36,6 +36,9 @@ def cms_environment(request):
         # แสดงป้ายหน่วยงานรายมิเตอร์เฉพาะคนที่เห็นมากกว่าหนึ่งหน่วยงาน -- คนหน่วยงานเดียวเห็นซ้ำทุกแถวไม่มีประโยชน์
         'cms_multi_unit': _multi_unit(session),
         'cms_unit_label': _unit_label(session),
+        # บรรทัดท้ายเมนูบัญชีทรงบิล: ไม่ใช้งานเกินกี่ชั่วโมงแล้วหลุด (session หมดอายุนับจากครั้งล่าสุดที่ session ถูกบันทึก)
+        'cms_session_hours': settings.SESSION_COOKIE_AGE // 3600,
+        'cms_session_seconds': settings.SESSION_COOKIE_AGE,
     }
 
 

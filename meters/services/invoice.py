@@ -30,10 +30,10 @@ from .sql_utils import _to_sql_like_pattern
 MAX_PRINT_DOCUMENTS = 100
 # บรรทัดสูงสุดที่หน้าค้นหาดึงต่อครั้ง -- เกินนี้ให้ผู้ใช้ระบุคำค้นหรือเดือนให้แคบลง
 MAX_SEARCH_ROWS = 2000
-# Contract_type_price_ms: 8 ค่าน้ำประปา, 9 ค่าไฟฟ้า -- คิดตามมิเตอร์ อาจไม่มีแถวใน Contract_price_tr
+# Contract_type_price_ms: 8 ค่าไฟฟ้า, 9 ค่าน้ำ -- คิดตามมิเตอร์ อาจไม่มีแถวใน Contract_price_tr
 UTILITY_TYPE_SQL = "('8', '9')"
 
-# Contract_meter_ms.Meter_type_cd สลับกับรหัสค่าใช้จ่าย: มิเตอร์ 9 = น้ำ -> ค่าน้ำ '8', มิเตอร์ 8 = ไฟ -> ค่าไฟ '9'
+# Contract_meter_ms.Meter_type_cd ใช้รหัสเดียวกับ Contract_type_price_id (8 ไฟ, 9 น้ำ) ตาม PRD ไม่ต้องแปลง
 _LINES_CTE = f"""
 WITH lines AS (
     SELECT i.Contract_id, i.Contract_fi_doc, i.Contract_fi_date,
@@ -65,14 +65,14 @@ WITH lines AS (
         INNER JOIN dbo.Contract_meter_ms m ON m.Meter_id = b.Meter_id
         WHERE i.Contract_type_price_id IN {UTILITY_TYPE_SQL}
           AND b.Contract_id = i.Contract_id
-          AND m.Meter_type_cd = CASE i.Contract_type_price_id WHEN N'8' THEN 9 WHEN N'9' THEN 8 END
+          AND CAST(m.Meter_type_cd AS nvarchar(10)) = i.Contract_type_price_id
     ) mb
     OUTER APPLY (
         SELECT COUNT(*) AS cnt, MAX(m.Meter_no) AS no
         FROM dbo.Contract_meter_ms m
         WHERE i.Contract_type_price_id IN {UTILITY_TYPE_SQL}
           AND m.SubArea_id = i.SubArea_id AND m.UseOrNot = 1
-          AND m.Meter_type_cd = CASE i.Contract_type_price_id WHEN N'8' THEN 9 WHEN N'9' THEN 8 END
+          AND CAST(m.Meter_type_cd AS nvarchar(10)) = i.Contract_type_price_id
     ) msa
     WHERE i.Contract_fi_doc IS NOT NULL
       AND (i.Contract_type_price_id IN {UTILITY_TYPE_SQL}
@@ -88,7 +88,7 @@ WITH lines AS (
            rd.Units_used, rd.Ct_multiplier, rd.Loss_pct
     FROM dbo.Contract_meter_reading_tr rd
     INNER JOIN dbo.Contract_meter_ms ms ON ms.Meter_id = rd.Meter_id
-    CROSS APPLY (SELECT CASE ms.Meter_type_cd WHEN 9 THEN N'8' WHEN 8 THEN N'9' END AS Price_type) ut
+    CROSS APPLY (SELECT CAST(ms.Meter_type_cd AS nvarchar(10)) AS Price_type) ut
     INNER JOIN dbo.Contract_type_price_ms tp ON tp.Contract_type_price_id = ut.Price_type
     WHERE rd.Contract_fi_doc IS NOT NULL
       AND rd.Contract_id IS NOT NULL
@@ -106,7 +106,7 @@ WITH lines AS (
 """
 
 # ลำดับบรรทัดตามแบบร่าง (2026-12-14): ค่าใช้จ่ายตามสัญญา (ตามรหัสประเภท) ก่อน แล้วค่าน้ำ ค่าไฟ และค่าล้างจานท้ายสุด
-_LINE_ORDER = f"""CASE l.Contract_type_price_id WHEN N'8' THEN 90 WHEN N'9' THEN 91
+_LINE_ORDER = f"""CASE l.Contract_type_price_id WHEN N'9' THEN 90 WHEN N'8' THEN 91
                       WHEN N'{DISHWASH_PRICE_TYPE}' THEN 92
                       ELSE TRY_CONVERT(int, l.Contract_type_price_id) END,
                  l.Period, l.Meter_no, l.Line_seq"""

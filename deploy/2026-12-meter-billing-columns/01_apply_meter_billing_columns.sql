@@ -45,7 +45,7 @@ INSERT INTO @Desc (TableName, ColumnName, Description) VALUES
  (N'Contract_meter_ms', N'Location_id', N'รหัสสถานที่ (Contract_location_ms)'),
  (N'Contract_meter_ms', N'Area_id', N'รหัสพื้นที่ (Contract_location_area_ms)'),
  (N'Contract_meter_ms', N'SubArea_id', N'รหัสพื้นที่ย่อยที่ติดตั้งมิเตอร์ (Contract_location_subarea_ms)'),
- (N'Contract_meter_ms', N'Meter_type_cd', N'ประเภทมิเตอร์ 9 = น้ำประปา, 8 = ไฟฟ้า (สลับกับรหัสค่าใช้จ่ายใน Contract_type_price_ms ที่ 8 = ค่าน้ำ, 9 = ค่าไฟ)'),
+ (N'Contract_meter_ms', N'Meter_type_cd', N'ประเภทมิเตอร์ 9 = น้ำประปา, 8 = ไฟฟ้า (รหัสเดียวกับ Contract_type_price_ms ตาม PRD)'),
  (N'Contract_meter_ms', N'Meter_seq', N'ลำดับมิเตอร์ในพื้นที่ย่อยและประเภทเดียวกัน (ไม่ซ้ำตาม SubArea_id + Meter_type_cd + Meter_seq)'),
  (N'Contract_meter_ms', N'Meter_no', N'เลขมิเตอร์'),
  (N'Contract_meter_ms', N'Meter_no_status', N'สถานะเลขมิเตอร์ เช่น ปกติ, รอ Gen เลข'),

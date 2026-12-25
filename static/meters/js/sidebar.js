@@ -52,12 +52,19 @@
     spot.style.height = r.h + 'px';
     spot.style.transform = 'translate(' + r.x + 'px,' + r.y + 'px)';
   }
-  function place() { if (current.offsetParent) put(rectOf(current)); }
+  // เมนูที่เลือกถูกซ่อน (พับกลุ่ม details) = ซ่อนวงแสง ไม่งั้นค้างตำแหน่งเดิมแล้วทับเมนูถัดไปที่เลื่อนขึ้นมาแทน
+  // Chrome ยังให้ offsetParent/ขนาดกับลิงก์ใน details ที่พับอยู่ จึงต้องเช็ก details เอง
+  function shown() { return !!current.offsetParent && !current.closest('details:not([open])'); }
+  function place() {
+    var vis = shown();
+    spot.style.visibility = vis ? '' : 'hidden';
+    if (vis) put(rectOf(current));
+  }
 
   var prev = null;
   try { prev = JSON.parse(sessionStorage.getItem(KEY) || 'null'); } catch (e) { /* ค่าเสีย: เริ่มที่เมนูปัจจุบัน */ }
   spot.style.transition = 'none';
-  if (prev && prev.w) put(prev); else place();
+  if (prev && prev.w && shown()) put(prev); else place();
   nav.classList.add('spot-on');
   void spot.offsetWidth; // ให้เบราว์เซอร์วาดตำแหน่งเดิมก่อน ไม่งั้นไม่เห็นการเลื่อน
   spot.style.transition = '';
@@ -68,6 +75,6 @@
   var panel = document.getElementById('sidebarPanel');
   if (panel) panel.addEventListener('transitionend', place); // ย่อ/ขยายแถบเมนู
   window.addEventListener('pagehide', function () {
-    try { if (current.offsetParent) sessionStorage.setItem(KEY, JSON.stringify(rectOf(current))); } catch (e) { /* โหมดส่วนตัว */ }
+    try { if (shown()) sessionStorage.setItem(KEY, JSON.stringify(rectOf(current))); } catch (e) { /* โหมดส่วนตัว */ }
   });
 })();

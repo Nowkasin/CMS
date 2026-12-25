@@ -102,6 +102,39 @@ def sp_meter_reading_save(cursor, meter_id, billing_year_be, billing_month, read
     return int(row[0]) if row else None
 
 
+class ReadingOverlapError(Exception):
+    """เลขอ่านของสองสัญญาบนมิเตอร์เดียวกันในรอบเดียวกันทับช่วงกัน -- str(exc) เป็นข้อความสำหรับผู้ใช้"""
+
+
+def check_reading_overlap(cursor, billing_year_be, billing_month):
+    """
+    เปลี่ยนผู้เช่ากลางรอบ: หน่วยเดียวกันห้ามคิดเงินสองสัญญา เรียกหลังเขียนเลขอ่านครบ ก่อน commit
+    (ตรวจหลังเขียนครบเพื่อให้แก้เลขรอยต่อของทั้งสองสัญญาในไฟล์เดียวกันได้ ไม่ขึ้นกับลำดับแถว)
+    """
+    cursor.execute(
+        """
+        SELECT TOP 1 ms.SubArea_id, ms.Meter_no,
+               a.Contract_code AS code_a, a.Reading_before AS before_a, a.Reading_after AS after_a,
+               b.Contract_code AS code_b, b.Reading_before AS before_b, b.Reading_after AS after_b
+        FROM dbo.Contract_meter_reading_tr a
+        JOIN dbo.Contract_meter_reading_tr b
+          ON b.Meter_id = a.Meter_id AND b.Billing_year_be = a.Billing_year_be
+         AND b.Billing_month = a.Billing_month AND b.Reading_id > a.Reading_id
+         AND a.Reading_before < b.Reading_after AND b.Reading_before < a.Reading_after
+        JOIN dbo.Contract_meter_ms ms ON ms.Meter_id = a.Meter_id
+        WHERE a.Billing_year_be = ? AND a.Billing_month = ?
+        """,
+        billing_year_be, billing_month,
+    )
+    row = cursor.fetchone()
+    if row:
+        subarea, meter_no, code_a, before_a, after_a, code_b, before_b, after_b = row
+        raise ReadingOverlapError(
+            f'ยังไม่ได้บันทึก -- มิเตอร์ {meter_no or "-"} (พื้นที่ {subarea}) มีเลขอ่านทับกันในรอบเดียวกัน: '
+            f'สัญญา {code_a} {before_a:,} → {after_a:,} กับสัญญา {code_b} {before_b:,} → {after_b:,} '
+            f'เลขก่อนของผู้เช่าใหม่ต้องไม่น้อยกว่าเลขหลังของผู้เช่าเก่า ไม่อย่างนั้นจะเก็บเงินหน่วยเดียวกันสองครั้ง')
+
+
 def find_existing_meter(cursor, subarea_id, meter_type_cd, meter_no):
     """
     หามิเตอร์ที่ลงทะเบียนไว้แล้วในพื้นที่นี้ เพื่อใช้ Meter_id เดิมซ้ำแทนการสร้างแถวใหม่
@@ -268,7 +301,9 @@ def commit_staged_rows(rows, user_id, source_filename=None, billing_period=None,
                 # ค่าจาก session เป็น int อยู่แล้ว (parser กรองมาแล้ว) แต่ int() ซ้ำกันไว้เผื่อ
                 # session ค้างจากเวอร์ชันที่ยังเก็บเป็น float ที่ไม่มีทศนิยม
                 rb, ra = r.get('reading_before'), r.get('reading_after')
-                if save_readings and meter_id and (rb is not None or ra is not None):
+                # ไม่มีเลขหลัง = ยังไม่ได้จด ไม่บันทึก: ไฟล์ดาวน์โหลดเติมเลขก่อนมาให้แล้ว ถ้าบันทึกแถวครึ่งเดียว
+                # จะทับเลขหลังที่เคยบันทึก และรอบถัดไปหาเลขก่อนไม่เจอ
+                if save_readings and meter_id and ra is not None:
                     reading_id = sp_meter_reading_save(
                         cursor, meter_id, billing_year_be, billing_month,
                         int(rb) if rb is not None else None,
@@ -298,6 +333,9 @@ def commit_staged_rows(rows, user_id, source_filename=None, billing_period=None,
             row_result['reused'] = bool(reuse_id)
             row_result['final_status'] = 'success'
             result_rows.append(row_result)
+
+        if stats['reading_ok']:
+            check_reading_overlap(cursor, billing_year_be, billing_month)
 
         # เขียน log เหตุการณ์นำเข้าไฟล์ -- ใช้ cursor เดิม จึงอยู่ในทรานแซกชันเดียวกับ
         # การนำเข้า ถ้า commit ไม่ผ่าน log ก็ไม่เกิด ไม่เหลือ log ของงานที่ไม่ได้เกิดขึ้น

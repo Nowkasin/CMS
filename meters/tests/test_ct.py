@@ -173,11 +173,12 @@ class ApplyBillingTests(NoDbTestCase):
 
     def test_latest_amounts_by_subarea(self):
         conn, _ = fake_connection()
-        conn.cursor.return_value.fetchall = lambda: [('S1 ', 256911, Decimal('260'), None, 1)]
+        conn.cursor.return_value.fetchall = lambda: [('S1 ', 256911, Decimal('260'), None, 1, 1, 10, 23, 2, 5, 9)]
         with mock.patch.object(meter_service, 'get_db_connection', return_value=conn):
             result = meter_service.fetch_latest_amounts(['S1'])
         self.assertEqual(result, {'S1': {'year': 2569, 'month': 11, 'water': Decimal('260'), 'electric': None,
-                                         'unbilled': 1}})
+                                         'unbilled': 1, 'water_reading': (10, 23),
+                                         'electric_reading': None}})      # ไฟ 2 เครื่อง ไม่รวมเลขข้ามเครื่อง
         self.assertEqual(meter_service.fetch_latest_amounts([]), {})
 
     def test_standalone_meter_saves_ct_settings(self):
@@ -522,6 +523,8 @@ class EditMeterReadingTests(NoDbTestCase):
 
     def call(self, req):
         with mock.patch.object(services, 'fetch_subarea_meters', return_value=self.SUBAREA), \
+                mock.patch.object(services, 'fetch_reading_periods', return_value=[(2569, 5), (2569, 11)]), \
+                mock.patch.object(services, 'fetch_period_contracts', return_value=[]), \
                 mock.patch.object(services, 'fetch_readings_for_meters', return_value={}), \
                 mock.patch.object(services, 'fetch_reading_history', return_value=self.HISTORY), \
                 mock.patch.object(services, 'fetch_phase_options', return_value=[]), \
@@ -561,9 +564,9 @@ class EditMeterReadingTests(NoDbTestCase):
 
     def test_get_layout_keeps_form_contract(self):
         body = self.call(make_request('get', '/dashboard/edit/S1/?year=2569&month=11'))[0].content.decode()
-        # รอบบิล: ฟอร์ม GET + ปุ่มเดือนเป็นลิงก์ เดือนที่เลือกมี aria-current
+        # รอบบิล: ฟอร์ม GET + เดือนที่มีเลขเป็นลิงก์ เดือนที่เลือกมี aria-current
         self.assertIn('<form method="get"', body)
-        self.assertIn('href="?year=2569&amp;month=12"', body)
+        self.assertIn('href="?year=2569&amp;month=5"', body)
         self.assertEqual(body.count('aria-current="page"'), 1)
         self.assertIn('รอบบิล พฤศจิกายน 2569', body)
         self.assertIn('รอบนี้ยังไม่มีเลขอ่าน', body)
@@ -579,8 +582,32 @@ class EditMeterReadingTests(NoDbTestCase):
         # มิเตอร์ไฟมีเลขแล้ว -> ข้อมูลเครื่องพับไว้ ส่วนน้ำยังไม่มีมิเตอร์ -> เปิดไว้
         self.assertEqual(body.count('<details class="group border-t border-gray-100" open>'), 1)
 
+    def test_only_months_with_readings_are_listed_and_latest_opens_first(self):
+        body = self.call(make_request('get', '/dashboard/edit/S1/'))[0].content.decode()
+        self.assertIn('รอบบิล พฤศจิกายน 2569', body)       # ไม่ระบุรอบ = รอบล่าสุดที่มีเลข
+        self.assertIn('title="พฤษภาคม 2569"', body)
+        self.assertNotIn('title="มิถุนายน 2569"', body)    # เดือนที่ไม่มีเลขไม่แสดง
+        # ปุ่มลัดเสนอเดือนถัดจากรอบล่าสุด และเปิดเดือนว่างได้
+        self.assertIn('กรอกรอบ ธันวาคม 2569', body)
+        self.assertIn('<option value="12" selected>ธันวาคม</option>', body)
+        body = self.call(make_request('get', '/dashboard/edit/S1/?year=2569&month=12'))[0].content.decode()
+        self.assertIn('รอบบิล ธันวาคม 2569', body)
+        self.assertNotIn('title="ธันวาคม 2569"', body)
+        self.assertIn('aria-label="ธันวาคม 2569 ยังไม่มีเลขอ่าน"', body)    # เดือนที่เปิดอยู่เห็นในแถบ
+        self.assertNotIn('กรอกรอบ ธันวาคม 2569', body)                     # เปิดอยู่แล้ว ไม่ต้องมีปุ่มลัด
+
+    def test_next_new_period_rolls_over_to_january(self):
+        with mock.patch.object(services, 'fetch_readings_for_meters', return_value={}), \
+                mock.patch.object(services, 'fetch_reading_history', return_value={}), \
+                mock.patch.object(services, 'fetch_phase_options', return_value=[]):
+            ctx = dashboard_view._edit_meter_context(self.SUBAREA, 2569, 12, [], periods=[(2568, 3), (2569, 12)])
+        self.assertEqual((ctx['new_year'], ctx['new_month']), (2570, 1))
+        self.assertEqual([y for y, _months in ctx['saved_years']], [2569, 2568])
+
     def test_period_already_saved_note(self):
         with mock.patch.object(services, 'fetch_subarea_meters', return_value=self.SUBAREA), \
+                mock.patch.object(services, 'fetch_reading_periods', return_value=[(2569, 5), (2569, 11)]), \
+                mock.patch.object(services, 'fetch_period_contracts', return_value=[]), \
                 mock.patch.object(services, 'fetch_readings_for_meters',
                                   return_value={2: {'Reading_before': 12450, 'Reading_after': 12500,
                                                     'Contract_id': 9, 'Contract_code': 'C-9'}}), \
@@ -612,6 +639,82 @@ class EditMeterReadingTests(NoDbTestCase):
         self.assertEqual((kwargs['billing_year_be'], kwargs['billing_month']), (2569, 11))
 
 
+class TenantChangeSamePeriodTests(NoDbTestCase):
+    """ผู้เช่าเก่าออกและผู้เช่าใหม่เข้าในรอบเดียวกัน -- มิเตอร์เดียวมีเลขอ่านสัญญาละแถว (ผู้ใช้สั่ง 2026-12-25)"""
+    CONTRACTS = [
+        {'contract_no': 7, 'contract_code': 'OLD/2569', 'customer_id': 'c1', 'customer_name': 'คนเก่า', 'has_reading': True},
+        {'contract_no': 9, 'contract_code': 'NEW/2569', 'customer_id': 'c2', 'customer_name': 'คนใหม่', 'has_reading': False},
+    ]
+
+    def call(self, req, save_error=None, contracts=None):
+        with mock.patch.object(services, 'fetch_subarea_meters', return_value=EditMeterReadingTests.SUBAREA), \
+                mock.patch.object(services, 'fetch_reading_periods', return_value=[(2569, 11)]), \
+                mock.patch.object(services, 'fetch_period_contracts', return_value=contracts or self.CONTRACTS), \
+                mock.patch.object(services, 'fetch_readings_for_meters', return_value={}) as readings, \
+                mock.patch.object(services, 'fetch_reading_history', return_value={}) as history, \
+                mock.patch.object(services, 'fetch_phase_options', return_value=[]), \
+                mock.patch.object(services, 'save_subarea_meters', side_effect=save_error,
+                                  return_value=([], {'water': None, 'electric': 2})) as save:
+            resp = dashboard_view.edit_meter(req, 'S1')
+        return resp, save, readings, history
+
+    def post(self, contract):
+        return make_request('post', '/dashboard/edit/S1/', {
+            'electric_enable': 'on', 'electric_meter_no': 'E1', 'electric_reading_before': '100',
+            'electric_reading_after': '110', 'billing_year': '2569', 'billing_month': '11',
+            'confirm_unusual': '1', 'contract': contract})
+
+    def test_choose_contract_and_read_only_its_rows(self):
+        resp, _, readings, history = self.call(make_request('get', '/dashboard/edit/S1/?year=2569&month=11&contract=9'))
+        body = resp.content.decode()
+        self.assertIn('contract=7"', body)
+        self.assertIn('<input type="hidden" name="contract" value="9">', body)
+        self.assertEqual(readings.call_args.args[3], 9)
+        self.assertEqual(history.call_args.kwargs['contract_id'], 9)
+        # ไม่ระบุ = สัญญาที่มีเลขรอบนี้อยู่แล้ว
+        self.assertIn('name="contract" value="7"', self.call(
+            make_request('get', '/dashboard/edit/S1/?year=2569&month=11'))[0].content.decode())
+
+    def test_single_contract_shows_no_picker(self):
+        body = self.call(make_request('get', '/dashboard/edit/S1/?year=2569&month=11'),
+                         contracts=self.CONTRACTS[:1])[0].content.decode()
+        self.assertNotIn('aria-label="เลือกสัญญา"', body)
+
+    def test_save_goes_to_chosen_contract(self):
+        resp, save, *_ = self.call(self.post('9'))
+        self.assertEqual((save.call_args.kwargs['contract_id'], save.call_args.kwargs['contract_code']), (9, 'NEW/2569'))
+        self.assertTrue(resp.url.endswith('contract=9'))
+
+    def test_unknown_contract_is_not_saved(self):
+        resp, save, *_ = self.call(self.post('555'))
+        save.assert_not_called()
+        self.assertIn('ไม่พบสัญญาที่เลือก', resp.content.decode())
+
+    def test_overlap_message_is_shown(self):
+        resp, *_ = self.call(self.post('9'), save_error=services.ReadingOverlapError('เลขทับกัน'))
+        self.assertIn('เลขทับกัน', resp.content.decode())
+
+    def test_overlap_blocks_commit(self):
+        def handler(sql, params):
+            if 'b.Reading_before < a.Reading_after' in sql:
+                return ('S1', 'E1', 'OLD', 90, 105, 'NEW', 100, 110)
+            return (77,) if 'sp_Contract' in sql else None
+        conn, _ = fake_connection(handler)
+        with mock.patch.object(meter_service, 'get_db_connection', return_value=conn), \
+                self.assertRaisesMessage(services.ReadingOverlapError, 'OLD 90 → 105'):
+            meter_service.save_meter_reading(1, 2569, 11, 100, 110, 'bob', contract_id=9)
+        conn.commit.assert_not_called()
+
+    def test_history_continues_from_previous_contract_of_same_period(self):
+        conn, cursor = fake_connection(lambda sql, params: [
+            (2, 2569, 11, 105, Decimal('5'), 1), (2, 2569, 10, 90, Decimal('60'), 2)])
+        with mock.patch.object(billing, 'get_db_connection', return_value=conn):
+            info = billing.fetch_reading_history([2], 2569, 11, contract_id=9)[2]
+        self.assertEqual((info['last_after'], info['last_period']), (105, (11, 2569)))
+        self.assertEqual(info['avg_units'], Decimal('60.00'))      # ไม่เฉลี่ยรวมเดือนที่ใช้ไม่เต็ม
+        self.assertEqual(cursor.executed[0][1], (2, 256911, 256911, 9, 3))
+
+
 class SavedAmountDisplayTests(NoDbTestCase):
     """ยอดที่ระบบคิดไว้ต้องเห็นบนหน้าจอ -- ไม่มีช่องกรอกยอดเอง (ผู้ใช้ 2026-12-15)"""
 
@@ -619,6 +722,8 @@ class SavedAmountDisplayTests(NoDbTestCase):
         reading = {2: {'Reading_before': 12450, 'Reading_after': 12512, 'Contract_id': 7, 'Contract_code': 'C/1',
                        'Units_used': Decimal('9920'), 'Amount': Decimal('59520'), 'Contract_fi_doc': None}}
         with mock.patch.object(services, 'fetch_subarea_meters', return_value=EditMeterReadingTests.SUBAREA), \
+                mock.patch.object(services, 'fetch_reading_periods', return_value=[(2569, 5), (2569, 11)]), \
+                mock.patch.object(services, 'fetch_period_contracts', return_value=[]), \
                 mock.patch.object(services, 'fetch_readings_for_meters', return_value=reading), \
                 mock.patch.object(services, 'fetch_reading_history', return_value={}), \
                 mock.patch.object(services, 'fetch_phase_options', return_value=[]):
@@ -632,7 +737,8 @@ class SavedAmountDisplayTests(NoDbTestCase):
         row = {'Location_id': 'L1', 'Area_id': 'A1', 'SubArea_id': 'S1', 'SubArea_name': 'n',
                'water_meter_no': 'W1', 'electric_meter_no': 'E1', 'water_meter_count': 1, 'electric_meter_count': 1,
                'contract_id': 7, 'contract_code': 'C/1', 'customer_id': 'x', 'customer_name': 'y'}
-        latest = {'S1': {'year': 2569, 'month': 11, 'water': Decimal('260'), 'electric': None, 'unbilled': 2}}
+        latest = {'S1': {'year': 2569, 'month': 11, 'water': Decimal('260'), 'electric': None, 'unbilled': 2,
+                         'water_reading': (0, 64830), 'electric_reading': (2194, None)}}
         with mock.patch.object(services, 'fetch_subareas', return_value=[row]), \
                 mock.patch.object(services, 'fetch_latest_amounts', return_value=latest), \
                 mock.patch.object(services, 'fetch_dashboard_stats', return_value=dict.fromkeys(
@@ -641,6 +747,9 @@ class SavedAmountDisplayTests(NoDbTestCase):
         self.assertIn('ยอดรอบล่าสุด (บาท)', body)
         self.assertIn('พ.ย. 2569', body)
         self.assertIn('น้ำ 260.00', body)
+        self.assertIn('ก่อน 0 → หลัง 64,830', body)
+        self.assertIn('ก่อน 2,194 → หลัง —', body)
+        self.assertIn('?year=2569&month=11', body)     # เปิดรอบที่มีเลข ไม่ใช่เดือนปัจจุบัน
         self.assertIn('ไฟ —', body)          # มีมิเตอร์ไฟแต่ยังคิดยอดไม่ได้
         self.assertIn('ยังไม่ตั้งหนี้', body)
 
@@ -659,7 +768,7 @@ class PlaceLabelTests(NoDbTestCase):
 
 class InvoiceRowTests(NoDbTestCase):
     def line(self, **kw):
-        data = {'Line_source': 'M', 'Contract_type_price_id': '9', 'Contract_type_price_desc': 'ค่าไฟฟ้า',
+        data = {'Line_source': 'M', 'Contract_type_price_id': '8', 'Contract_type_price_desc': 'ค่าไฟฟ้า',
                 'Period': '202611', 'period_label': 'พ.ย. 2569', 'Meter_no': 'E1', 'Amount': Decimal('100'),
                 'Units_used': Decimal('50'), 'Ct_multiplier': Decimal('1'), 'Contract_fi_doc': 'D1'}
         data.update(kw)
@@ -669,14 +778,14 @@ class InvoiceRowTests(NoDbTestCase):
     def test_single_meter_still_gets_heading_and_subtotal(self):
         # แบบร่าง 2026-12-14: มิเตอร์ตัวเดียวก็แยก หัวข้อ / เลขมิเตอร์ / รวม
         rows = invoice_view.build_invoice_rows([self.line(
-            Contract_type_price_id='8', Contract_type_price_desc='ค่าน้ำประปา', Meter_no='W0002',
+            Contract_type_price_id='9', Contract_type_price_desc='ค่าน้ำ', Meter_no='W0002',
             Reading_before=547, Reading_after=549, Units_used=None, Amount=Decimal('40'))])
         self.assertEqual([r['kind'] for r in rows], ['group', 'child', 'subtotal'])
         self.assertEqual([r['no'] for r in rows], [1, None, None])
-        self.assertEqual(rows[0]['description'], 'ค่าน้ำประปา')
+        self.assertEqual(rows[0]['description'], 'ค่าน้ำ')
         self.assertEqual(rows[1]['description'], 'เลขมิเตอร์ W1: W0002')
         self.assertEqual(rows[1]['units_label'], '2')          # ไม่มี Units_used -> หลัง − ก่อน
-        self.assertEqual((rows[2]['description'], rows[2]['Amount']), ('รวมค่าน้ำประปา', Decimal('40')))
+        self.assertEqual((rows[2]['description'], rows[2]['Amount']), ('รวมค่าน้ำ', Decimal('40')))
 
     def test_multiple_meters_grouped_under_heading(self):
         rows = invoice_view.build_invoice_rows([
@@ -725,7 +834,7 @@ class K2MeterLookupTests(NoDbTestCase):
 
     def test_k2_line_with_meter_gets_suffix_and_groups(self):
         def k2(meter, amount):
-            return {'Line_source': 'I', 'Contract_type_price_id': '9', 'Contract_type_price_desc': 'ค่าไฟฟ้า',
+            return {'Line_source': 'I', 'Contract_type_price_id': '8', 'Contract_type_price_desc': 'ค่าไฟฟ้า',
                     'description': 'ค่าไฟฟ้า', 'Period': '202611', 'period_label': 'พ.ย. 2569',
                     'Meter_no': meter, 'Amount': Decimal(amount), 'Contract_fi_doc': 'D1'}
         rows = invoice_view.build_invoice_rows([k2('9424964', '800')])
@@ -736,6 +845,6 @@ class K2MeterLookupTests(NoDbTestCase):
 
     def test_k2_line_without_meter_is_unchanged(self):
         rows = invoice_view.build_invoice_rows([{
-            'Line_source': 'I', 'Contract_type_price_id': '9', 'Contract_type_price_desc': 'ค่าไฟฟ้า',
+            'Line_source': 'I', 'Contract_type_price_id': '8', 'Contract_type_price_desc': 'ค่าไฟฟ้า',
             'description': 'ค่าไฟฟ้า', 'Period': '202611', 'Meter_no': None, 'Amount': Decimal('5')}])
         self.assertEqual((rows[0]['kind'], rows[0]['description']), ('line', 'ค่าไฟฟ้า'))

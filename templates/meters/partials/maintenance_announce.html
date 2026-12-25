@@ -2,17 +2,18 @@
   แถบประกาศปิดปรับปรุงล่วงหน้า -- ตั้งด้วย `manage.py maintenance announce` (meters/maintenance.py announcement())
   สีเหลือง = ประกาศล่วงหน้า ปิดได้ (ui.js จำไว้ในแท็บนั้น) / สีส้ม = ใกล้เวลา ปิดไม่ได้ เพราะงานที่ยังไม่บันทึกจะหาย
   ปุ่มปิดซ่อนไว้จนกว่า ui.js จะทำงาน -- ถ้าไม่มี JS แถบยังแสดงครบ
-  include ด้วย preview=True (หน้าตั้งประกาศ) = ตัวอย่าง ไม่มีปุ่มปิด
+  include ด้วย preview=True (หน้าตั้งประกาศ) = ตัวอย่าง ไม่มีปุ่มปิด ไม่นับถอยหลัง
+  นับถอยหลังสด + กล่องเตือนเมื่อเหลือ 5 นาที: static/meters/js/announce_timer.js (ผู้ใช้สั่ง 2026-12-21 แบบเดียวกับเตือนหมดเวลาใช้งาน)
 {% endcomment %}
 {% if cms_announcement %}
   <div class="no-print mb-4 flex items-start gap-2 rounded-xl border px-4 py-3 text-sm {% if cms_announcement.urgent %}border-orange-300 bg-orange-50 text-orange-800{% else %}border-amber-300 bg-amber-50 text-amber-800{% endif %}"
-       role="status" data-announce="{{ cms_announcement.key }}"{% if not cms_announcement.urgent and not preview %} data-announce-dismissible{% endif %}>
+       role="status" data-announce="{{ cms_announcement.key }}"{% if not cms_announcement.urgent and not preview %} data-announce-dismissible{% endif %}{% if not preview %} data-announce-start="{{ cms_announcement.start_ts }}" data-announce-now="{{ cms_announcement.now_ts }}"{% endif %}>
     <svg class="mt-0.5 h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
       <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126ZM12 15.75h.007v.008H12v-.008Z" />
     </svg>
     <span class="min-w-0 flex-1">
       {% if cms_announcement.urgent %}
-        <span class="block font-semibold">อีก {{ cms_announcement.time_left }} ระบบจะปิดปรับปรุง ({{ cms_announcement.time_range }})</span>
+        <span class="block font-semibold">อีก <span data-announce-left>{{ cms_announcement.time_left }}</span> ระบบจะปิดปรับปรุง ({{ cms_announcement.time_range }})</span>
         งานที่ยังไม่ได้กดบันทึกหรือยืนยันจะหาย กรุณาบันทึกตอนนี้
       {% else %}
         <span class="block font-semibold">แจ้งปิดปรับปรุงระบบ {{ cms_announcement.when }}</span>
@@ -29,4 +30,15 @@
       </button>
     {% endif %}
   </div>
+  {% if not preview %}
+  {# กล่องเตือนกลางบนเมื่อเหลือ 5 นาที (ล่างซ้าย = ชวนพาชม tour.js, ล่างขวา = เตือนหมดเวลาใช้งาน) -- ถึงเวลาแล้ว JS รีโหลดไปหน้าปิดปรับปรุง #}
+  <div class="no-print fixed left-1/2 top-20 z-[60] hidden -translate-x-1/2 w-[min(22rem,calc(100vw-2rem))] rounded-xl border border-orange-300 bg-orange-50 p-4 text-sm text-orange-900 shadow-lg"
+       role="alertdialog" aria-labelledby="announceWarnTitle" aria-describedby="announceWarnText" data-announce-warning>
+    <p id="announceWarnTitle" class="font-semibold" data-announce-warning-title>ระบบใกล้ปิดปรับปรุง</p>
+    <p id="announceWarnText" class="mt-1" data-announce-warning-text>อีก <strong data-announce-warning-left>5 นาที</strong> ระบบจะปิดปรับปรุง ({{ cms_announcement.time_range }}) ทุกคนจะถูกพาออกจากระบบ กรุณากดบันทึกงานที่ค้างอยู่ตอนนี้</p>
+    <div class="mt-3 flex justify-end">
+      <button type="button" class="rounded-lg bg-orange-600 px-3 py-1.5 font-semibold text-white hover:bg-orange-700" data-announce-warning-close>รับทราบ</button>
+    </div>
+  </div>
+  {% endif %}
 {% endif %}

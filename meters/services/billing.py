@@ -305,12 +305,14 @@ def apply_reading_billing(cursor, reading_id):
     return dict(result, multiplier=multiplier, unit_price=price, loss_pct=loss_pct, doc_type=doc_type)
 
 
-def fetch_reading_history(meter_ids, billing_year_be, billing_month, periods=AVERAGE_PERIODS):
+def fetch_reading_history(meter_ids, billing_year_be, billing_month, periods=AVERAGE_PERIODS, contract_id=None):
     """
     ข้อมูลรอบก่อนหน้าของมิเตอร์แต่ละตัว (ก่อนรอบบิลที่ระบุ):
       last_after  เลขครั้งนี้ของรอบล่าสุดก่อนหน้า -- ใช้เติมเลขครั้งก่อนให้อัตโนมัติ
       last_label  รอบที่ดึงมา (เดือน, ปี พ.ศ.)
       avg_units   ค่าเฉลี่ยหน่วยจริงของ `periods` รอบก่อนหน้าที่คิดหน่วยแล้ว (None = ยังไม่มีข้อมูล)
+    รอบที่มีหลายสัญญา (เปลี่ยนผู้เช่ากลางรอบ) รวมเป็นรอบเดียว: เลขหลัง = ของคนสุดท้าย หน่วย = ผลรวม
+    contract_id: นับเลขของสัญญาก่อนหน้าในรอบเดียวกันด้วย -- ผู้เช่าใหม่เริ่มต่อจากเลขหลังของผู้เช่าเก่า
     คืน {meter_id: {...}}
     """
     meter_ids = [int(m) for m in meter_ids if m]
@@ -318,6 +320,11 @@ def fetch_reading_history(meter_ids, billing_year_be, billing_month, periods=AVE
         return {}
     period_key = int(billing_year_be) * 100 + int(billing_month)
     placeholders = ','.join('?' for _ in meter_ids)
+    same_period_sql, same_period_params = '', []
+    if contract_id:
+        same_period_sql = ('OR (r.Billing_year_be * 100 + r.Billing_month = ? AND r.Contract_id < ? '
+                           'AND r.Reading_after IS NOT NULL)')
+        same_period_params = [period_key, int(contract_id)]
     conn = get_db_connection()
     try:
         cursor = conn.cursor()
@@ -325,17 +332,19 @@ def fetch_reading_history(meter_ids, billing_year_be, billing_month, periods=AVE
             f"""
             SELECT x.Meter_id, x.Billing_year_be, x.Billing_month, x.Reading_after, x.Units_used, x.rn
             FROM (
-                SELECT r.Meter_id, r.Billing_year_be, r.Billing_month, r.Reading_after, r.Units_used,
+                SELECT r.Meter_id, r.Billing_year_be, r.Billing_month,
+                       MAX(r.Reading_after) AS Reading_after, SUM(r.Units_used) AS Units_used,
                        ROW_NUMBER() OVER (PARTITION BY r.Meter_id
                                           ORDER BY r.Billing_year_be DESC, r.Billing_month DESC) AS rn
                 FROM dbo.Contract_meter_reading_tr r
                 WHERE r.Meter_id IN ({placeholders})
-                  AND r.Billing_year_be * 100 + r.Billing_month < ?
+                  AND (r.Billing_year_be * 100 + r.Billing_month < ? {same_period_sql})
+                GROUP BY r.Meter_id, r.Billing_year_be, r.Billing_month
             ) x
             WHERE x.rn <= ?
             ORDER BY x.Meter_id, x.rn
             """,
-            *meter_ids, period_key, int(periods),
+            *meter_ids, period_key, *same_period_params, int(periods),
         )
         result = {}
         for meter_id, year_be, month, after, units, rn in cursor.fetchall():
@@ -344,7 +353,8 @@ def fetch_reading_history(meter_ids, billing_year_be, billing_month, periods=AVE
             if rn == 1:
                 info['last_after'] = after
                 info['last_period'] = (int(month), int(year_be))
-            if units is not None:
+            # รอบเดียวกัน = ผู้เช่าเก่าใช้ไม่เต็มเดือน ไม่เอามาเฉลี่ย
+            if units is not None and int(year_be) * 100 + int(month) < period_key:
                 info['units'].append(Decimal(units))
         for info in result.values():
             if info['units']:

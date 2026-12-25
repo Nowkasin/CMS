@@ -188,7 +188,7 @@ SUBAREA_FIELDS = {
 }
 
 
-def _snapshot_subarea(subarea_id, year, month):
+def _snapshot_subarea(subarea_id, year, month, contract_id=None):
     info = fetch_subarea_meters(subarea_id)
     if not info:
         return None
@@ -198,13 +198,13 @@ def _snapshot_subarea(subarea_id, year, month):
     ids = [m['Meter_id'] for m in (water, electric) if m]
     if ids and year and month:
         # ถือว่า billing_year ที่ฟอร์มส่งมาเป็น พ.ศ. (ตรงกับพารามิเตอร์ billing_year_be ของ service)
-        readings = fetch_readings_for_meters(ids, year, month)
+        readings = fetch_readings_for_meters(ids, year, month, contract_id)
 
     def reading(meter, key):
         return readings.get(int(meter['Meter_id']), {}).get(key) if meter else None
 
     return {
-        'contract_id': info.get('contract_no'),   # contract_no ใน service คือ Contract_id (int)
+        'contract_id': contract_id or info.get('contract_no'),   # contract_no ใน service คือ Contract_id (int)
         'water_no': water.get('Meter_no') if water else None,
         'electric_no': electric.get('Meter_no') if electric else None,
         'electric_phase': electric.get('Phase_type') if electric else None,
@@ -221,13 +221,13 @@ def _period_from_post(request):
 
 def _edit_meter_before(request, kwargs):
     year, month = _period_from_post(request)
-    return _snapshot_subarea(kwargs.get('subarea_id'), year, month)
+    return _snapshot_subarea(kwargs.get('subarea_id'), year, month, _to_int(request.POST.get('contract')))
 
 
 def _edit_meter_build(request, kwargs, before, response):
     subarea_id = kwargs.get('subarea_id')
     year, month = _period_from_post(request)
-    after = _snapshot_subarea(subarea_id, year, month)
+    after = _snapshot_subarea(subarea_id, year, month, _to_int(request.POST.get('contract')))
     if not before or not after:
         return None
     changes = _diff(before, after, SUBAREA_FIELDS)

@@ -50,7 +50,7 @@ from .meter_master import meter_list, meter_form
 
 from .phase_master import phase_list, phase_form
 from .ct_master import ct_master
-from .auth import login_view, logout_view, no_permission_view
+from .auth import login_view, logout_view, no_permission_view, session_keepalive
 from .home import home
 from .help import help_page
 from .invoice import invoice_search, invoice_print
@@ -73,7 +73,7 @@ __all__ = [
     'phase_list', 'phase_form', 'ct_master',
     'home', 'help_page',
     'invoice_search', 'invoice_print',
-    'login_view', 'logout_view', 'no_permission_view',
+    'login_view', 'logout_view', 'no_permission_view', 'session_keepalive',
     'view_as', 'view_as_start', 'view_as_stop', 'group_permissions', 'maintenance_announce',
     'dishwash',
 ]

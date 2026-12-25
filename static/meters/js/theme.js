@@ -1,4 +1,4 @@
-// ปุ่มสลับโหมดกลางวัน/กลางคืน [data-theme-toggle]: #themeToggle ในแถบบน (จอ sm ขึ้นไป) และปุ่มท้ายลิ้นชักเมนูบนมือถือ (base.html)
+// ปุ่มสลับโหมดกลางวัน/กลางคืน [data-theme-toggle]: #themeToggle ในเมนูบัญชีบนแถบบน (จอ sm ขึ้นไป) และปุ่มท้ายลิ้นชักเมนูบนมือถือ (base.html)
 // html.dark ถูกใส่ตั้งแต่ <head> ของ base.html ไฟล์นี้แค่สลับ จำค่า และเปลี่ยนไอคอน/ป้ายกำกับ -- สีอยู่ใน tools/tailwind.input.css
 (function () {
   var KEY = 'cms.theme';

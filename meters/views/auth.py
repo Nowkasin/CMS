@@ -4,9 +4,12 @@ from django.contrib.auth import login, logout
 from django.contrib.auth.decorators import login_not_required
 from django.contrib.auth.forms import AuthenticationForm
 from django.core.cache import cache
+from django.http import HttpResponse
 from django.shortcuts import redirect, render
 from django.urls import Resolver404, resolve, reverse
 from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.csrf import csrf_failure as default_csrf_failure
+from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_POST
 
@@ -77,6 +80,7 @@ def _record_login_failure(keys):
 
 
 @login_not_required
+@never_cache   # กด Back แล้วต้องได้ฟอร์มใหม่ ไม่ใช่ token เก่าก่อนล็อกอิน
 @sensitive_post_parameters('password')
 def login_view(request):
     if request.user.is_authenticated:
@@ -120,6 +124,8 @@ def login_view(request):
             'menus': getattr(user, 'cms_menus', []),
             'menu_ids': getattr(user, 'cms_menu_ids', []),
             'permissions': getattr(user, 'cms_permissions', {}),
+            # ขาดตัวนี้ = หน่วยงานว่างจนกว่าจะดึงสิทธิ์รอบถัดไป (10 นาที): เมนูประกาศหาย และกรองมิเตอร์ตามหน่วยงานผิด
+            'dept_code': getattr(user, 'cms_dept_code', ''),
         })
         return redirect(_safe_next_url(request))
 
@@ -133,6 +139,20 @@ def login_view(request):
     )
 
 
+def csrf_failure(request, reason=''):
+    """ส่งฟอร์มล็อกอินซ้ำ/หน้าเก่าค้าง: Django เปลี่ยน token หลังล็อกอินผ่าน ฟอร์มเดิมจึงได้ 403
+    ล็อกอินอยู่แล้วพาเข้าระบบ ยังไม่ล็อกอินให้กรอกใหม่ (ไม่ประมวลผล POST ที่ token ผิด) หน้าอื่นใช้ 403 เดิม"""
+    if request.path != reverse('login'):
+        return default_csrf_failure(request, reason)
+    if request.user.is_authenticated:
+        return redirect(_safe_next_url(request))
+    return render(request, 'meters/login.html', {
+        'form': AuthenticationForm(request),
+        'next': request.POST.get('next', ''),
+        'throttle_error': 'หน้าเข้าสู่ระบบนี้หมดอายุแล้ว กรุณากรอกรหัสผ่านอีกครั้ง (ถ้าขึ้นซ้ำ ให้ตรวจว่าเบราว์เซอร์อนุญาตคุกกี้)',
+    }, status=403)
+
+
 def no_permission_view(request):
     permissions = request.session.get('cms_permissions', {})
     if first_allowed_url_name(permissions):
@@ -143,6 +163,12 @@ def no_permission_view(request):
         'meters/no_permission.html',
         status=403,
     )
+
+
+@require_POST
+def session_keepalive(request):
+    """ปุ่ม "ใช้งานต่อ" ในคำเตือนก่อนหมดเวลา -- แค่มี request เข้ามา session ก็ถูกบันทึกและต่ออายุ (SESSION_SAVE_EVERY_REQUEST)"""
+    return HttpResponse(status=204)
 
 
 @require_POST

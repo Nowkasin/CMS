@@ -116,6 +116,7 @@ class BuasriLDAPBackend(ModelBackend):
             user.cms_menus = access['menus']
             user.cms_menu_ids = access['menu_ids']
             user.cms_permissions = access['permissions']
+            user.cms_dept_code = access.get('dept_code', '')
             logger.info('LDAP authentication succeeded for user=%s', buasri_id)
             return user
         except (LDAPException, OSError, ValueError) as exc:

@@ -5,7 +5,7 @@
 from .billing import (apply_reading_billing, owner_filter_sql, owner_in_sql, owner_unit_of,
                       parse_loss_settings, save_meter_billing_settings)
 from .db import get_db_connection
-from .meter_import import sp_meter_reading_save, sp_meter_save
+from .meter_import import check_reading_overlap, sp_meter_reading_save, sp_meter_save
 from .sql_utils import _to_sql_like_pattern
 
 
@@ -47,7 +47,9 @@ def fetch_subareas(search=None, type_filter=None, owner_units=None):
                 MAX(cu.CompanyName) AS customer_name
             FROM Contract_meter_ms m
             LEFT JOIN Contract_location_subarea_ms s ON s.SubArea_id = m.SubArea_id
-            LEFT JOIN Contract_meter_tr t ON t.Meter_id = m.Meter_id AND t.UseOrNot = 1
+            -- สัญญาล่าสุดต่อมิเตอร์ (เปลี่ยนผู้เช่ากลางรอบ มิเตอร์ผูกสองสัญญา) ไม่งั้นนับมิเตอร์ซ้ำและ MAX ปนชื่อสองราย
+            LEFT JOIN (SELECT Meter_id, MAX(Contract_id) AS Contract_id FROM Contract_meter_tr
+                       WHERE UseOrNot = 1 GROUP BY Meter_id) t ON t.Meter_id = m.Meter_id
             LEFT JOIN Contract_hrd_tr c ON c.Contract_id = t.Contract_id
             -- Contract_customer_tr.Contract_id เป็น nvarchar(50) แต่ Contract_hrd_tr.Contract_id
             -- เป็น int -- ถ้า join ตรงๆ SQL Server จะ implicit convert ฝั่ง nvarchar เป็น int
@@ -106,9 +108,10 @@ def fetch_subareas(search=None, type_filter=None, owner_units=None):
 def fetch_latest_amounts(subarea_ids):
     """
     ยอดค่าน้ำ/ค่าไฟของรอบบิลล่าสุดที่มีเลขอ่าน ต่อพื้นที่ย่อย (คอลัมน์ "ยอดรอบล่าสุด" บนแดชบอร์ด)
-    คืน {SubArea_id: {'year', 'month', 'water', 'electric', 'unbilled'}}
+    คืน {SubArea_id: {'year', 'month', 'water', 'electric', 'unbilled', 'water_reading', 'electric_reading'}}
       water/electric = ผลรวม Amount ของมิเตอร์ประเภทนั้น (None = ไม่มีมิเตอร์ประเภทนั้นหรือยังคิดยอดไม่ได้)
       unbilled = จำนวนแถวรอบนั้นที่ยังไม่ตั้งหนี้ SAP
+      *_reading = (เลขก่อน, เลขหลัง) หรือ None เมื่อรอบนั้นไม่มีเลขอ่าน หรือมีหลายมิเตอร์ (รวมเลขข้ามเครื่องไม่ได้)
     """
     ids = sorted({str(s) for s in subarea_ids if s})
     if not ids:
@@ -120,8 +123,8 @@ def fetch_latest_amounts(subarea_ids):
         cursor.execute(
             f"""
             WITH x AS (
-                SELECT m.SubArea_id, r.Billing_year_be * 100 + r.Billing_month AS p,
-                       m.Meter_type_cd, r.Amount, r.Contract_fi_doc
+                SELECT m.SubArea_id, r.Meter_id, r.Billing_year_be * 100 + r.Billing_month AS p,
+                       m.Meter_type_cd, r.Amount, r.Contract_fi_doc, r.Reading_before, r.Reading_after
                 FROM dbo.Contract_meter_reading_tr r
                 INNER JOIN dbo.Contract_meter_ms m ON m.Meter_id = r.Meter_id
                 WHERE m.UseOrNot = 1 AND m.SubArea_id IN ({placeholders})
@@ -131,7 +134,13 @@ def fetch_latest_amounts(subarea_ids):
             SELECT x.SubArea_id, x.p,
                    SUM(CASE WHEN x.Meter_type_cd = 9 THEN x.Amount END) AS water,
                    SUM(CASE WHEN x.Meter_type_cd = 8 THEN x.Amount END) AS electric,
-                   SUM(CASE WHEN x.Contract_fi_doc IS NULL THEN 1 ELSE 0 END) AS unbilled
+                   SUM(CASE WHEN x.Contract_fi_doc IS NULL THEN 1 ELSE 0 END) AS unbilled,
+                   COUNT(DISTINCT CASE WHEN x.Meter_type_cd = 9 THEN x.Meter_id END) AS water_n,
+                   MIN(CASE WHEN x.Meter_type_cd = 9 THEN x.Reading_before END) AS water_before,
+                   MAX(CASE WHEN x.Meter_type_cd = 9 THEN x.Reading_after END) AS water_after,
+                   COUNT(DISTINCT CASE WHEN x.Meter_type_cd = 8 THEN x.Meter_id END) AS electric_n,
+                   MIN(CASE WHEN x.Meter_type_cd = 8 THEN x.Reading_before END) AS electric_before,
+                   MAX(CASE WHEN x.Meter_type_cd = 8 THEN x.Reading_after END) AS electric_after
             FROM x INNER JOIN latest l ON l.SubArea_id = x.SubArea_id AND l.p = x.p
             GROUP BY x.SubArea_id, x.p
             """,
@@ -139,8 +148,11 @@ def fetch_latest_amounts(subarea_ids):
         )
         return {
             str(sub).strip(): {'year': p // 100, 'month': p % 100, 'water': water, 'electric': electric,
-                               'unbilled': unbilled}
-            for sub, p, water, electric, unbilled in cursor.fetchall()
+                               'unbilled': unbilled,
+                               'water_reading': (w_before, w_after) if w_n == 1 else None,
+                               'electric_reading': (e_before, e_after) if e_n == 1 else None}
+            for (sub, p, water, electric, unbilled,
+                 w_n, w_before, w_after, e_n, e_before, e_after) in cursor.fetchall()
         }
     finally:
         conn.close()
@@ -423,6 +435,8 @@ def save_subarea_meters(location_id, area_id, subarea_id, user_id,
             if not reading_id:
                 raise RuntimeError(f'sp_Contract_Meter_Reading_Save ไม่คืน Reading_id (meter {meter_id})')
             apply_reading_billing(cursor, reading_id)
+        if readings:
+            check_reading_overlap(cursor, billing_year_be, billing_month)
 
         conn.commit()
         return logs, result_meter_ids
@@ -430,7 +444,73 @@ def save_subarea_meters(location_id, area_id, subarea_id, user_id,
         conn.close()
 
 
-def fetch_readings_for_meters(meter_ids, billing_year_be, billing_month):
+def fetch_reading_periods(meter_ids):
+    """รอบบิลที่มีเลขอ่านจริงของมิเตอร์กลุ่มนี้ เรียงเก่าไปใหม่ -- [(ปี พ.ศ., เดือน), ...]"""
+    meter_ids = [int(m) for m in meter_ids if m]
+    if not meter_ids:
+        return []
+    placeholders = ','.join('?' for _ in meter_ids)
+    conn = get_db_connection()
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            f"""
+            SELECT DISTINCT Billing_year_be, Billing_month
+            FROM dbo.Contract_meter_reading_tr
+            WHERE Meter_id IN ({placeholders})
+              AND (Reading_before IS NOT NULL OR Reading_after IS NOT NULL)
+            ORDER BY Billing_year_be, Billing_month
+            """,
+            *meter_ids,
+        )
+        return [(int(year), int(month)) for year, month in cursor.fetchall()]
+    finally:
+        conn.close()
+
+
+def fetch_period_contracts(subarea_id, billing_year_be, billing_month):
+    """
+    สัญญาที่กรอกเลขอ่านของพื้นที่นี้ในรอบนี้ได้: ที่ผูกมิเตอร์อยู่ + ที่มีเลขของรอบนี้แล้ว (แม้เลิกผูกไปแล้ว)
+    สัญญาที่มีเลขรอบนี้อยู่ก่อน แล้วสัญญาล่าสุด -- ตัวแรกคือค่าเริ่มต้นของหน้าแก้ไข
+    คืน [{'contract_no', 'contract_code', 'customer_id', 'customer_name', 'has_reading'}]
+    """
+    conn = get_db_connection()
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            """
+            SELECT c.Contract_id, c.Contract_code, cu.Customer_id, cu.CompanyName, x.has_reading
+            FROM (
+                SELECT u.Contract_id, MAX(u.has_reading) AS has_reading
+                FROM (
+                    SELECT t.Contract_id, 0 AS has_reading
+                    FROM dbo.Contract_meter_tr t WHERE t.SubArea_id = ? AND t.UseOrNot = 1
+                    UNION ALL
+                    SELECT r.Contract_id, 1
+                    FROM dbo.Contract_meter_reading_tr r
+                    JOIN dbo.Contract_meter_ms m ON m.Meter_id = r.Meter_id
+                    WHERE m.SubArea_id = ? AND m.UseOrNot = 1 AND r.Billing_year_be = ? AND r.Billing_month = ?
+                ) u
+                GROUP BY u.Contract_id
+            ) x
+            JOIN dbo.Contract_hrd_tr c ON c.Contract_id = x.Contract_id
+            OUTER APPLY (
+                SELECT TOP 1 k.Customer_id, k.CompanyName
+                FROM dbo.Contract_customer_tr k
+                WHERE TRY_CONVERT(int, REPLACE(REPLACE(k.Contract_id, CHAR(13), ''), CHAR(10), ''))
+                      = c.Contract_id
+            ) cu
+            ORDER BY x.has_reading DESC, c.Contract_id DESC
+            """,
+            subarea_id, subarea_id, billing_year_be, billing_month,
+        )
+        return [{'contract_no': int(r[0]), 'contract_code': r[1], 'customer_id': r[2], 'customer_name': r[3],
+                 'has_reading': bool(r[4])} for r in cursor.fetchall()]
+    finally:
+        conn.close()
+
+
+def fetch_readings_for_meters(meter_ids, billing_year_be, billing_month, contract_id=None):
     """
     ดึงเลขอ่านก่อน-หลังของมิเตอร์หลายตัว (ระบุเป็น list) ในรอบบิลหนึ่งๆ
     จากตาราง dbo.Contract_meter_reading_tr พร้อม Contract_id/Contract_code ของสัญญาที่ผูกมิเตอร์นั้น
@@ -444,8 +524,8 @@ def fetch_readings_for_meters(meter_ids, billing_year_be, billing_month):
         (เจอค่าจริงอย่าง 'aa2222', 'T061-6012811-YG') ซึ่งแมตช์กับทะเบียนมิเตอร์ไม่ได้เลย
       - เก็บรอบบิลเป็น Billing_year_be (พ.ศ. ตรงๆ) + Billing_month (1-12) ไม่ต้องแปลง ค.ศ.
         และไม่ต้องอ้าง YEAR()/MONTH() ของ Contract_effective_date
-      - มี unique constraint (Meter_id, Billing_year_be, Billing_month) -> 1 มิเตอร์ต่อ 1 รอบบิล
-        ได้แถวเดียวเท่านั้น ไม่กำกวมเหมือนตารางงวดที่เดือนเดียวมีได้หลายงวด/หลายเรต
+      - มี unique constraint (Meter_id, Billing_year_be, Billing_month, Contract_id) -> ระบุ contract_id
+        ได้มิเตอร์ละแถวเดียว ไม่ระบุ = ของสัญญาล่าสุดในรอบนั้น (deploy/2026-12-reading-per-contract)
 
     Contract_id/Contract_code เก็บอยู่ในตารางนี้โดยตรงแล้ว (ดู sql/Contract_meter_reading_tr_AddContract.sql)
     เป็น snapshot ว่าตอนบันทึกเลขอ่านรอบนั้น มิเตอร์ผูกอยู่กับสัญญาไหน แต่ยังมี OUTER APPLY
@@ -460,6 +540,8 @@ def fetch_readings_for_meters(meter_ids, billing_year_be, billing_month):
     try:
         cursor = conn.cursor()
         placeholders = ','.join('?' for _ in meter_ids)
+        contract_sql = 'AND (r.Contract_id = ? OR r.Contract_id IS NULL)' if contract_id else ''
+        contract_params = [int(contract_id)] if contract_id else []
         cursor.execute(
             f"""
             SELECT r.Meter_id, r.Reading_before, r.Reading_after, r.Units_used, r.Amount, r.Contract_fi_doc,
@@ -476,8 +558,10 @@ def fetch_readings_for_meters(meter_ids, billing_year_be, billing_month):
             WHERE r.Billing_year_be = ?
               AND r.Billing_month = ?
               AND r.Meter_id IN ({placeholders})
+              {contract_sql}
+            ORDER BY r.Contract_id
             """,
-            billing_year_be, billing_month, *meter_ids,
+            billing_year_be, billing_month, *meter_ids, *contract_params,
         )
         columns = [c[0] for c in cursor.description]
         rows = [dict(zip(columns, r)) for r in cursor.fetchall()]
@@ -635,6 +719,7 @@ def save_meter_reading(meter_id, billing_year_be, billing_month, reading_before,
         )
         # คิดหน่วย/ยอดเงินจาก CT และราคาของมิเตอร์ ในทรานแซกชันเดียวกับ SP
         apply_reading_billing(cursor, reading_id)
+        check_reading_overlap(cursor, billing_year_be, billing_month)
         conn.commit()
         return reading_id
     finally:

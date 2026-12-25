@@ -15,6 +15,7 @@ urlpatterns = [
     path('spaces/details/<str:subarea_id>/', space_profile_preview, name='space_profile_detail'),
     path('login/', views.login_view, name='login'),
     path('logout/', views.logout_view, name='logout'),
+    path('session/keepalive/', views.session_keepalive, name='session_keepalive'),
     path('no-permission/', views.no_permission_view, name='no_permission'),
     path('', views.home, name='home'),
     path('help/', views.help_page, name='help'),

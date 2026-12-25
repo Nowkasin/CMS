@@ -67,10 +67,21 @@ class ParseExcelTests(NoDbTestCase):
         out = self.parse([[2569, 12, 'C1', 'A1', 'S1', 1, 'M1', 5, 10]])
         self.assertEqual(out['rows'][0]['status'], 'error')
 
+    def test_missing_after_reading_warns_not_saved(self):
+        row = self.parse([[2569, 12, 'C1', 'A1', 'S1', 1, 'M1', None, 10]])['rows'][0]
+        self.assertEqual(row['status'], 'ok')
+        self.assertIn('ยังไม่มีเลขหลัง', row['reading_warning'])
+
     def test_duplicate_in_file_is_skipped(self):
         row = [2569, 12, 'C1', 'A1', 'S1', 1, 'M1', 20, 10]
         out = self.parse([row, row])
         self.assertEqual([r['status'] for r in out['rows']], ['ok', 'skip'])
+
+    def test_same_meter_under_two_contracts_is_kept(self):
+        # เปลี่ยนผู้เช่ากลางรอบ: คนเก่า 10->15 คนใหม่ 15->20 บนมิเตอร์เดียวกัน
+        self.mocks[1].side_effect = lambda code: ({'OLD': 7, 'NEW': 9}[code], code)
+        out = self.parse([[2569, 7, 'OLD', 'A1', 'S1', 1, 'M1', 15, 10], [2569, 9, 'NEW', 'A1', 'S1', 1, 'M1', 20, 15]])
+        self.assertEqual([(r['status'], r['db_contract_id']) for r in out['rows']], [('ok', 7), ('ok', 9)])
 
     def test_lookups_are_cached_per_file(self):
         rows = [[2569, 12, 'C1', 'A1', 'S1', 1, f'M{i}', 20, 10] for i in range(5)]
@@ -128,3 +139,79 @@ class AmountCheckTests(NoDbTestCase):
     def test_no_amount_column_no_check(self):
         row, summary = self.parse(None)
         self.assertEqual((row['amount_warning'], summary['amount_mismatch']), ('', 0))
+        self.assertEqual(row['amount_calc'], 320.0)      # ไม่มียอดในไฟล์ก็ยังบอกยอดที่ระบบจะบันทึก
+
+
+class ReadingBelowPreviousTests(NoDbTestCase):
+    """เลขหลังในไฟล์ต้องไม่น้อยกว่าเลขหลังรอบก่อนที่บันทึกไว้ -- น้อยกว่า = error"""
+
+    def run_check(self, rows, history):
+        parsed = {'rows': rows, 'summary': {'duplicate': sum(r['status'] == 'duplicate' for r in rows),
+                                            'error': 0}}
+        with mock.patch.object(excel_import, 'fetch_reading_history', return_value=history) as fetch:
+            excel_import.flag_readings_below_previous(parsed, 2569, 11)
+        return parsed, fetch
+
+    def test_after_below_previous_is_error_equal_or_above_ok(self):
+        rows = [{'status': 'duplicate', 'existing_meter_id': m, 'reading_after': after, 'message': ''}
+                for m, after in ((1, 450), (2, 500), (3, 600))]
+        history = {m: {'last_after': Decimal('500'), 'last_period': (10, 2569)} for m in (1, 2, 3)}
+        parsed, fetch = self.run_check(rows, history)
+        self.assertEqual([r['status'] for r in rows], ['error', 'duplicate', 'duplicate'])
+        self.assertIn('เลขหลัง (450) น้อยกว่าเลขหลังรอบ 10/2569 ที่บันทึกไว้ (500)', rows[0]['message'])
+        self.assertEqual(parsed['summary'], {'duplicate': 2, 'error': 1})
+        self.assertEqual(fetch.call_args.args[1:], (2569, 11))
+
+    def test_new_meter_missing_reading_or_no_history_is_skipped(self):
+        rows = [{'status': 'ok', 'reading_after': 1},
+                {'status': 'duplicate', 'existing_meter_id': 2, 'reading_after': None},
+                {'status': 'duplicate', 'existing_meter_id': 3, 'reading_after': 1}]
+        parsed, fetch = self.run_check(rows, {})
+        self.assertEqual([r['status'] for r in rows], ['ok', 'duplicate', 'duplicate'])
+        self.assertEqual(fetch.call_args.args[0], [3])
+
+
+class PeriodWarningTests(NoDbTestCase):
+    """เตือนเลือกรอบบิลผิด (ขั้นที่ 1) -- เตือนอย่างเดียว"""
+    MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.']
+
+    def warn(self, rows, history=None, month=11, year=2569):
+        with mock.patch.object(excel_import, 'fetch_reading_history', return_value=history or {}) as fetch:
+            return excel_import.period_warnings(rows, year, month, self.MONTHS), fetch
+
+    def test_read_dates_in_other_month_warn(self):
+        rows = [{'status': 'ok', 'read_date': f'{d}/5/2569'} for d in (25, 26, 27)]
+        warnings, _ = self.warn(rows)
+        self.assertEqual(len(warnings), 1)
+        self.assertIn('พ.ค. 2569', warnings[0])
+
+    def test_read_dates_in_selected_or_next_month_ok(self):
+        rows = [{'status': 'ok', 'read_date': '28/11/2569'}, {'status': 'ok', 'read_date': '2/12/2569'},
+                {'status': 'ok', 'read_date': '1/12/2026'}, {'status': 'ok', 'read_date': 'ไม่ทราบ'}]
+        self.assertEqual(self.warn(rows)[0], [])
+        # ธ.ค. -> เดือนถัดไปคือ ม.ค. ปีหน้า
+        self.assertEqual(self.warn([{'status': 'ok', 'read_date': '3/1/2570'}], month=12)[0], [])
+
+    def test_reading_before_mismatch_with_previous_month_warns(self):
+        rows = [{'status': 'duplicate', 'existing_meter_id': m, 'reading_before': 100} for m in (1, 2, 3)]
+        history = {1: {'last_after': 500, 'last_period': (10, 2569)},
+                   2: {'last_after': 600, 'last_period': (10, 2569)},
+                   3: {'last_after': 100, 'last_period': (10, 2569)}}
+        warnings, fetch = self.warn(rows, history)
+        self.assertEqual(len(warnings), 1)
+        self.assertIn('2 จาก 3', warnings[0])
+        self.assertEqual(fetch.call_args.args[1:], (2569, 11))
+
+    def test_minority_mismatch_or_older_history_is_quiet(self):
+        rows = [{'status': 'duplicate', 'existing_meter_id': m, 'reading_before': 100} for m in (1, 2, 3)]
+        history = {1: {'last_after': 999, 'last_period': (10, 2569)},
+                   2: {'last_after': 100, 'last_period': (10, 2569)},
+                   3: {'last_after': 777, 'last_period': (8, 2569)}}   # ไม่ใช่เดือนก่อนหน้า = ไม่เทียบ
+        self.assertEqual(self.warn(rows, history)[0], [])
+
+    def test_skipped_rows_and_new_meters_are_ignored(self):
+        rows = [{'status': 'skip', 'read_date': '1/5/2569', 'existing_meter_id': 1, 'reading_before': 1},
+                {'status': 'ok', 'reading_before': 5}]
+        warnings, fetch = self.warn(rows)
+        self.assertEqual(warnings, [])
+        fetch.assert_not_called()

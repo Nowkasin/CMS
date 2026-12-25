@@ -3,6 +3,7 @@
 ทุกอย่างที่เกี่ยวกับการอ่าน/แปลงไฟล์ Excel ตอน step1_upload (parse_excel_staged)
 รวมถึง lookup ที่ใช้ตรวจสอบข้อมูลระหว่าง parse (find_subarea, find_contract_by_code)
 """
+from collections import Counter
 from decimal import Decimal
 
 from django.conf import settings
@@ -10,7 +11,7 @@ from openpyxl import load_workbook
 
 from .db import get_db_connection
 from .billing import (DEFAULT_LOSS_PCT, OWNER_DOC_TYPE, OWNER_LABELS, compute_reading, effective_loss_pct,
-                      effective_unit_price, meter_billing_info, owner_unit_of)
+                      effective_unit_price, fetch_reading_history, meter_billing_info, owner_unit_of)
 from .meter_import import find_existing_meter
 
 STATUS_MAP = {
@@ -147,6 +148,77 @@ def _parse_read_date(raw):
     return s or None
 
 
+def _read_date_period(text):
+    """'25/5/2569' -> (5, 2569) -- ค.ศ. แปลงเป็น พ.ศ. อ่านไม่ออก = None"""
+    try:
+        _day, month, year = (int(p) for p in str(text).split('/'))
+    except (TypeError, ValueError):
+        return None
+    return (month, year + 543 if year < 2400 else year) if 1 <= month <= 12 else None
+
+
+def period_warnings(rows, billing_year_be, billing_month, thai_months):
+    """
+    เตือนเมื่อไฟล์น่าจะเป็นของรอบบิลอื่นที่ไม่ใช่รอบที่เลือก (เลือกเดือนผิดในขั้นที่ 1) -- เตือนอย่างเดียว ไม่บล็อก
+      1) วันที่อ่านเลขในไฟล์ส่วนใหญ่ไม่อยู่ในเดือนที่เลือกหรือเดือนถัดไป (บางที่จดต้นเดือนถัดไป)
+      2) เลขก่อนในไฟล์ไม่ตรงกับเลขหลังของเดือนก่อนหน้าที่บันทึกไว้ เกินครึ่งของมิเตอร์ที่เทียบได้
+         (ทีละแถวไม่ตรงอาจเกิดจริงได้ เช่น เปลี่ยนเครื่อง จึงดูทั้งไฟล์)
+    """
+    warnings = []
+    label = lambda m, y: f'{thai_months[m - 1]} {y}'
+    next_period = (1, billing_year_be + 1) if billing_month == 12 else (billing_month + 1, billing_year_be)
+    prev_period = (12, billing_year_be - 1) if billing_month == 1 else (billing_month - 1, billing_year_be)
+    usable = [r for r in rows if r.get('status') != 'skip']
+
+    dated = [p for p in (_read_date_period(r.get('read_date')) for r in usable) if p]
+    if dated:
+        top, count = Counter(dated).most_common(1)[0]
+        if top not in ((billing_month, billing_year_be), next_period) and count * 2 > len(dated):
+            warnings.append(f'วันที่อ่านเลขในไฟล์ส่วนใหญ่เป็นเดือน {label(*top)} '
+                            f'แต่เลือกรอบบิล {label(billing_month, billing_year_be)} -- ตรวจว่าเลือกเดือนถูกหรือไม่')
+
+    pairs = {}   # มิเตอร์ที่มีสองสัญญาในไฟล์ (เปลี่ยนผู้เช่ากลางรอบ) เทียบเลขก่อนของคนแรก
+    for r in usable:
+        if r.get('existing_meter_id') and r.get('reading_before') is not None:
+            meter_id = int(r['existing_meter_id'])
+            pairs[meter_id] = min(pairs.get(meter_id, r['reading_before']), r['reading_before'])
+    if pairs:
+        history = fetch_reading_history(list(pairs), billing_year_be, billing_month, periods=1)
+        checked = [(before, history[m]['last_after']) for m, before in pairs.items()
+                   if m in history and history[m]['last_period'] == prev_period
+                   and history[m]['last_after'] is not None]
+        mismatched = sum(1 for before, last in checked if before != last)
+        if checked and mismatched * 2 > len(checked):
+            warnings.append(f'เลขอ่านครั้งก่อนในไฟล์ไม่ตรงกับเลขครั้งหลังของรอบ {label(*prev_period)} '
+                            f'ที่บันทึกไว้ {mismatched:,} จาก {len(checked):,} มิเตอร์ -- ไฟล์อาจเป็นของเดือนอื่น')
+    return warnings
+
+
+def flag_readings_below_previous(parsed, billing_year_be, billing_month):
+    """
+    เลขหลังในไฟล์ต้องไม่น้อยกว่าเลขหลังรอบล่าสุดก่อนหน้าที่บันทึกไว้ (ผู้ใช้สั่ง 2026-12-22)
+    -- จับได้แม้เลขก่อนในไฟล์จะพิมพ์ผิดจนผ่านกฎ หลัง >= ก่อน ในแถว; น้อยกว่า = error (บล็อกที่ Step 2)
+    ตรวจเฉพาะมิเตอร์ที่มีในระบบแล้ว (duplicate) แก้ parsed['rows'] และ parsed['summary'] ในที่
+    """
+    targets = [r for r in parsed['rows'] if r.get('status') == 'duplicate'
+               and r.get('existing_meter_id') and r.get('reading_after') is not None]
+    if not targets:
+        return
+    history = fetch_reading_history([r['existing_meter_id'] for r in targets],
+                                    billing_year_be, billing_month, periods=1)
+    for r in targets:
+        info = history.get(int(r['existing_meter_id'])) or {}
+        last = info.get('last_after')
+        if last is not None and r['reading_after'] < last:
+            month, year = info['last_period']
+            r['status'] = 'error'
+            r['message'] = (f"เลขหลัง ({r['reading_after']:,}) น้อยกว่าเลขหลังรอบ {month}/{year} ที่บันทึกไว้ "
+                            f"({int(last):,}) -- มิเตอร์เดินไปข้างหน้าเท่านั้น ตรวจสอบว่าพิมพ์ผิดหรือเลือกเดือนผิด "
+                            f"(ถ้าเปลี่ยนเครื่อง/หมุนครบรอบให้แจ้งผู้ดูแลระบบ)")
+            parsed['summary']['duplicate'] -= 1
+            parsed['summary']['error'] += 1
+
+
 def find_subarea(area_id, subarea_id, location_id=None):
     """
     หาพื้นที่ในฐานข้อมูล คืนค่าเป็น row (Location_id, Area_id, SubArea_id, SubArea_name)
@@ -232,25 +304,30 @@ def find_registered_meter(subarea_id, meter_type_cd, meter_no):
         conn.close()
 
 
-def _amount_warning(entry, type_cd, meter_billing):
+def _check_amount(entry, type_cd, meter_billing):
     """
+    ใส่ entry['amount_calc'] (ยอดที่ระบบคิด) และ entry['amount_warning']
     เทียบ "จำนวนเงินที่ต้องชำระ" ในไฟล์กับยอดที่ระบบคิด (ผู้ใช้สั่ง 2026-12-15) -- เตือนอย่างเดียว
     ยอดที่บันทึกจริงมาจาก billing.py เสมอ ยอดต่างมักแปลว่าราคา/CT/ค่าสูญเสียในทะเบียนมิเตอร์ตั้งผิด
     มิเตอร์ใหม่คิดแบบที่ commit จะสร้าง: ไม่มี CT ราคาเริ่มต้น ค่าสูญเสียตามหน่วยงานของแถว
     """
-    if entry['amount'] is None:
-        return ''
     if meter_billing is None:
         loss = DEFAULT_LOSS_PCT[owner_unit_of(entry.get('owner_unit'))]
         meter_billing = {'multiplier': 1, 'unit_price': effective_unit_price(type_cd, None),
                          'loss_pct': effective_loss_pct(type_cd, loss)}
     calc = compute_reading(entry['reading_before'], entry['reading_after'], meter_billing['multiplier'],
                            meter_billing['unit_price'], meter_billing['loss_pct'])['amount']
+    # float เพราะเก็บใน session (JSON) ใช้แสดงผลอย่างเดียว ยอดที่บันทึกคิดใหม่ตอน commit
+    entry['amount_calc'] = None if calc is None else float(calc)
+    entry['amount_warning'] = ''
+    if entry['amount'] is None or calc is None:
+        return
     file_amount = Decimal(str(entry['amount']))
-    if calc is None or abs(file_amount - calc) <= AMOUNT_TOLERANCE:
-        return ''
-    return (f'ยอดในไฟล์ {file_amount:,.2f} บาท ไม่ตรงกับที่ระบบคิด {calc:,.2f} บาท '
-            f'-- ระบบบันทึกตามยอดที่คิด ตรวจราคา/CT/ค่าสูญเสียที่ทะเบียนมิเตอร์')
+    if abs(file_amount - calc) <= AMOUNT_TOLERANCE:
+        return
+    entry['amount_warning'] = (
+        f'ยอดในไฟล์ {file_amount:,.2f} บาท ไม่ตรงกับที่ระบบคิด {calc:,.2f} บาท '
+        f'-- ระบบบันทึกตามยอดที่คิด ตรวจราคา/CT/ค่าสูญเสียที่ทะเบียนมิเตอร์')
 
 
 def find_contract_sheet(sheetnames, keyword):
@@ -402,7 +479,7 @@ def _parse_workbook(wb, owner_units=None):
 
             # กฎเลขอ่านต้องตรงกับหน้าแก้ไขมิเตอร์ (edit_meter ใน views/dashboard.py) เพราะ commit
             # เรียก save_meter_reading ตัวเดียวกัน: จำนวนเต็ม >= 0 และเลขหลังต้องไม่น้อยกว่าเลขก่อน
-            # -- ผิดกฎ = error (บล็อกที่ Step 2) ส่วนขาดไปข้างเดียว/ทั้งคู่ = แค่เตือน
+            # -- ผิดกฎ = error (บล็อกที่ Step 2) ส่วนขาดไปข้างเดียว/ทั้งคู่ = แค่เตือน (ไม่มีเลขหลัง = ไม่บันทึกเลขอ่าน)
             reading_error = ''
             reading_warning = ''
             if not after_ok or not before_ok:
@@ -419,8 +496,10 @@ def _parse_workbook(wb, owner_units=None):
                 )
             elif reading_before is None and reading_after is None:
                 reading_warning = 'ไม่มีเลขอ่านมิเตอร์ก่อนและหลังในแถวนี้ -- จะไม่บันทึกเลขอ่านรอบนี้'
-            elif reading_before is None or reading_after is None:
-                reading_warning = 'มีเลขอ่านมิเตอร์เพียงข้างเดียว (ก่อนหรือหลัง) ในแถวนี้'
+            elif reading_after is None:
+                reading_warning = 'ยังไม่มีเลขหลังในแถวนี้ -- จะไม่บันทึกเลขอ่านรอบนี้'
+            elif reading_before is None:
+                reading_warning = 'ไม่มีเลขก่อนในแถวนี้ -- ระบบคิดหน่วยและยอดเงินไม่ได้'
             entry['reading_warning'] = reading_warning
 
             # --- เช็คพื้นที่ + แก้บั๊ก Location_id เป็น None ---
@@ -470,13 +549,14 @@ def _parse_workbook(wb, owner_units=None):
             entry['db_contract_id'] = contract_match[0]
 
             # --- เช็คซ้ำ 2 แบบ ให้ผู้ใช้เห็นก่อนกดยืนยันใน Step 3 ---
-            dup_key = (subarea_id, type_cd, entry['meter_no'])
+            # รวมสัญญาในคีย์: เปลี่ยนผู้เช่ากลางรอบ มิเตอร์เดียวกันมีได้สัญญาละแถว (ช่วงเลขทับกันตรวจตอนบันทึก)
+            dup_key = (subarea_id, type_cd, entry['meter_no'], entry['db_contract_id'])
 
             # 1) ซ้ำกันเองในไฟล์ที่อัปโหลดมา -> ข้ามแถวหลัง (แถวแรกครอบคลุมอยู่แล้ว)
             if dup_key in seen_in_file:
                 entry['status'] = 'skip'
                 entry['message'] = (
-                    f"ซ้ำกับแถวที่ {seen_in_file[dup_key]} ในไฟล์นี้ (พื้นที่/ประเภท/เลขเครื่องวัดเดียวกัน) -- ข้ามแถวนี้"
+                    f"ซ้ำกับแถวที่ {seen_in_file[dup_key]} ในไฟล์นี้ (พื้นที่/ประเภท/เลขเครื่องวัด/สัญญาเดียวกัน) -- ข้ามแถวนี้"
                 )
                 rows_out.append(entry)
                 continue
@@ -509,7 +589,7 @@ def _parse_workbook(wb, owner_units=None):
                 entry['existing_meter_id'] = existing_meter_id
                 entry['message'] = f"มีมิเตอร์นี้ในระบบแล้ว (Meter_id #{existing_meter_id}) จะอัปเดตตัวเดิม ไม่สร้างใหม่"
 
-            entry['amount_warning'] = _amount_warning(entry, type_cd, meter_billing)
+            _check_amount(entry, type_cd, meter_billing)
 
             # แนบคำเตือนเลขอ่านท้าย message (แถว ok / duplicate เท่านั้น)
             if reading_warning:

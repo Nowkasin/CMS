@@ -81,7 +81,8 @@ URL_PERMISSION_MAP = {
 PUBLIC_URL_NAMES = frozenset({'login', 'logout', 'no_permission', 'static_files'})
 # หน้าที่เปิดได้เมื่อมีสิทธิ์อย่างน้อยหนึ่งเมนู (ไม่ผูกกับเมนูใดเมนูหนึ่ง)
 # help = คู่มือการใช้งาน -- เนื้อหาในหน้ากรองตามสิทธิ์อีกชั้น (views/help.py)
-HOME_URL_NAMES = frozenset({'home', 'help'})
+# session_keepalive = ปุ่ม "ใช้งานต่อ" ในคำเตือนก่อนหมดเวลา (ไม่แตะข้อมูลธุรกิจ แค่ต่ออายุ session)
+HOME_URL_NAMES = frozenset({'home', 'help', 'session_keepalive'})
 
 
 PARENT_PERMISSIONS = {
@@ -154,7 +155,7 @@ VIEW_AS_UNITS = {'PHY': 'กายภาพ', 'SUS': 'ยั่งยืน', 'N
 ADMIN_URL_NAMES = frozenset({'view_as', 'view_as_start', 'view_as_stop', 'group_permissions'})
 # ประกาศปิดปรับปรุง -- ผู้ดูแลระบบที่อยู่หน่วยงาน CMS_ANNOUNCE_DEPT_CODES เท่านั้น (ผู้ใช้สั่ง 2026-12-08)
 ANNOUNCE_URL_NAMES = frozenset({'maintenance_announce'})
-VIEW_AS_ALLOWED_POST = frozenset({'view_as_start', 'view_as_stop', 'logout'})
+VIEW_AS_ALLOWED_POST = frozenset({'view_as_start', 'view_as_stop', 'logout', 'session_keepalive'})
 
 
 def is_cms_admin(session):

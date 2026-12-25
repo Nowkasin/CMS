@@ -57,6 +57,9 @@
       const checked = el.form ? el.form.querySelector(`input[name="${el.name}"]:checked`) : null;
       return checked ? norm(checked.value) : '';
     }
+    // ช่องวันเวลาที่มีบรรทัดวันที่ไทยกำกับ (ui.js data-thai-date-for) ใช้ข้อความนั้นแทน 2099-12-14T08:00
+    const thai = el.id && el.value ? document.querySelector(`[data-thai-date-for="${el.id}"]`) : null;
+    if (thai && norm(thai.textContent)) return norm(thai.textContent);
     return norm(el.value);
   }
 

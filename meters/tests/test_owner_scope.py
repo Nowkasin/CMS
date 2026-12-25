@@ -67,6 +67,8 @@ class OwnerScopeTests(NoDbTestCase):
     def test_download_rows_filtered(self):
         rows = [{'Contract_id': 1, 'SubArea_id': 'S1', 'Meter_no': 'E1', 'Owner_unit': None},
                 {'Contract_id': 1, 'SubArea_id': 'S1', 'Meter_no': 'E2', 'Owner_unit': 'SUS'}]
+        for r in rows:
+            r.update(Contract_read_number_before=1, Contract_read_number_after=2)
         with mock.patch.object(download_view.services, 'fetch_contracts_for_download', return_value=rows):
             out = download_view._prepare_rows(8, 2569, 11, {'SUS'})
         self.assertEqual([r['Meter_no'] for r in out], ['E2'])

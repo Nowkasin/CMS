@@ -212,6 +212,7 @@ class AnnouncementTests(NoDbTestCase):
         urgent = announcement(now=self.at('2099-12-14 07:15'))
         self.assertTrue(urgent['urgent'])
         self.assertEqual(urgent['time_left'], '45 นาที')
+        self.assertEqual(urgent['start_ts'] - urgent['now_ts'], 45 * 60)
         self.assertEqual(announcement(now=self.at('2099-12-14 06:00'))['time_left'], '2 ชั่วโมง')
         self.assertIsNone(announcement(now=self.at('2099-12-14 08:00')))  # ถึงเวลาแล้ว หน้า 503 ทำหน้าที่ต่อ
 
@@ -254,5 +255,70 @@ class AnnouncementTests(NoDbTestCase):
         self.command(self.START, self.END)
         with mock.patch('meters.maintenance.timezone.now', return_value=self.at('2099-12-14 07:00')):
             html = self.client.get('/login/').content.decode()
-        self.assertIn('อีก 1 ชั่วโมง ระบบจะปิดปรับปรุง', html)
+        self.assertIn('อีก <span data-announce-left>1 ชั่วโมง</span> ระบบจะปิดปรับปรุง', html)
         self.assertNotIn('data-announce-dismissible', html)
+        # นับถอยหลังสด: เวลาเริ่ม/เวลาเซิร์ฟเวอร์ให้ announce_timer.js + กล่องเตือน 5 นาที
+        self.assertIn('data-announce-start="', html)
+        self.assertIn('data-announce-warning', html)
+        self.assertIn('announce_timer.js', html)
+
+
+class ScheduledClosureTests(NoDbTestCase):
+    """ช่วงเริ่ม–สิ้นสุดของประกาศ ระบบปิดปรับปรุงให้อัตโนมัติ (ผู้ใช้สั่ง 2026-12-21)"""
+
+    START = '2099-12-14 08:00'
+    END = '2099-12-14 12:00'
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        override = override_settings(
+            CMS_MAINTENANCE_FLAG_FILE=os.path.join(tmp.name, 'maintenance.json'),
+            CMS_MAINTENANCE_MODE=False, CMS_MAINTENANCE_MESSAGE='', CMS_MAINTENANCE_ALLOW_IPS=[],
+        )
+        override.enable()
+        self.addCleanup(override.disable)
+        call_command('maintenance', 'announce', self.START, self.END, '--message', 'ย้ายเครื่อง', stdout=io.StringIO())
+
+    def at(self, text):
+        return mock.patch('meters.maintenance.timezone.now', return_value=parse_announce_time(text))
+
+    def call(self, cookies=None):
+        req = RequestFactory().get('/meters/', REMOTE_ADDR='10.0.0.1', **HOST)
+        req.COOKIES.update(cookies or {})
+        return MaintenanceModeMiddleware(lambda r: HttpResponse('ok'))(req)
+
+    def test_open_before_start_and_after_end(self):
+        with self.at('2099-12-14 07:59'):
+            self.assertEqual(self.call().status_code, 200)
+        with self.at('2099-12-14 12:00'):
+            self.assertEqual(self.call().status_code, 200)
+
+    def test_closed_during_window_with_message_and_end_time(self):
+        with self.at('2099-12-14 08:00'):
+            resp = self.call()
+        self.assertEqual(resp.status_code, 503)
+        html = resp.content.decode()
+        self.assertIn('ย้ายเครื่อง', html)
+        self.assertIn('14 ธันวาคม 2642 เวลา 12:00 น.', html)
+
+    def test_bypass_cookie_from_announce_file(self):
+        token = json.loads(announce_file_path().read_text(encoding='utf-8'))['bypass_token']
+        self.assertTrue(token)
+        with self.at('2099-12-14 09:00'):
+            self.assertEqual(self.call({BYPASS_COOKIE: token}).status_code, 200)
+            self.assertEqual(self.call({BYPASS_COOKIE: 'wrong'}).status_code, 503)
+
+    def test_extend_end_during_closure_keeps_token(self):
+        from meters.maintenance import save_announcement
+        token = json.loads(announce_file_path().read_text(encoding='utf-8'))['bypass_token']
+        with self.at('2099-12-14 09:00'):
+            stored = save_announcement(self.START, '2099-12-14 14:00', '')
+            self.assertEqual(stored['bypass_token'], token)
+            with self.assertRaisesMessage(ValueError, 'เวลาเริ่มผ่านไปแล้ว'):
+                save_announcement('2099-12-14 08:30', '2099-12-14 14:00', '')
+
+    def test_clearing_reopens(self):
+        with self.at('2099-12-14 09:00'):
+            call_command('maintenance', 'announce', 'off', stdout=io.StringIO())
+            self.assertEqual(self.call().status_code, 200)

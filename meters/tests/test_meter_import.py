@@ -49,6 +49,22 @@ class CommitStagedRowsTests(NoDbTestCase):
         self.assertEqual(result['stats']['skipped'], 1)
         self.assertTrue(any('sp_Contract_Activity_Log_Add' in sql for sql, _ in cursor.executed))
 
+    def test_row_without_after_reading_is_not_saved(self):
+        # ไฟล์ดาวน์โหลดเติมเลขก่อนมาให้ แถวที่ยังไม่จดเลขหลังต้องไม่ทับเลขเดิมของรอบนั้น
+        _, cursor, result = self.run_commit([staged_row(1, reading_after=None)])
+        self.assertEqual((result['stats']['meter_ok'], result['stats']['reading_ok']), (1, 0))
+        self.assertFalse(any('Reading_Save' in sql for sql, _ in cursor.executed))
+
+    def test_overlapping_contracts_roll_back_whole_file(self):
+        base = db_handler()
+        conn, _ = fake_connection(lambda sql, params: ('S1', 'M1', 'OLD', 10, 18, 'NEW', 15, 20)
+                                  if 'b.Reading_before < a.Reading_after' in sql else base(sql, params))
+        with mock.patch.object(meter_import, 'get_db_connection', return_value=conn), \
+                self.assertRaises(meter_import.ReadingOverlapError):
+            meter_import.commit_staged_rows([staged_row(1)], 'tester', billing_month=11, billing_year_be=2569)
+        conn.commit.assert_not_called()
+        conn.rollback.assert_called()
+
     def test_failure_in_any_step_rolls_back_whole_file(self):
         # เดิม: meter ของแถวที่ bind ล้มถูก commit ไปครึ่งเดียว และแถวถูกนับทั้งสำเร็จและ error
         with self.assertRaises(meter_import.ImportRowError) as ctx:

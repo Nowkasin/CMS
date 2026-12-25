@@ -137,8 +137,11 @@ EXCEL_UPLOAD_MAX_ROWS = 5000
 
 SESSION_ENGINE = 'django.contrib.sessions.backends.db'
 SESSION_COOKIE_AGE = 60 * 60 * 2  # 2 ชั่วโมง พอสำหรับทำ wizard ให้จบ
+# ต่ออายุทุก request -> หมดอายุ = ไม่ใช้งานครบ SESSION_COOKIE_AGE พอดี ให้ตัวนับถอยหลัง/คำเตือน 5 นาที (session_timer.js) ตรงกับเซิร์ฟเวอร์
+SESSION_SAVE_EVERY_REQUEST = True
 SESSION_COOKIE_PATH = f'{SCRIPT_NAME_PREFIX}/' if SCRIPT_NAME_PREFIX else '/'
 CSRF_COOKIE_PATH = SESSION_COOKIE_PATH
+CSRF_FAILURE_VIEW = 'meters.views.auth.csrf_failure'
 # ตั้งชื่อ cookie ของ CMS เอง (แบบเดียวกับ incd_* ของ Incident) ให้แยกจากระบบ Django อื่นบนโดเมนเดียวกัน
 # ดูใน F12 ได้ว่าเป็นของระบบไหน -- เปลี่ยนชื่อแล้วผู้ใช้ที่ล็อกอินค้างอยู่ต้องล็อกอินใหม่หนึ่งครั้ง
 SESSION_COOKIE_NAME = config('DJANGO_SESSION_COOKIE_NAME', default='cms_sessionid')

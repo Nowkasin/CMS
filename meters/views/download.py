@@ -1,116 +1,14 @@
 # meters/views/download.py
 import datetime
 import io
-from decimal import Decimal
 from urllib.parse import quote
 
 from django.http import HttpResponse
 from django.shortcuts import render, redirect
-from openpyxl import Workbook
-from openpyxl.styles import Font
 
 from .. import services
 from ..permissions import owner_scope
-from ..utils import THAI_MONTHS, THAI_MONTHS_SHORT, current_year_be, period_label, safe_int, thai_date, year_options
-
-
-WATER_HEADERS = [
-    'ปีที่สร้างสัญญา', 'รหัสลูกหนี้', 'ชื่อลูกหนี้', 'เลข13หลัก', 'เลขที่สัญญา', 'รหัสสัญญา',
-    'ลำดับพื้นที่ย่อย', 'สถานที่ตั้ง', 'Area_id', 'พื้นที่ตามที่ตั้งพื้นที่เช่า', 'SubArea_id',
-    'พื้นที่ย่อยตามที่ตั้งพื้นที่เช่า', 'สถานะสัญญา',
-    'ยืนยันพื้นที่ที่คิดค่าน้ำ โดยใส่ 1 = มี, 0 = ไม่มี', 'ประเภทค่าใช้จ่าย',
-    'ลำดับมิเตอร์WW_seq หากมี > 1เลข ให้ใส่เลขลำดับ เช่น 1, 2, 3…', 'เลขประจำเครื่องวัดน้ำประปา',
-    'เลขที่อ่านครั้งหลัง', 'เลขที่อ่านครั้งก่อน', 'วันที่อ่านเลขมิเตอร์น้ำ', 'จำนวนเงินที่ต้องชำระ',
-    'Document Date', 'Posting Date',
-    'Document Type ส่วนพัฒนากายภาพ = DR, ส่วนพัฒนาความยั่งยืน = 61',
-    'Base Line Date', 'วันที่ Upload ข้อมูล', 'ผู้Uploadข้อมูล', 'หมายเหตุ',
-]
-
-ELECTRIC_HEADERS = [
-    'ปีที่สร้างสัญญา', 'รหัสลูกหนี้', 'ชื่อลูกหนี้', 'เลข13หลัก', 'เลขที่สัญญา', 'รหัสสัญญา',
-    'ลำดับพื้นที่ย่อย', 'Location_id', 'สถานที่ตั้ง', 'Area_id',
-    'พื้นที่ตามที่ตั้งพื้นที่เช่า', 'SubArea_id', 'พื้นที่ย่อยตามที่ตั้งพื้นที่เช่า', 'สถานะสัญญา',
-    'ยืนยันพื้นที่ที่คิดค่าไฟ โดยใส่ 1 = มี, 0 = ไม่มี', 'ประเภทค่าใช้จ่าย',
-    'ลำดับมิเตอร์EE_seq หากมี > 1เลข ให้ใส่เลขลำดับ เช่น 1, 2, 3…', 'เลขประจำเครื่องวัดไฟฟ้า',
-    'กรอกระบบไฟฟ้า 2 ประเภท คือ ระบบไฟฟ้า 1 เฟส, ระบบไฟฟ้า 3 เฟส',
-    # แสดงให้ตรวจยอดเท่านั้น หน้านำเข้าไม่อ่าน (แก้ได้ที่ทะเบียนมิเตอร์) -- ห้ามมีคำที่เป็นคีย์ใน excel_import.COL_KEYS
-    'อัตรา CT (แสดงเท่านั้น)', 'ตัวคูณ CT (แสดงเท่านั้น)', 'ค่าสูญเสีย % (แสดงเท่านั้น)',
-    'เลขที่อ่านครั้งหลัง', 'เลขที่อ่านครั้งก่อน', 'วันที่อ่านเลขมิเตอร์ไฟฟ้า', 'จำนวนเงินที่ต้องชำระ',
-    'Document Date', 'Posting Date',
-    'Document Type ส่วนพัฒนากายภาพ = DR, ส่วนพัฒนาความยั่งยืน = 61',
-    'Base Line Date', 'วันที่ Upload ข้อมูล', 'ผู้Uploadข้อมูล', 'หมายเหตุ',
-]
-
-
-def _combined_key(r):
-    """
-    key รวมสำหรับ merge แถวน้ำ+ไฟที่เป็นสัญญา/พื้นที่ย่อยเดียวกันให้อยู่แถวเดียวกันในหน้าจอ
-    Contract_id + SubArea_id + _slot (ไม่รวม Meter_id เพราะต้องการรวมน้ำ+ไฟของพื้นที่ย่อย
-    เดียวกันเข้าด้วยกัน ไม่ใช่แยกตามมิเตอร์เหมือน row_key เดิม)
-
-    _slot คือ "มิเตอร์ตัวที่ n ของประเภทนั้นในสัญญา+พื้นที่ย่อยนี้" (นับจาก 1 ตามลำดับที่ query คืนมา
-    ซึ่งเรียงด้วย Meter_id) -- เดิม key ไม่มี slot พื้นที่ที่มีมิเตอร์น้ำ/ไฟประเภทเดียวกันหลายตัว
-    (เช่น A10 มีน้ำ 1014 กับ 1038) จะถูกรวมเป็นแถวเดียวแล้วตัวหลังเขียนทับตัวแรกบนหน้าจอ ทั้งที่ตอน
-    export ไฟล์ออกครบทุกตัว ตอนนี้ตัวที่ n ของน้ำจับคู่กับตัวที่ n ของไฟ และมิเตอร์ที่เกินมา
-    ได้แถวของตัวเอง ทุกตัวจึงเห็นและเลือกได้
-    """
-    return f"{r['Contract_id']}|{r['SubArea_id']}|{r['_slot']}"
-
-
-def _merge_water_electric(water_rows, electric_rows):
-    """
-    รวมแถวน้ำ+ไฟที่เป็นสัญญา/พื้นที่ย่อย/slot เดียวกันเข้าด้วยกัน เพื่อโชว์เป็นแถวเดียวในหน้าจอเลือก
-    (เหมือนการ์ดรวมน้ำ-ไฟใน edit_meter.html) -- แต่ตอน export Excel ยังคงแยก 2 ชีทเหมือนเดิม
-    """
-    combined = {}
-
-    for kind, rows in (('water', water_rows), ('electric', electric_rows)):
-        for r in rows:
-            key = _combined_key(r)
-            entry = combined.setdefault(key, {
-                'row_key': key,
-                'Contract_code': r.get('Contract_code'),
-                'CompanyName': r.get('CompanyName'),
-                'SubArea_id': r.get('SubArea_id'),
-                'slot': r['_slot'],
-                'water': None,
-                'electric': None,
-                # สัญญาที่ยกเลิกแล้วแต่ยังอยู่ในช่วงผ่อนผัน -- เทมเพลตใช้แสดงป้ายบอกเหตุผลที่ยังอยู่ในรายการ
-                'in_grace': r.get('Last_installment_period') is not None,
-                'grace_case': r.get('Termination_case'),
-                'grace_notify_label': thai_date(r.get('Notify_date')),
-                'grace_until_label': period_label(r.get('Last_installment_period')),
-            })
-            entry[kind] = r
-
-    for entry in combined.values():
-        entry['issues'] = _row_issues(entry)
-        # ยอดรวมน้ำ+ไฟของแถว (มุมขวาบนของการ์ดมือถือ) -- None เมื่อข้อมูลยังไม่ครบ จะได้ไม่โชว์ยอดครึ่งเดียว
-        amounts = [entry[k]['Contract_Installment_amt'] for k in ('water', 'electric') if entry[k]]
-        entry['row_total'] = None if entry['issues'] else sum(amounts, Decimal('0'))
-
-    return sorted(
-        combined.values(),
-        key=lambda x: (x['Contract_code'] or '', x['SubArea_id'] or '', x['slot']),
-    )
-
-
-def _row_issues(entry):
-    """
-    สิ่งที่ยังขาดของแถวรวมน้ำ+ไฟ -- หน้าจอติดป้ายเตือนและใช้กรอง "ยังไม่ครบ"
-    ไม่ได้ห้ามดาวน์โหลด (ผู้ใช้อาจตั้งใจส่งออกไปกรอกต่อใน Excel) แต่กันการติ๊กส่งไปตั้งหนี้โดยไม่รู้ตัว
-    เทียบ `is None` เพราะเลขอ่าน 0 หรือยอด 0 เป็นค่าที่ถูกต้องได้
-    """
-    issues = []
-    for kind, label in (('water', 'น้ำ'), ('electric', 'ไฟ')):
-        r = entry.get(kind)
-        if r is None:
-            continue
-        if r.get('Contract_read_number_before') is None or r.get('Contract_read_number_after') is None:
-            issues.append(f'{label}ยังไม่มีเลขอ่าน')
-        elif r.get('Contract_Installment_amt') is None:
-            issues.append(f'{label}ยังไม่มียอดเงิน')
-    return issues
+from ..utils import THAI_MONTHS, THAI_MONTHS_SHORT, current_year_be, safe_int, year_options
 
 
 def _dedupe_meter_rows(rows):
@@ -143,6 +41,40 @@ def _dedupe_meter_rows(rows):
     return result
 
 
+def _fill_before_from_previous(rows, all_rows, year_be, month):
+    """
+    รอบที่ยังไม่มีเลขอ่านเลย: เติมเลขก่อนด้วยเลขหลังของรอบล่าสุดก่อนหน้า (ผู้ใช้สั่ง 2026-12-25)
+    ให้กรอกแค่เลขหลังในไฟล์ (all_rows = ก่อนตัดแถวซ้ำ เลขอาจอยู่ที่ Meter_id ของแถวที่ถูกตัด)
+    รอบที่มีเลขแล้วแม้ข้างเดียวไม่แตะ จะได้ไม่ทับค่าที่ผู้ใช้บันทึก
+    """
+    empty = [r for r in rows
+             if r.get('Contract_read_number_before') is None and r.get('Contract_read_number_after') is None]
+    if not empty:
+        return
+    keys = {services.same_meter_key(r) for r in empty}
+    meters = {}      # Meter_id -> คีย์ทุกสัญญาที่ใช้เครื่องนี้
+    for r in all_rows:
+        if services.same_meter_key(r) in keys:
+            meters.setdefault(int(r['Meter_id']), set()).add(services.same_meter_key(r))
+    history = services.fetch_reading_history(list(meters), year_be, month, periods=1)
+    latest = {}   # คีย์มิเตอร์ -> (ปี, เดือน, เลขหลัง) ของรอบล่าสุดที่มีเลขหลัง
+    for meter_id, info in history.items():
+        if info['last_after'] is not None:
+            last_month, last_year = info['last_period']
+            for key in meters[meter_id]:
+                latest[key] = max(latest.get(key, (0, 0, 0)), (last_year, last_month, info['last_after']))
+    # เปลี่ยนผู้เช่ากลางรอบ: ผู้เช่าใหม่เริ่มต่อจากเลขหลังของสัญญาก่อนหน้าในรอบเดียวกัน
+    for r in all_rows:
+        after = r.get('Contract_read_number_after')
+        if after is not None:
+            for key in keys:
+                if key[1:] == services.same_meter_key(r)[1:] and r['Contract_id'] < key[0]:
+                    latest[key] = max(latest.get(key, (0, 0, 0)), (year_be, month, after))
+    for r in empty:
+        if services.same_meter_key(r) in latest:
+            r['Contract_read_number_before'] = latest[services.same_meter_key(r)][2]
+
+
 def _prepare_rows(meter_type_cd, year_be, month, owner_units=None):
     """
     ดึงข้อมูล -> ตัดแถวซ้ำ -> ใส่ _slot และ _seq ให้ "ทั้งชุด" ก่อนจะมีการกรองตามที่ผู้ใช้เลือก
@@ -152,10 +84,12 @@ def _prepare_rows(meter_type_cd, year_be, month, owner_units=None):
       - _seq คือลำดับมิเตอร์ WW_seq/EE_seq ต่อสัญญา (สมมติฐานชั่วคราว ดูคอมเมนต์ใน services/download.py)
         เดิมนับหลังกรอง ถ้าติ๊กเลือกเฉพาะมิเตอร์ตัวที่ 2 ของสัญญา มันจะกลายเป็น seq = 1 ในไฟล์
     """
-    rows = _dedupe_meter_rows(services.fetch_contracts_for_download(meter_type_cd, year_be, month))
+    all_rows = services.fetch_contracts_for_download(meter_type_cd, year_be, month)
+    rows = _dedupe_meter_rows(all_rows)
     # เฉพาะมิเตอร์ของหน่วยงานผู้ใช้ (permissions.owner_scope) -- กรองก่อนนับ _seq ไฟล์แต่ละฝ่ายจึงเริ่มที่ 1
     if owner_units is not None:
         rows = [r for r in rows if services.owner_unit_of(r.get('Owner_unit')) in owner_units]
+    _fill_before_from_previous(rows, all_rows, year_be, month)
     slot_counters = {}
     seq_counters = {}
     for r in rows:
@@ -165,53 +99,6 @@ def _prepare_rows(meter_type_cd, year_be, month, owner_units=None):
         seq_counters[r['Contract_id']] = seq_counters.get(r['Contract_id'], 0) + 1
         r['_seq'] = seq_counters[r['Contract_id']]
     return rows
-
-
-def _append_row(ws, values):
-    """
-    เขียนแถวลงชีท โดยกันข้อความที่ขึ้นต้นด้วย '=' ไม่ให้ openpyxl ตีเป็นสูตร (เช่นชื่อลูกหนี้หรือ
-    รหัสที่มาจากข้อมูลภายนอก) -- ถ้าเป็นสูตร Excel จะคำนวณตอนเปิดไฟล์แทนที่จะแสดงข้อความตามที่เก็บไว้
-    """
-    ws.append(values)
-    for cell in ws[ws.max_row]:
-        if cell.data_type == 'f':
-            cell.data_type = 's'
-
-
-def _write_water_sheet(ws, rows):
-    ws.append(WATER_HEADERS)
-    for cell in ws[1]:
-        cell.font = Font(bold=True)
-
-    for r in rows:
-        _append_row(ws, [
-            r['Contract_year'], r['Customer_id'], r['CompanyName'], r['TaxNumber'],
-            r['Contract_id'], r['Contract_code'], r['Contract_Location_seq'], r['Location_name'],
-            r['Area_id'], r['Area_name'], r['SubArea_id'], r['Contract_area_desc'],
-            r['Status_contract_Desc'], 1, 'ค่าน้ำประปา', r['_seq'], r['Meter_no'],
-            r['Contract_read_number_after'], r['Contract_read_number_before'],
-            r['Contract_effective_date'], r['Contract_Installment_amt'],
-            None, None, r.get('Rd_doc_type') or services.doc_type_of(r.get('Owner_unit')), r['Contract_duedate'], None, None, None,
-        ])
-
-
-def _write_electric_sheet(ws, rows):
-    ws.append(ELECTRIC_HEADERS)
-    for cell in ws[1]:
-        cell.font = Font(bold=True)
-
-    for r in rows:
-        _append_row(ws, [
-            r['Contract_year'], r['Customer_id'], r['CompanyName'], r['TaxNumber'],
-            r['Contract_id'], r['Contract_code'], r['Contract_Location_seq'], r['Location_id'],
-            r['Location_name'], r['Area_id'], r['Area_name'], r['SubArea_id'],
-            r['Contract_area_desc'], r['Status_contract_Desc'], 1, 'ค่าไฟฟ้า', r['_seq'],
-            r['Meter_no'], r['Phase_type'], *services.ct_loss_columns(r), r['Contract_read_number_after'],
-            r['Contract_read_number_before'], r['Contract_effective_date'],
-            r['Contract_Installment_amt'], None, None, r.get('Rd_doc_type') or services.doc_type_of(r.get('Owner_unit')),
-            r['Contract_duedate'],
-            None, None, None,
-        ])
 
 
 def _render_form(request, month, year_be, period_errors, load_rows):
@@ -239,7 +126,7 @@ def _render_form(request, month, year_be, period_errors, load_rows):
     }
     if load_rows:
         scope = owner_scope(request.session)
-        rows = _merge_water_electric(_prepare_rows(9, year_be, month, scope), _prepare_rows(8, year_be, month, scope))
+        rows = services.merge_water_electric(_prepare_rows(9, year_be, month, scope), _prepare_rows(8, year_be, month, scope))
         incomplete = sum(1 for r in rows if r['issues'])
         grace = sum(1 for r in rows if r['in_grace'])
         # (key, ป้าย, จำนวนเริ่มต้น, โทนสีตอนกด) -- key ต้องตรงกับ matches() ใน download_form.js
@@ -302,8 +189,8 @@ def download_excel(request):
     ด้วย month/year เดิม แล้วกรองเอาเฉพาะแถวที่ key รวม (Contract_id|SubArea_id|slot) ตรงกับที่ติ๊กมา
     (ไม่เชื่อข้อมูลที่ POST มาตรงๆ เพราะ client ส่งอะไรมาก็ได้ -- query ใหม่จาก DB เสมอ ปลอดภัยกว่า)
 
-    หน้าจอเลือกข้อมูลรวมน้ำ+ไฟเป็นแถวเดียว แต่ไฟล์ Excel ที่ export ออกมายังคงแยก 2 ชีท
-    (น้ำ/ไฟ) เหมือนเดิม เพราะโครงสร้างคอลัมน์ตั้งต้นของแต่ละประเภทไม่เหมือนกัน
+    หน้าจอเลือกข้อมูลรวมน้ำ+ไฟเป็นแถวเดียว แต่ไฟล์ Excel ที่ export ออกมาแยกชีทน้ำ/ไฟ
+    เพราะโครงสร้างคอลัมน์ตั้งต้นของแต่ละประเภทไม่เหมือนกัน และมีชีทคำนวณรวมไฟ+น้ำต่อท้าย
     """
     # ต้องเป็น POST เท่านั้น -- เดิมเข้าด้วย GET ได้ แล้ว request.POST ว่าง ทำให้
     # selected_rows ว่าง ได้ไฟล์ Excel ที่มีแต่หัวตาราง ผู้ใช้เข้าใจว่า "ไม่มีข้อมูล"
@@ -327,8 +214,8 @@ def download_excel(request):
         return _form_with_errors(request, month, year_be, period_errors)
 
     scope = owner_scope(request.session)
-    water_rows = [r for r in _prepare_rows(9, year_be, month, scope) if _combined_key(r) in selected_keys]
-    electric_rows = [r for r in _prepare_rows(8, year_be, month, scope) if _combined_key(r) in selected_keys]
+    water_rows = [r for r in _prepare_rows(9, year_be, month, scope) if services.combined_key(r) in selected_keys]
+    electric_rows = [r for r in _prepare_rows(8, year_be, month, scope) if services.combined_key(r) in selected_keys]
 
     # ติ๊กมาแต่ไม่ตรงกับรายการไหนเลย (เช่น หน้าค้างจากเวอร์ชันก่อนที่ key ยังไม่มี slot
     # หรือข้อมูลเปลี่ยนไประหว่างนั้น) -- บอกผู้ใช้ให้ค้นหาใหม่ ไม่ส่งไฟล์ที่มีแต่หัวตาราง
@@ -338,14 +225,7 @@ def download_excel(request):
             ['ไม่พบรายการที่เลือกในรอบบิลนี้ -- ข้อมูลอาจเปลี่ยนไปแล้ว ตารางด้านล่างเป็นข้อมูลล่าสุด กรุณาเลือกอีกครั้ง'],
         )
 
-    wb = Workbook()
-    ws1 = wb.active
-    ws1.title = f"สัญญาปี{year_be}_น้ำประปา"[:31]
-    _write_water_sheet(ws1, water_rows)
-
-    ws2 = wb.create_sheet(title=f"สัญญาปี{year_be}_ไฟฟ้า"[:31])
-    _write_electric_sheet(ws2, electric_rows)
-
+    wb = services.build_download_workbook(water_rows, electric_rows, year_be, month)
     buf = io.BytesIO()
     wb.save(buf)
     buf.seek(0)

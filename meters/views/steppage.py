@@ -88,14 +88,16 @@ def _end_demo(session):
 
 
 def _demo_row(idx, type_cd, subarea_id, subarea_name, contract_code, customer, meter_no,
-              before, after, status='ok', message='', amount_warning=None):
+              before, after, status='ok', message='', amount_warning=None, amount=None):
+    calc = None if after is None else (after - before) * (20 if type_cd == 9 else 6)
     return {
         'idx': idx, 'type_cd': type_cd, 'type_label': 'น้ำประปา' if type_cd == 9 else 'ไฟฟ้า',
         'contract_year': None, 'customer_name': customer, 'tax_id': None,
         'location_id': None, 'area_id': None, 'subarea_id': subarea_id, 'subarea_name': subarea_name,
         'contract_id': None, 'contract_code': contract_code,
         'meter_no': meter_no, 'meter_no_status': None, 'phase_type': None,
-        'reading_before': before, 'reading_after': after, 'read_date': None, 'amount': None,
+        'reading_before': before, 'reading_after': after, 'read_date': None,
+        'amount': calc if amount is None else amount, 'amount_calc': calc,
         'status': status, 'message': message, 'amount_warning': amount_warning,
     }
 
@@ -108,7 +110,7 @@ def _demo_staged():
         _demo_row(2, 8, 'DEMO-A1', 'ร้านตัวอย่าง ก', 'DEMO-A1/2569', 'ร้านข้าวมันไก่ตัวอย่าง', 'DEMO-E001', 4520, 4690),
         _demo_row(3, 9, 'DEMO-B2', 'ร้านตัวอย่าง ข', 'DEMO-B2/2569', 'ร้านกาแฟตัวอย่าง', 'DEMO-W002', 88, 95,
                   status='duplicate', message='มีมิเตอร์เลขนี้ในพื้นที่แล้ว -- จะอัปเดตเลขอ่านของมิเตอร์ตัวเดิม'),
-        _demo_row(4, 8, 'DEMO-B2', 'ร้านตัวอย่าง ข', 'DEMO-B2/2569', 'ร้านกาแฟตัวอย่าง', 'DEMO-E002', 1200, 1385,
+        _demo_row(4, 8, 'DEMO-B2', 'ร้านตัวอย่าง ข', 'DEMO-B2/2569', 'ร้านกาแฟตัวอย่าง', 'DEMO-E002', 1200, 1385, amount=1200,
                   amount_warning='ยอดในไฟล์ 1,200.00 บาท ไม่ตรงกับที่ระบบคิด 1,110.00 บาท -- นำเข้าได้ แต่บันทึกตามยอดของระบบ'),
         _demo_row(5, 9, 'DEMO-C3', 'พื้นที่ตัวอย่าง ค', None, None, None, None, None,
                   status='skip', message='พื้นที่ไม่คิดค่าน้ำ-ค่าไฟในรอบนี้'),
@@ -213,6 +215,18 @@ def step1_upload(request):
                         f'กรุณาแบ่งไฟล์ออกเป็นหลายไฟล์แล้วอัปโหลดทีละไฟล์',
                     )
                 else:
+                    # ดึงประวัติไม่ได้ = ข้ามการเทียบรอบก่อน (กฎในแถว หลัง >= ก่อน ยังบล็อกอยู่)
+                    try:
+                        services.flag_readings_below_previous(parsed, year_be, month_idx)
+                    except Exception:
+                        logger.exception('previous reading check failed')
+                    # เลือกเดือนผิดเป็น human error ที่แก้ยากหลังยืนยัน -- เตือนตั้งแต่ขั้นที่ 2
+                    # ดึงประวัติไม่ได้ก็แค่ไม่เตือน ไม่ขวางการนำเข้า
+                    try:
+                        warnings = services.period_warnings(parsed['rows'], year_be, month_idx, THAI_MONTHS)
+                    except Exception:
+                        logger.exception('period warning check failed')
+                        warnings = []
                     request.session['staged'] = {
                         'filename': excel_file.name,
                         'billing_period': billing_period,
@@ -223,6 +237,7 @@ def step1_upload(request):
                         'billing_year_be': year_be,
                         'rows': parsed['rows'],
                         'summary': parsed['summary'],
+                        'period_warnings': warnings,
                     }
                     request.session.modified = True
                     return redirect('step2')
@@ -330,6 +345,8 @@ def step3_confirm(request):
                 # ทั้งไฟล์ถูก rollback แล้ว -- บอกแถวที่ล้ม ส่วนข้อความดิบเก็บใน logger เท่านั้น
                 logger.error('commit_staged_rows failed: %s', exc, exc_info=exc.__cause__)
                 error = exc.user_message()
+            except services.ReadingOverlapError as exc:
+                error = str(exc)
             except Exception:
                 logger.exception('commit_staged_rows failed')
                 # ไม่โชว์ข้อความดิบจาก pyodbc/SQL Server (มีชื่อตาราง/driver ติดมา)

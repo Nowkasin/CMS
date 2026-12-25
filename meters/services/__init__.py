@@ -13,6 +13,7 @@ Re-export ทุกฟังก์ชัน/ค่าคงที่จากโ
   meters.py        -> fetch_*, save_*, fetch_meter_by_id, save_standalone_meter
   sql_utils.py     -> to_sql_like_pattern (ใช้ร่วมกันหลาย service)
   excel_export.py  -> build_subareas_workbook
+  download_workbook.py -> build_download_workbook (ไฟล์เมนูดาวน์โหลด)
   termination.py   -> fetch_contracts_for_termination, fetch_contract_statuses,
                        save_termination, delete_termination, fetch_termination_detail,
                        close_meter_billing, count_meter_bindings,
@@ -35,6 +36,8 @@ from .excel_import import (
     find_contract_sheet,
     find_registered_meter,
     parse_excel_staged,
+    flag_readings_below_previous,
+    period_warnings,
 )
 
 from .meter_import import (
@@ -43,6 +46,7 @@ from .meter_import import (
     find_existing_meter,
     commit_staged_rows,
     ImportRowError,
+    ReadingOverlapError,
 )
 
 from .meters import (
@@ -53,6 +57,8 @@ from .meters import (
     fetch_subarea_meters,
     save_subarea_meters,
     fetch_readings_for_meters,
+    fetch_period_contracts,
+    fetch_reading_periods,
     fetch_meters,
     fetch_dashboard_stats,
     save_meter_reading,
@@ -68,6 +74,7 @@ from .billing import (
     apply_reading_billing,
     compute_reading,
     ct_loss_columns,
+    effective_unit_price,
     fetch_reading_history,
     meter_billing_info,
     parse_ct_settings,
@@ -81,6 +88,12 @@ from .billing import (
 )
 
 from .excel_export import build_subareas_workbook
+from .download_workbook import (
+    build_download_workbook,
+    combined_key,
+    merge_water_electric,
+    same_meter_key,
+)
 
 from .termination import (
     BLOCKED_CONTRACT_STATUSES,
@@ -121,20 +134,21 @@ __all__ = [
     'get_db_connection',
     'STATUS_MAP', 'COL_KEYS', 'build_column_map', 'find_subarea',
     'find_contract_by_code', 'find_contract_sheet', 'find_registered_meter',
-    'parse_excel_staged',
+    'parse_excel_staged', 'period_warnings', 'flag_readings_below_previous',
     'sp_meter_save', 'sp_bind_to_contract',
-    'find_existing_meter', 'commit_staged_rows', 'ImportRowError',
+    'find_existing_meter', 'commit_staged_rows', 'ImportRowError', 'ReadingOverlapError', 'fetch_period_contracts',
     'fetch_subareas', 'fetch_latest_amounts', 'fetch_subarea_options',
     'fetch_contract_meter_detail', 'fetch_subarea_meters',
-    'save_subarea_meters', 'fetch_readings_for_meters', 'fetch_meters',
+    'save_subarea_meters', 'fetch_readings_for_meters', 'fetch_reading_periods', 'fetch_meters',
     'fetch_dashboard_stats', 'save_meter_reading',
     'fetch_meter_by_id', 'save_standalone_meter',
     'MAX_METER_NO_LEN', 'MAX_METER_REMARK_LEN',
     'CT_SECONDARY', 'DEFAULT_UNIT_PRICE', 'apply_reading_billing',
     'compute_reading', 'fetch_reading_history', 'meter_billing_info', 'parse_ct_settings',
-    'parse_loss_settings', 'ct_loss_columns', 'doc_type_of', 'owner_unit_of', 'OWNER_LABELS', 'OWNER_SUSTAIN', 'DEFAULT_LOSS_PCT',
+    'parse_loss_settings', 'ct_loss_columns', 'effective_unit_price', 'doc_type_of', 'owner_unit_of', 'OWNER_LABELS', 'OWNER_SUSTAIN', 'DEFAULT_LOSS_PCT',
     'unusual_reason',
     'build_subareas_workbook',
+    'build_download_workbook', 'combined_key', 'merge_water_electric', 'same_meter_key',
     'BLOCKED_CONTRACT_STATUSES',
     'fetch_contracts_for_termination', 'fetch_contract_statuses',
     'fetch_contract_summary',

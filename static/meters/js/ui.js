@@ -380,7 +380,7 @@
   }
 })();
 
-// เมนูผู้ดูแลระบบบนแถบบน (top_nav.html [data-admin-menu] เป็น details/summary)
+// เมนูบัญชีบนแถบบน (top_nav.html [data-admin-menu] เป็น details/summary: เมนูผู้ดูแล โหมดสี ออกจากระบบ)
 // ปิดเมื่อคลิกที่อื่นหรือกด Esc -- details ปกติจะค้างเปิดจนกว่าจะกดป้ายซ้ำ
 (function () {
   var menu = document.querySelector('[data-admin-menu]');

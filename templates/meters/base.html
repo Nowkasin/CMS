@@ -73,7 +73,10 @@ Tailwind สร้างเป็นไฟล์ในโปรเจกต์ (
 {% endcomment %}
 <link rel="stylesheet" href="{% static 'meters/css/tailwind.css' %}">
 </head>
-<body class="min-h-screen bg-slate-50 font-sans text-gray-900" data-page="{{ request.resolver_match.url_name|default:'' }}">
+<body class="min-h-screen bg-slate-50 font-sans text-gray-900" data-page="{{ request.resolver_match.url_name|default:'' }}" data-festival-level="{% block festival_level %}auto{% endblock %}"{% if user.is_authenticated %} data-session-seconds="{{ cms_session_seconds }}"{% endif %}>
+{# พื้นเทศกาล/กระจก -- แสดงเมื่อมีเทศกาลหรือในหน้าแดชบอร์ด (static/meters/js/festival.js, ท้าย tools/tailwind.input.css) #}
+<div class="glass-bg" aria-hidden="true"><span></span><span></span><span></span></div>
+<div class="festival-fall" data-festival-fall aria-hidden="true"></div>
 {% include "meters/partials/top_nav.html" %}
 
 <div class="flex min-h-[calc(100vh-65px)] flex-col lg:flex-row">
@@ -117,7 +120,8 @@ Tailwind สร้างเป็นไฟล์ในโปรเจกต์ (
     </footer>
   </aside>
   <main class="min-w-0 flex-1">
-    <div class="wrap px-4 py-5 sm:px-6 sm:py-6 lg:px-8 lg:py-8">
+    <div class="wrap relative px-4 py-5 sm:px-6 sm:py-6 lg:px-8 lg:py-8">
+      <div class="festival-decor" data-festival-decor aria-hidden="true"></div>
       {% include "meters/partials/maintenance_banner.html" %}
       {% include "meters/partials/maintenance_announce.html" %}
       {% include "meters/partials/view_as_banner.html" %}
@@ -190,10 +194,14 @@ Tailwind สร้างเป็นไฟล์ในโปรเจกต์ (
 <script src="{% static 'meters/js/confirm_submit.js' %}" defer></script>
 <script src="{% static 'meters/js/custom_select.js' %}" defer></script>
 <script src="{% static 'meters/js/loader_mascot.js' %}" defer></script>
+<script src="{% static 'meters/js/festival.js' %}" defer></script>
 <script src="{% static 'meters/js/ui.js' %}" defer></script>
 <script src="{% static 'meters/js/tour.js' %}" defer></script>
 <script src="{% static 'meters/js/sidebar.js' %}" defer></script>
 <script src="{% static 'meters/js/theme.js' %}" defer></script>
+{# announce_timer ก่อน session_timer: ตั้ง window.cmsAnnounceStart ให้ตัวนับเมนูบัญชี #}
+<script src="{% static 'meters/js/announce_timer.js' %}" defer></script>
+<script src="{% static 'meters/js/session_timer.js' %}" defer></script>
 <script src="{% static 'meters/js/back_to_top.js' %}" defer></script>
 <script>
   // ลิ้นชักเมนูบนมือถือ: ปุ่มขีด 3 ขีดอยู่ใน top_nav.html (id=sidebarOpen)
@@ -220,6 +228,7 @@ Tailwind สร้างเป็นไฟล์ในโปรเจกต์ (
     window.addEventListener('resize', function () { if (window.innerWidth >= 1024) setOpen(false); });
   })();
 </script>
+{% if user.is_authenticated %}{% include "meters/partials/session_warning.html" %}{% endif %}
 {% block extra_js %}{% endblock %}
 </body>
 </html>

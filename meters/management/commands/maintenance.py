@@ -110,4 +110,5 @@ class Command(BaseCommand):
             f'ตั้งประกาศแล้ว: ปิดปรับปรุง {start:{ANNOUNCE_FORMAT}} ถึง {end:{ANNOUNCE_FORMAT}}'
         ))
         self.stdout.write(f'แถบประกาศแสดงตั้งแต่ {timezone.localtime(shown_from):{ANNOUNCE_FORMAT}} จนถึงเวลาเริ่ม')
-        self.stdout.write('ประกาศไม่ได้ปิดระบบให้ -- ถึงเวลาแล้วต้องสั่ง maintenance on เอง')
+        self.stdout.write('ถึงเวลาเริ่ม ระบบปิดปรับปรุงให้อัตโนมัติจนถึงเวลาสิ้นสุด (ยกเลิกประกาศ = เปิดระบบทันที)')
+        self.stdout.write(f'ลิงก์ผ่านสำหรับผู้ดูแลระหว่างปิด: {bypass_url(stored["bypass_token"])}')
