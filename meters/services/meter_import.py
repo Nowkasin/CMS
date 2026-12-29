@@ -7,6 +7,28 @@ from .billing import DEFAULT_LOSS_PCT, apply_reading_billing
 from .db import get_db_connection
 
 
+def next_electric_meter_no(cursor):
+    """
+    เลขมิเตอร์ไฟถัดไปสำหรับเครื่องที่ไม่มีเลข: E001, E002, ... ต่อจากเลขมากสุดที่มี (ผู้ใช้สั่ง 2026-12-29)
+    SP สร้างให้เฉพาะมิเตอร์น้ำ (W001) จึงทำที่นี่ applock ถือจนจบทรานแซกชัน กันสองคนได้เลขซ้ำกัน
+    นับมิเตอร์ที่ปิดแล้วด้วย (ไม่ใช้เลขซ้ำ) และไม่นับเลขยาวเกิน E + 5 หลัก เพราะเป็นเลขเครื่องจริง
+    """
+    cursor.execute(
+        """
+        SET NOCOUNT ON;
+        DECLARE @lock int;
+        EXEC @lock = sp_getapplock @Resource = N'CMS_electric_meter_no', @LockMode = 'Exclusive', @LockTimeout = 10000;
+        IF @lock < 0 THROW 50041, N'มีผู้อื่นกำลังสร้างเลขมิเตอร์ไฟ', 1;
+        SELECT ISNULL(MAX(TRY_CAST(SUBSTRING(LTRIM(RTRIM(Meter_no)), 2, 5) AS int)), 0) + 1
+        FROM dbo.Contract_meter_ms
+        WHERE LTRIM(RTRIM(Meter_no)) LIKE 'E[0-9]%'
+          AND LEN(LTRIM(RTRIM(Meter_no))) <= 6
+          AND SUBSTRING(LTRIM(RTRIM(Meter_no)), 2, 5) NOT LIKE '%[^0-9]%'
+        """
+    )
+    return f'E{int(cursor.fetchone()[0]):03d}'
+
+
 def sp_meter_save(cursor, location_id, area_id, subarea_id, type_cd, meter_no,
                    meter_no_status, user_id, logs, phase_type=None, meter_id=None,
                    meter_remark=None, use_or_not=1):
@@ -16,7 +38,11 @@ def sp_meter_save(cursor, location_id, area_id, subarea_id, type_cd, meter_no,
 
     use_or_not (default 1 = เปิดใช้งาน) -- ส่งต่อไป @UseOrNot ของ SP ตรงๆ ผู้เรียกเดิมที่ไม่ส่ง
     พารามิเตอร์นี้ยังทำงานเหมือนเดิมทุกอย่าง (SP มี default @UseOrNot = 1 อยู่แล้ว)
+
+    มิเตอร์ไฟใหม่ที่ไม่ส่งเลขมา ได้เลขจาก next_electric_meter_no (มิเตอร์น้ำ SP สร้างให้เอง)
     """
+    if type_cd == 8 and not meter_id and not meter_no:
+        meter_no, meter_no_status = next_electric_meter_no(cursor), 'ปกติ'
     cursor.execute(
         """
         EXEC dbo.sp_Contract_Meter_Save

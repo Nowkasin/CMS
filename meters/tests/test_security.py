@@ -90,7 +90,7 @@ class LoginThrottleTests(NoDbTestCase):
     def attempt(self, name):
         return self.client.post('/login/', {'username': name, 'password': 'x'}, headers={'host': 'localhost'})
 
-    @mock.patch('meters.views.auth.check_captcha', new=lambda *args: True)
+    @mock.patch('meters.views.auth.check_challenge', new=lambda *args: (True, True))
     def test_fullwidth_spelling_does_not_get_new_attempts(self):
         for _ in range(5):
             self.assertEqual(self.attempt('somchai').status_code, 200)
@@ -98,6 +98,7 @@ class LoginThrottleTests(NoDbTestCase):
         self.assertEqual(self.attempt('\uff53omchai').status_code, 429)
         self.assertEqual(self.ldap.call_count, calls)
 
+    @mock.patch('meters.views.auth.looks_automated', new=lambda post: False)
     def test_lockout_lasts_the_full_window(self):
         with mock.patch.object(cache, 'set', wraps=cache.set) as saved:
             self.attempt('somchai')

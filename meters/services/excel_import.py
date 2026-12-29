@@ -334,11 +334,11 @@ def find_registered_meter(subarea_id, meter_type_cd, meter_no):
         if not found:
             return None
         cursor.execute(
-            "SELECT Owner_unit, Meter_type_cd, Ct_flag, Ct_primary, Unit_price, Loss_pct "
+            "SELECT Owner_unit, Meter_type_cd, Ct_flag, Ct_primary, Unit_price, Loss_pct, Ct_multiplier "
             "FROM dbo.Contract_meter_ms WHERE Meter_id = ?", found[0])
         row = cursor.fetchone()
-        meter = dict(zip(('Owner_unit', 'Meter_type_cd', 'Ct_flag', 'Ct_primary', 'Unit_price', 'Loss_pct'),
-                         row)) if row else None
+        meter = dict(zip(('Owner_unit', 'Meter_type_cd', 'Ct_flag', 'Ct_primary', 'Unit_price', 'Loss_pct',
+                          'Ct_multiplier'), row)) if row else None
         return found[0], owner_unit_of(row[0] if row else None), meter_billing_info(meter)
     finally:
         conn.close()

@@ -6,6 +6,7 @@
 from django.shortcuts import render, redirect
 
 from .. import services
+from ..services.billing import ct_text
 
 
 def phase_list(request):
@@ -50,6 +51,8 @@ def phase_form(request, phase_id=None):
         # รายการมิเตอร์ที่ใช้ระบบไฟฟ้านี้ -- ต้องใช้ชื่อที่อยู่ใน DB ตอนนี้ (ก่อนผู้ใช้พิมพ์แก้)
         # และต้องดึงก่อนบล็อก POST เพราะถ้าบันทึกพลาด phase จะถูกเขียนทับด้วยค่าที่พิมพ์
         phase_meters = services.fetch_meters_by_phase_type(phase['Phase_type'])
+        for m in phase_meters:
+            m['ct_text'] = ct_text(m)
 
     if request.method == 'POST':
         phase_type = request.POST.get('phase_type', '').strip()
@@ -92,7 +95,7 @@ def phase_form(request, phase_id=None):
         'original_desc': original.get('Phase_desc') or '',
         # รหัสของรายการอื่น -- JS ตรวจซ้ำทันทีขณะพิมพ์ (service ตรวจซ้ำอีกชั้นตอนบันทึกเสมอ)
         'other_codes': [p['Phase_type'] for p in all_phases if p['Phase_id'] != phase_id],
-        'ct_count': sum(1 for m in phase_meters if m.get('Ct_flag')),
+        'ct_count': sum(1 for m in phase_meters if m['ct_text']),
         'phase_id': phase_id,
         'meters_using': meters_using,
         'phase_meters': phase_meters,

@@ -152,7 +152,7 @@
 ## JavaScript และ Static files
 
 - JavaScript เฉพาะหน้าอยู่ใน `static/meters/js/`
-- ระบบเปิด Content-Security-Policy (`SECURE_CSP` ใน `config/settings.py`): ห้ามใช้ `onclick`/`onchange`/`javascript:` ในแท็ก ให้ใช้ `data-autosubmit`, `data-confirm-click`, `data-history-back` ฯลฯ ใน `ui.js` และ `<script>` ในหน้าต้องมี `nonce="{{ csp_nonce }}"` ไฟล์จากเว็บอื่นถูกบล็อก (`test_security.py` ตรวจ)
+- ระบบเปิด Content-Security-Policy (`SECURE_CSP` ใน `config/settings.py`): ห้ามใช้ `onclick`/`onchange`/`javascript:` ในแท็ก ให้ใช้ `data-autosubmit`, `data-confirm-click`, `data-history-back` ฯลฯ ใน `ui.js` และ `<script>` ในหน้าต้องมี `nonce="{{ csp_nonce }}"` ไฟล์จากเว็บอื่นถูกบล็อก ยกเว้น `challenges.cloudflare.com` ของ Turnstile หน้าล็อกอินเมื่อตั้งคีย์แล้ว (`test_security.py` ตรวจ)
 - หลีกเลี่ยง Inline JavaScript ใหม่ ถ้าพฤติกรรมมีหลายขั้นตอนหรือใช้ซ้ำได้
 - ก่อนเปลี่ยน ID หรือ Class ให้ค้นหาการอ้างอิงใน JavaScript ก่อนเสมอ
 - รูปภาพอยู่ใน `static/meters/images/`

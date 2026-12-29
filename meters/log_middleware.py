@@ -34,7 +34,8 @@ POST ที่ไม่อยู่ในทั้งตารางลงทะ
 import logging
 
 from .services import activity_log as activity
-from .services.billing import OWNER_LABELS, owner_unit_of
+from .services.billing import OWNER_LABELS, ct_text, owner_unit_of
+from .scan_guard import client_text
 from .services import (
     fetch_meter_by_id,
     fetch_phase_type_by_id,
@@ -127,7 +128,7 @@ def _with_ct_text(meter):
     if not meter:
         return meter
     if meter.get('Meter_type_cd') == 8:
-        meter['CT_text'] = (f"{meter.get('Ct_primary')}/5" if meter.get('Ct_flag') else 'ไม่มี')
+        meter['CT_text'] = ct_text(meter) or 'ไม่มี'
     # Owner_unit เก็บเป็นรหัส (PHY/SUS) -- แปลงเป็นชื่อหน่วยงานให้อ่านใน log ได้
     meter['Owner_text'] = OWNER_LABELS.get(owner_unit_of(meter.get('Owner_unit')))
     return meter
@@ -331,7 +332,7 @@ def _export_build(request, kwargs, before, response):
     search = (request.GET.get('q') or '').strip()
     detail = f'ส่งออกมิเตอร์เป็น Excel · {type_label}'
     if search:
-        detail += f' · ค้นหา "{search}"'
+        detail += f' · ค้นหา "{search[:100]}"'   # คำค้นยาวต้องไม่ดัน IP ท้ายข้อความหลุด
     return {
         'action': activity.ACTION_EXPORT_METERS,
         'ref_text': search or None,
@@ -444,8 +445,8 @@ REGISTRY = {
     'edit_meter':     {'methods': ('POST',), 'before': _edit_meter_before, 'build': _edit_meter_build},
     'phase_new':      {'methods': ('POST',), 'before': _phase_before,      'build': _phase_build},
     'phase_edit':     {'methods': ('POST',), 'before': _phase_before,      'build': _phase_build},
-    'download_excel': {'methods': ('POST',), 'before': None, 'build': _download_build},
-    'export_meters':  {'methods': ('GET',),  'before': None, 'build': _export_build},
+    'download_excel': {'methods': ('POST',), 'before': None, 'build': _download_build, 'client': True},
+    'export_meters':  {'methods': ('GET',),  'before': None, 'build': _export_build, 'client': True},
     'invoice_print':  {'methods': ('GET',),  'before': None, 'build': _invoice_print_build},
     'dishwash':       {'methods': ('POST',), 'before': None, 'build': _dishwash_build},
     'view_as_start':  {'methods': ('POST',), 'before': None, 'build': _view_as_build},
@@ -506,4 +507,6 @@ class ActivityLogMiddleware:
         if not data:
             return
         action = data.pop('action')
+        if state['spec'].get('client'):   # นำข้อมูลออก: เก็บที่มาไว้สืบย้อน ผู้ที่ไม่ใช่ผู้ดูแลไม่เห็นบรรทัดนี้ (views/activity_log.py)
+            data['detail'] += f'\n{client_text(request)}'
         activity.log_activity_safe(action, request.user.get_username(), **data)

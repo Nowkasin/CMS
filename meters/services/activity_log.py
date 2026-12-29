@@ -80,10 +80,12 @@ ACTION_SCAN_BLOCKED = 'scan_blocked'         # บล็อกเครื่อ
 ACTION_REQUEST_FLOOD = 'request_flood'       # เรียกหน้าเว็บถี่ผิดปกติ (meters/scan_guard.py)
 ACTION_ATTACK_MODE = 'attack_mode'           # หลาย IP โจมตีพร้อมกัน ระบบยกระดับป้องกันชั่วคราว
 ACTION_LOGIN_UNUSUAL = 'login_unusual'       # ล็อกอินผ่านจากเครือข่ายที่บัญชีนี้ไม่เคยใช้ -- รหัสผ่านอาจหลุด
+ACTION_DOWNLOAD_BLOCKED = 'download_blocked' # นำไฟล์ออกถี่ผิดปกติ หยุดดาวน์โหลดชั่วคราว (meters/scan_guard.py)
+ACTION_TWO_PLACES = 'two_places'             # บัญชีเดียวใช้พร้อมกันจาก 2 IP (meters/scan_guard.py)
 
 # เหตุการณ์ที่ต้องเตือนผู้ดูแลระบบบนทุกหน้า (partials/security_alerts.html)
 SECURITY_ALERT_ACTIONS = (ACTION_SCAN_BLOCKED, ACTION_LOGIN_LOCKED, ACTION_REQUEST_FLOOD,
-                          ACTION_ATTACK_MODE, ACTION_LOGIN_UNUSUAL)
+                          ACTION_ATTACK_MODE, ACTION_LOGIN_UNUSUAL, ACTION_DOWNLOAD_BLOCKED, ACTION_TWO_PLACES)
 LOGIN_HISTORY_DAYS = 90
 
 IP_LOOKUP_DAYS = 30   # ย้อนหาผู้ใช้จาก IP -- IP เปลี่ยนเจ้าของได้ ยิ่งนานยิ่งไม่น่าเชื่อ
@@ -120,6 +122,8 @@ ACTIVITY_ACTIONS = [
     (ACTION_REQUEST_FLOOD, 'เรียกใช้งานถี่ผิดปกติ'),
     (ACTION_ATTACK_MODE, 'ถูกโจมตีจากหลายเครื่อง'),
     (ACTION_LOGIN_UNUSUAL, 'เข้าสู่ระบบจากเครือข่ายใหม่'),
+    (ACTION_DOWNLOAD_BLOCKED, 'ดาวน์โหลดถี่ผิดปกติ'),
+    (ACTION_TWO_PLACES, 'ใช้งานพร้อมกัน 2 ที่'),
     (ACTION_OTHER, 'การดำเนินการอื่น'),
 ]
 
@@ -416,30 +420,34 @@ def add_likely_users(rows):
         found = re.search(r'\bIP ([0-9A-Fa-f.:]+)', row.get('Detail') or '')
         # การพัก/บล็อกทั้ง IP มีชื่อผู้ใช้อยู่ในข้อความแล้ว (scan_guard.describe_ip)
         if found and row['Action_type'] in _UNKNOWN_PERSON_ACTIONS and 'ผู้ที่เคยเข้าสู่ระบบ' not in row['Detail']:
-            wanted.append((row, f'เข้าสู่ระบบ · IP {found[1]}'))   # ข้อความตรงกับที่ signals.py เขียนตอนล็อกอินผ่าน
+            wanted.append((row, found[1]))
     if not wanted:
         return
     window = datetime.timedelta(days=IP_LOOKUP_DAYS)
-    details = sorted({detail for _, detail in wanted})
+    ips = sorted({ip for _, ip in wanted})
+    # signals.py เขียนแถวล็อกอินให้ IP เป็นคำสุดท้ายเสมอ
     conn = get_db_connection()
     try:
         cursor = conn.cursor()
         cursor.execute(
             f"""
-            SELECT Detail, UserEntry, MAX(DateEntry)
-            FROM dbo.Contract_activity_log
-            WHERE Action_type = ? AND DateEntry BETWEEN ? AND ?
-              AND Detail IN ({', '.join('?' * len(details))})
-            GROUP BY Detail, UserEntry, CONVERT(date, DateEntry)
+            SELECT login.ip, login.UserEntry, MAX(login.DateEntry)
+            FROM (
+                SELECT RIGHT(Detail, CHARINDEX(' ', REVERSE(Detail) + ' ') - 1) AS ip, UserEntry, DateEntry
+                FROM dbo.Contract_activity_log
+                WHERE Action_type = ? AND DateEntry BETWEEN ? AND ?
+            ) AS login
+            WHERE login.ip IN ({', '.join('?' * len(ips))})
+            GROUP BY login.ip, login.UserEntry, CONVERT(date, login.DateEntry)
             """,
             ACTION_LOGIN, min(row['DateEntry'] for row, _ in wanted) - window,
-            max(row['DateEntry'] for row, _ in wanted) + window, *details,
+            max(row['DateEntry'] for row, _ in wanted) + window, *ips,
         )
-        logins = [(detail, user.strip(), at) for detail, user, at in cursor.fetchall() if user]
+        logins = [(ip, user.strip(), at) for ip, user, at in cursor.fetchall() if user]
         chosen = []
-        for row, detail in wanted:
+        for row, ip in wanted:
             near = sorted((abs(at - row['DateEntry']), user) for d, user, at in logins
-                          if d == detail and abs(at - row['DateEntry']) <= window)
+                          if d == ip and abs(at - row['DateEntry']) <= window)
             chosen.append((row, list(dict.fromkeys(user for _, user in near))[:3]))
         names = _with_names(cursor, sorted({user for _, users in chosen for user in users}))
     finally:

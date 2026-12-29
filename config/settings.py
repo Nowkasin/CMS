@@ -190,6 +190,12 @@ SECURE_CSP = {
     'form-action': [CSP.SELF],
     'frame-ancestors': [CSP.NONE],
 }
+# Cloudflare Turnstile ในหน้าล็อกอิน (meters/captcha.py) -- เว้นว่าง = ใช้ภาพ CAPTCHA ที่ระบบสร้างเอง
+TURNSTILE_SITE_KEY = config('TURNSTILE_SITE_KEY', default='')
+TURNSTILE_SECRET_KEY = config('TURNSTILE_SECRET_KEY', default='')
+if TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY:
+    SECURE_CSP['script-src'].append('https://challenges.cloudflare.com')
+    SECURE_CSP['frame-src'] = ['https://challenges.cloudflare.com']
 if USE_HTTPS:
     SECURE_HSTS_SECONDS = config('DJANGO_HSTS_SECONDS', default=3600, cast=int)
 if config('DJANGO_BEHIND_PROXY', default=False, cast=bool):

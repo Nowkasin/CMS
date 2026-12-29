@@ -25,8 +25,10 @@ class AlertCase(NoDbTestCase):
         super().setUp()
         cache.clear()
         scan_guard._flood_counts.clear()
+        scan_guard._places.clear()
         for name, target in (('log', 'meters.services.activity_log.log_activity_safe'),
                              ('ldap', 'meters.auth_backend.BuasriLDAPBackend.authenticate'),
+                             ('automated', 'meters.views.auth.looks_automated'),
                              ('describe', 'meters.scan_guard.describe_ip')):
             patcher = mock.patch(target, return_value=None)
             setattr(self, name, patcher.start())
@@ -91,6 +93,94 @@ class SlowAndDistributedTests(AlertCase):
         self.assertFalse(scan_guard.under_attack())
 
 
+class DownloadLimitTests(AlertCase):
+    def test_the_eleventh_file_is_refused_and_reported_once(self):
+        views = [scan_guard.limit_downloads(lambda r: HttpResponse('file')) for _ in range(2)]
+        with mock.patch.object(scan_guard.time, 'time', return_value=6000):
+            codes = [views[i % 2](self.request(user='bad', ip='8.8.8.8')).status_code for i in range(13)]
+            self.assertEqual(codes, [200] * 10 + [429] * 3)   # สอง view นับรวมกัน
+            self.assertEqual(views[0](self.request(user='good')).status_code, 200)
+        self.assertEqual(len(self.logged('download_blocked')), 1)
+        detail = self.logged('download_blocked')[0].kwargs['detail']
+        self.assertIn('เครือข่ายภายนอก', detail)
+        self.assertTrue(detail.endswith('IP 8.8.8.8'))
+
+    def test_normal_pace_is_never_stopped(self):
+        view = scan_guard.limit_downloads(lambda r: HttpResponse('file'))
+        for minute in range(30):
+            with mock.patch.object(scan_guard.time, 'time', return_value=6000 + minute * 60):
+                self.assertEqual(view(self.request(user='somchai')).status_code, 200)
+
+    def test_both_file_views_are_limited_but_not_on_a_developer_machine(self):
+        from meters.views.download import download_excel
+        from meters.views.export import export_meters_excel
+        for view in (download_excel, export_meters_excel):
+            cache.set('cms-download:bad:block', 1)
+            self.assertEqual(view(self.request(user='bad')).status_code, 429)
+        view = scan_guard.limit_downloads(lambda r: HttpResponse('file'))
+        local = self.request(user='bad', ip='127.0.0.1')
+        self.assertEqual(view(local).status_code, 429)
+        with override_settings(DEBUG=True):
+            self.assertEqual(view(local).status_code, 200)
+
+
+class TwoPlacesTests(AlertCase):
+    def visit(self, *steps, user='somchai'):
+        for ip, at in steps:
+            with mock.patch.object(scan_guard.time, 'time', return_value=6000 + at):
+                scan_guard.check_two_places(self.request(user=user, ip=ip))
+        return self.logged('two_places')
+
+    def test_going_back_and_forth_is_reported_once(self):
+        steps = [('10.1.1.5', 0), ('10.1.1.6', 10), ('10.1.1.5', 20), ('10.1.1.6', 30), ('10.1.1.5', 40)]
+        calls = self.visit(*steps)
+        self.assertEqual(len(calls), 1)
+        for ip in ('10.1.1.5', '10.1.1.6'):
+            self.assertIn(f'IP {ip} (เครือข่ายภายใน', calls[0].kwargs['detail'])
+
+    def test_inside_and_outside_together(self):
+        detail = self.visit(('10.1.1.5', 0), ('8.8.8.8', 10), ('10.1.1.5', 20))[0].kwargs['detail']
+        self.assertIn('เครือข่ายภายใน', detail)
+        self.assertIn('เครือข่ายภายนอก', detail)
+
+    def test_normal_changes_are_not_reported(self):
+        self.visit(('10.1.1.5', 0), ('10.1.1.6', 10), ('10.1.1.6', 20))                      # ย้ายเครือข่ายครั้งเดียว
+        self.visit(('10.1.1.5', 0), ('10.1.1.6', 200), ('10.1.1.5', 400), user='slow')       # กลับมาหลัง 5 นาที
+        self.visit(('8.8.8.8', 0), ('8.8.8.9', 10), ('8.8.8.8', 20), user='mobile')          # เน็ตมือถือวงเดิม
+        self.visit(('10.1.1.5', 0), ('2001:4860::1', 10), ('10.1.1.5', 20), user='dual')     # IPv4/IPv6 เครื่องเดียว
+        self.visit(('10.1.1.5', 0), ('127.0.0.1', 10), ('10.1.1.5', 20), user='proxy')
+        self.assertEqual(self.logged('two_places'), [])
+
+
+class ClientTextTests(AlertCase):
+    def test_network_side(self):
+        for ip, text in (('10.1.1.5', 'เครือข่ายภายใน'), ('8.8.8.8', 'เครือข่ายภายนอก'),
+                         ('127.0.0.1', 'ไม่ทราบเครือข่าย'), ('', 'ไม่ทราบเครือข่าย')):
+            self.assertEqual(scan_guard.network_label(ip), text)
+
+    def test_ip_is_last_and_the_program_name_cannot_fake_it(self):
+        request = self.request(ip='10.1.1.5')
+        request.META['HTTP_USER_AGENT'] = 'IP 9.9.9.9 ' + 'x' * 900
+        signals._on_login_failed(None, {'username': 'u'}, request)
+        detail = self.logged('login_failed')[0].kwargs['detail']
+        self.assertTrue(detail.endswith(' · IP 10.1.1.5'))
+        self.assertNotIn('IP 9.9.9.9', detail)
+        self.assertLess(len(detail), activity_log.MAX_DETAIL_LEN)
+
+    def test_download_history_keeps_the_source_and_only_admins_see_it(self):
+        from meters import log_middleware
+        request = self.request('/?q=' + 'a' * 900, ip='10.1.1.5', user='somchai')
+        response = HttpResponse(headers={'Content-Disposition': 'attachment; filename="x"'})
+        state = {'spec': log_middleware.REGISTRY['export_meters'], 'before': None, 'kwargs': {}}
+        log_middleware.ActivityLogMiddleware._finish(request, response, state)
+        detail = self.logged('export_meters')[0].kwargs['detail']
+        self.assertTrue(detail.endswith(' · IP 10.1.1.5'))
+        self.assertLess(len(detail), activity_log.MAX_DETAIL_LEN)
+        view = import_module('meters.views.activity_log')
+        self.assertNotIn('10.1.1.5', view._CLIENT_LINE.sub('', detail))
+        self.assertIn('ส่งออกมิเตอร์เป็น Excel', view._CLIENT_LINE.sub('', detail))
+
+
 class LoginPlaceTests(AlertCase):
     def check(self, ip, history):
         request = SimpleNamespace(META={'REMOTE_ADDR': ip}, session={})
@@ -113,9 +203,10 @@ class LoginPlaceTests(AlertCase):
             self.assertEqual(self.check('10.9.9.9', {'side_effect': RuntimeError}), {})
 
     def test_history_reads_the_ip_from_the_log_text(self):
-        conn, cursor = fake_connection(lambda sql, params: [('เข้าสู่ระบบ · IP 10.1.1.5', NOW)])
+        conn, cursor = fake_connection(lambda sql, params: [
+            ('เข้าสู่ระบบ · IP 10.1.1.5', NOW), ('เข้าสู่ระบบ · เครือข่ายภายใน · โปรแกรม: x · IP 10.1.1.5', NOW)])
         with mock.patch.object(activity_log, 'get_db_connection', return_value=conn):
-            self.assertEqual(REAL_FETCH_LOGIN_HISTORY('somchai'), [('10.1.1.5', NOW)])
+            self.assertEqual(REAL_FETCH_LOGIN_HISTORY('somchai'), [('10.1.1.5', NOW)] * 2)
         self.assertEqual(cursor.executed[0][1], ('login', 'somchai', -90))
 
 

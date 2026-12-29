@@ -1,5 +1,7 @@
 """บล็อก IP ที่ทำตัวเหมือนเครื่องมือสแกนช่องโหว่ (เช่น OWASP ZAP) ก่อนถึงหน้าเว็บ LDAP และฐานข้อมูล"""
+import functools
 import hashlib
+import ipaddress
 import logging
 import re
 import socket
@@ -33,11 +35,20 @@ _MODE_KEY = 'cms-attack:mode'
 FLOOD_PAGES_PER_MINUTE = 300
 FLOOD_STATIC_PER_MINUTE = 3000   # หนึ่งหน้ามีไฟล์ประกอบราว 20 ไฟล์
 
+# นำไฟล์ออกถี่: ขโมยบัญชีแล้วกวาดไฟล์ด้วยสคริปต์มักช้ากว่าเกณฑ์ยิงรัว (ผู้ใช้สั่ง 2026-12-29)
+DOWNLOAD_LIMIT = 10
+DOWNLOAD_WINDOW_SECONDS = 5 * 60
+DOWNLOAD_BLOCK_SECONDS = 15 * 60
+
+# บัญชีเดียวสลับไปมาระหว่าง 2 ที่ (ที่ 1 → ที่ 2 → ที่ 1) ภายในเวลานี้ = ใช้พร้อมกัน ย้ายเครือข่ายครั้งเดียวไม่นับ
+TWO_PLACES_SECONDS = 5 * 60
+
 _lock = threading.Lock()
 # shortcut: นับในหน่วยความจำของ process เดียว (waitress) เพราะเขียนไฟล์ cache ทุก request ช้าเกินไป
 # ถ้ารันหลาย process ต้องย้ายไป cache ที่ใช้ร่วมกัน
 _flood_counts = Counter()
 _flood_minute = 0
+_places = {}   # บัญชี: (ที่ล่าสุด, {ที่: (IP, เวลาที่เห็นล่าสุด)}) -- หน่วยความจำของ process เดียวเหมือนกัน
 
 
 def is_attack_username(name):
@@ -51,6 +62,34 @@ def is_attack_username(name):
 
 def _ip(request):
     return request.META.get('REMOTE_ADDR') or ''
+
+
+def _address(ip):
+    try:
+        return ipaddress.ip_address(ip)
+    except ValueError:
+        return None
+
+
+def network_label(ip):
+    """
+    ภายใน = IP วงส่วนตัว (10.x, 172.16-31.x, 192.168.x)
+    shortcut: IP จริงของมหาวิทยาลัยจะขึ้นเป็นภายนอก ถ้ามีวงแบบนั้นต้องเพิ่มรายการวงเครือข่าย
+    """
+    address = _address(ip)
+    if address is None or ip in LOCALHOST_IPS:
+        return 'ไม่ทราบเครือข่าย'
+    return 'เครือข่ายภายใน' if address.is_private else 'เครือข่ายภายนอก'
+
+
+def client_text(request):
+    """ที่มาของคำขอสำหรับประวัติ -- IP ต้องอยู่ท้ายสุด (activity_log ค้นจากท้ายข้อความ และชื่อโปรแกรมผู้ใช้ปลอมได้)"""
+    if request is None:
+        return 'IP -'
+    ip = _ip(request) or '-'
+    # ปลอมชื่อโปรแกรมเป็น 'IP 1.2.3.4' แล้วการค้นชื่อจาก IP จะชี้ผิดคน จึงแปลงเป็นตัวเล็ก
+    agent = (request.META.get('HTTP_USER_AGENT') or '-')[:150].replace('IP', 'ip')
+    return f'{network_label(ip)} · โปรแกรม: {agent} · IP {ip}'
 
 
 def _key(request):
@@ -179,6 +218,69 @@ def count_missing_page(request):
         add_points(request, POINTS_NOT_FOUND)
 
 
+def limit_downloads(view):
+    """view ที่ส่งไฟล์ออก: เกิน DOWNLOAD_LIMIT ครั้งใน 5 นาทีต่อบัญชี (นับรวมทุก view) หยุดดาวน์โหลด 15 นาทีและเตือนผู้ดูแล"""
+    @functools.wraps(view)
+    def wrapper(request, *args, **kwargs):
+        # เครื่องพัฒนาไม่ถูกหยุด เงื่อนไขเดียวกับการพักล็อกอิน (views/auth.py)
+        if settings.DEBUG and _ip(request) in LOCALHOST_IPS:
+            return view(request, *args, **kwargs)
+        user = request.user.get_username()
+        key, block_key = f'cms-download:{user}', f'cms-download:{user}:block'
+        started = False
+        with _lock:   # นับก่อนสร้างไฟล์ ไม่งั้นยิงพร้อมกันหลายครั้งผ่านหมด
+            blocked = bool(cache.get(block_key))
+            if not blocked:
+                now = time.time()
+                recent = [t for t in cache.get(key) or [] if now - t < DOWNLOAD_WINDOW_SECONDS]
+                started = blocked = len(recent) >= DOWNLOAD_LIMIT
+                if started:
+                    cache.set(block_key, 1, DOWNLOAD_BLOCK_SECONDS)
+                    cache.delete(key)
+                else:
+                    cache.set(key, [*recent, now], DOWNLOAD_WINDOW_SECONDS)
+        if started:
+            logger.warning('downloads blocked ip=%s', _ip(request))
+            activity.log_activity_safe(
+                activity.ACTION_DOWNLOAD_BLOCKED, user, ref_text=user,
+                detail=(f'ขอไฟล์เกิน {DOWNLOAD_LIMIT} ครั้งใน {DOWNLOAD_WINDOW_SECONDS // 60} นาที'
+                        f' · หยุดดาวน์โหลด {DOWNLOAD_BLOCK_SECONDS // 60} นาที · {client_text(request)}'))
+        if blocked:
+            response = HttpResponse(
+                f'ดาวน์โหลดถี่เกินไป กรุณารอประมาณ {DOWNLOAD_BLOCK_SECONDS // 60} นาทีแล้วลองใหม่ เมนูอื่นใช้งานได้ตามปกติ',
+                status=429, content_type='text/plain; charset=utf-8')
+            response['Retry-After'] = str(DOWNLOAD_BLOCK_SECONDS)
+            response['Cache-Control'] = 'no-store'
+            return response
+        return view(request, *args, **kwargs)
+    return wrapper
+
+
+def check_two_places(request):
+    """บัญชีเดียวใช้พร้อมกันจาก 2 IP -- แค่เตือน ไม่บล็อก (คนเดียวเปิดคอมกับมือถือพร้อมกันได้) คู่ IP เดิมเตือนวันละครั้ง"""
+    ip = _ip(request)
+    address = _address(ip)
+    if address is None or ip in LOCALHOST_IPS or not request.user.is_authenticated:
+        return
+    # ภายในเทียบทั้ง IP ภายนอกเทียบวง /24 เพราะเน็ตมือถือเปลี่ยน IP ในวงเดิมเองได้
+    place = ip if address.is_private else str(ipaddress.ip_network((ip, 24 if address.version == 4 else 64), strict=False))
+    user, now = request.user.get_username(), time.time()
+    key = (user, address.version)   # เครื่องเดียวสลับ IPv4/IPv6 เองได้ จึงไม่เทียบข้ามกัน
+    with _lock:
+        last, seen = _places.get(key) or (None, {})
+        seen = {p: v for p, v in seen.items() if now - v[1] < TWO_PLACES_SECONDS}
+        returned = last is not None and last != place and place in seen
+        other = seen[last][0] if returned and last in seen else None
+        seen[place] = (ip, now)
+        _places[key] = (place, seen)
+    if other and cache.add(f'cms-two-places:{user}:{":".join(sorted((place, last)))}', 1, 24 * 60 * 60):
+        logger.warning('account used from two places ip=%s other=%s', ip, other)
+        activity.log_activity_safe(
+            activity.ACTION_TWO_PLACES, user, ref_text=user,
+            detail='ใช้งานพร้อมกันจาก 2 IP · ' + ' · '.join(
+                f'IP {x} ({network_label(x)} · {describe_ip(x)})' for x in (ip, other)))
+
+
 class ScanGuardMiddleware:
     """อยู่หลัง AuthenticationMiddleware: คนที่ล็อกอินแล้วถูกบล็อกเฉพาะเมื่อบัญชีตัวเองสแกน ไม่ใช่เพราะใช้ IP ร่วมกัน"""
 
@@ -202,4 +304,6 @@ class ScanGuardMiddleware:
             response['Cache-Control'] = 'no-store'
             return response
 
+        if not request.path.startswith(settings.STATIC_URL):
+            check_two_places(request)
         return self.get_response(request)

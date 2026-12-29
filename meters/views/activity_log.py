@@ -9,6 +9,7 @@
 """
 import datetime
 import logging
+import re
 
 from django.core.cache import cache
 from django.core.paginator import Paginator
@@ -25,6 +26,10 @@ from ..services import activity_log as activity
 logger = logging.getLogger(__name__)
 
 LOG_PER_PAGE = 30
+
+
+# บรรทัดที่มาของคำขอซึ่ง log_middleware ต่อท้ายไว้ (scan_guard.client_text)
+_CLIENT_LINE = re.compile(r'\n(เครือข่ายภายใน|เครือข่ายภายนอก|ไม่ทราบเครือข่าย) · โปรแกรม: .*\Z', re.S)
 
 
 def _parse_date(text):
@@ -139,6 +144,8 @@ def activity_log(request):
         r['at_label'] = thai_datetime(r.get('DateEntry'), seconds=True)
         # Action_type ที่ไม่รู้จักแสดงค่าดิบ ดีกว่าซ่อนแถวนั้นไป
         r['action_label'] = services.ACTION_LABELS.get(r['Action_type'], r['Action_type'])
+        if allowed is not None and r.get('Detail'):   # IP และเครื่องของเพื่อนร่วมงานให้ผู้ดูแลเห็นเท่านั้น
+            r['Detail'] = _CLIENT_LINE.sub('', r['Detail'])
         if allowed is not None and r.get('action_url') and not _can_open(r['action_url'], permissions):
             r['action_url'] = r['action_text'] = None
 

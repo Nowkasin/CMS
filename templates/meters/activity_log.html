@@ -104,8 +104,8 @@
         <div class="min-w-0">
           {% comment %} สีแยกตามความรุนแรง: ลบ = แดง, ปิดการตั้งหนี้ = เหลือง, อื่นๆ = น้ำเงิน {% endcomment %}
           <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium
-                       {% if r.Action_type == 'termination_delete' or r.Action_type == 'login_failed' or r.Action_type == 'scan_blocked' or r.Action_type == 'login_locked' or r.Action_type == 'attack_mode' or r.Action_type == 'request_flood' %}bg-red-50 text-red-600
-                       {% elif r.Action_type == 'termination_close_meters' or r.Action_type == 'login_captcha_failed' or r.Action_type == 'login_unusual' %}bg-amber-50 text-amber-700
+                       {% if r.Action_type == 'termination_delete' or r.Action_type == 'login_failed' or r.Action_type == 'scan_blocked' or r.Action_type == 'login_locked' or r.Action_type == 'attack_mode' or r.Action_type == 'request_flood' or r.Action_type == 'download_blocked' %}bg-red-50 text-red-600
+                       {% elif r.Action_type == 'termination_close_meters' or r.Action_type == 'login_captcha_failed' or r.Action_type == 'login_unusual' or r.Action_type == 'two_places' %}bg-amber-50 text-amber-700
                        {% elif r.Action_type == 'login' or r.Action_type == 'logout' %}bg-gray-100 text-gray-600
                        {% else %}bg-brand-50 text-brand-600{% endif %}">
             {{ r.action_label }}
@@ -187,8 +187,8 @@
           <td class="px-4 py-3">
             {% comment %} สีแยกตามความรุนแรง: ลบ/ล็อกอินไม่สำเร็จ = แดง, ปิดการตั้งหนี้ = เหลือง, เข้า/ออก = เทา {% endcomment %}
             <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium
-                         {% if r.Action_type == 'termination_delete' or r.Action_type == 'login_failed' or r.Action_type == 'scan_blocked' or r.Action_type == 'login_locked' or r.Action_type == 'attack_mode' or r.Action_type == 'request_flood' %}bg-red-50 text-red-600
-                         {% elif r.Action_type == 'termination_close_meters' or r.Action_type == 'login_captcha_failed' or r.Action_type == 'login_unusual' %}bg-amber-50 text-amber-700
+                         {% if r.Action_type == 'termination_delete' or r.Action_type == 'login_failed' or r.Action_type == 'scan_blocked' or r.Action_type == 'login_locked' or r.Action_type == 'attack_mode' or r.Action_type == 'request_flood' or r.Action_type == 'download_blocked' %}bg-red-50 text-red-600
+                         {% elif r.Action_type == 'termination_close_meters' or r.Action_type == 'login_captcha_failed' or r.Action_type == 'login_unusual' or r.Action_type == 'two_places' %}bg-amber-50 text-amber-700
                          {% elif r.Action_type == 'login' or r.Action_type == 'logout' %}bg-gray-100 text-gray-600
                          {% else %}bg-brand-50 text-brand-600{% endif %}">
               {{ r.action_label }}

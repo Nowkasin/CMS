@@ -35,7 +35,7 @@ class LoginThrottleTests(NoDbTestCase):
         # signals เขียน login_failed ลง SQL Server -- ห้ามแตะ DB จริงใน test
         p1 = mock.patch('meters.signals.activity.log_activity_safe')
         p2 = mock.patch('django.contrib.auth.backends.ModelBackend.authenticate', return_value=None)
-        p3 = mock.patch('meters.views.auth.check_captcha', return_value=True)   # ตอบถูกเสมอ -- ดู test_captcha.py
+        p3 = mock.patch('meters.views.auth.check_challenge', return_value=(True, True))   # ตอบถูกเสมอ -- ดู test_captcha.py
         for patcher in (p1, p2, p3):
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -108,6 +108,7 @@ class LoginStoresDeptCodeTests(NoDbTestCase):
         req.session = SessionStore()
         with mock.patch('meters.views.auth.AuthenticationForm.is_valid', return_value=True), \
                 mock.patch('meters.views.auth.AuthenticationForm.get_user', return_value=user), \
+                mock.patch('meters.views.auth.looks_automated', return_value=False), \
                 mock.patch('meters.views.auth.login'):
             auth_views.login_view(req)
         self.assertEqual(req.session['cms_dept_code'], '5029')

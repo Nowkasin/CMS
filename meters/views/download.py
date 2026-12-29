@@ -8,6 +8,7 @@ from django.shortcuts import render, redirect
 
 from .. import services
 from ..permissions import owner_scope
+from ..scan_guard import limit_downloads
 from ..utils import THAI_MONTHS, THAI_MONTHS_SHORT, current_year_be, safe_int, year_options
 
 
@@ -183,6 +184,7 @@ def _form_with_errors(request, month, year_be, errors):
     )
 
 
+@limit_downloads
 def download_excel(request):
     """
     สร้างไฟล์ Excel จากแถวที่ผู้ใช้ติ๊กเลือกในหน้าเว็บเท่านั้น (POST) -- query ข้อมูลเต็มใหม่อีกรอบ

@@ -18,7 +18,7 @@ from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_POST
 
 from .. import scan_guard
-from ..captcha import check_captcha, new_captcha
+from ..captcha import check_challenge, form_stamp, looks_automated, new_challenge
 from ..maintenance import LOCALHOST_IPS
 from ..services import activity_log as activity
 from ..signals import log_login_event
@@ -135,6 +135,10 @@ def _release_login_attempt(keys):
         _count_login(ip_key, -1)
 
 
+def _login_page(request, context, status=200):
+    return render(request, 'meters/login.html', {**context, 'form_stamp': form_stamp()}, status=status)
+
+
 @login_not_required
 @never_cache   # กด Back แล้วต้องได้ฟอร์มใหม่ ไม่ใช่ token เก่าก่อนล็อกอิน
 @sensitive_post_parameters('password')
@@ -149,38 +153,47 @@ def login_view(request):
     if request.method == 'POST' and scan_guard.is_attack_username(request.POST.get('username')):
         # ไม่ส่งไป LDAP และไม่เขียนประวัติทุกครั้ง (add_points เขียนแถวเดียวตอนบล็อก)
         scan_guard.add_points(request, scan_guard.POINTS_BAD_USERNAME)
-        return render(request, 'meters/login.html', {
+        return _login_page(request, {
             'form': AuthenticationForm(request), 'next': '',
             'throttle_error': 'Buasri ID หรือรหัสผ่านไม่ถูกต้อง หรือบัญชีนี้ยังไม่มีสิทธิ์เข้าใช้งาน',
         })
 
     form = AuthenticationForm(request, data=request.POST or None)
     throttle_keys = _login_throttle_keys(request, request.POST.get('username'))
-    if (request.method == 'POST' and _captcha_needed(throttle_keys)
-            and not check_captcha(request.POST.get('captcha_id'), request.POST.get('captcha'))):
+    passed = answered = False
+    automated = request.method == 'POST' and looks_automated(request.POST)
+    needed = request.method == 'POST' and (
+        _captcha_needed(throttle_keys)
+        # มีโจทย์ขึ้นบนฟอร์มแล้วต้องตรวจคำตอบเสมอ แม้รอบนี้ไม่น่าสงสัยแล้ว
+        or (automated or 'captcha_id' in request.POST or 'cf-turnstile-response' in request.POST)
+        and not _login_locked(throttle_keys))
+    if needed:
+        passed, answered = check_challenge(request.POST)
+    if needed and not passed:
+        if automated:
+            scan_guard.count_site_attack(request)   # ไม่ถึง LDAP จึงไม่ถูกนับที่ท้ายฟังก์ชัน
         # นับต่อ IP เท่านั้น: เจ้าของบัญชีไม่ถูกพักเพราะอ่านภาพผิด แต่ขอภาพใหม่เรื่อยๆ ไม่ได้
         with _throttle_lock:
             _count_login(throttle_keys[1], 1)
-        if request.POST.get('captcha'):   # แค่ยังไม่ได้กรอก (รีเฟรชหน้า) ไม่ใช่ตอบผิด
+        if answered:   # แค่ยังไม่ได้กรอก (รีเฟรชหน้า) ไม่ใช่ตอบผิด
             log_login_event(request, activity.ACTION_LOGIN_CAPTCHA_FAILED, request.POST.get('username'),
                             'ตอบ CAPTCHA ไม่ถูกต้องหรือหมดอายุ')
         _log_if_locked(request, throttle_keys)
-        return render(request, 'meters/login.html', {
+        return _login_page(request, {
             'form': AuthenticationForm(request, initial={'username': request.POST.get('username')}),
             'next': request.POST.get('next') or request.GET.get('next', ''),
             'throttle_error': (
-                'รหัสยืนยันไม่ถูกต้องหรือหมดอายุ กรุณากรอกรหัสผ่านและรหัสยืนยันชุดใหม่' if request.POST.get('captcha')
-                else 'มีการเข้าสู่ระบบไม่สำเร็จหลายครั้ง กรุณากรอกรหัสผ่านและรหัสยืนยันด้านล่าง'
+                'รหัสยืนยันไม่ถูกต้องหรือหมดอายุ กรุณากรอกรหัสผ่านและยืนยันใหม่อีกครั้ง' if answered
+                else 'กรุณากรอกรหัสผ่านและยืนยันด้านล่างว่าไม่ใช่โปรแกรมอัตโนมัติ'
             ),
-            'captcha': new_captcha(),
+            'captcha': new_challenge(),
         })
 
     if request.method == 'POST' and not _reserve_login_attempt(throttle_keys):
         logger.warning('login blocked after repeated failures ip=%s', request.META.get('REMOTE_ADDR'))
         # ไม่เรียก form.is_valid() -> ไม่ส่งรหัสผ่านไปลอง LDAP ระหว่างถูกพักไว้
-        return render(
+        return _login_page(
             request,
-            'meters/login.html',
             {
                 'form': AuthenticationForm(request),
                 'next': request.POST.get('next') or request.GET.get('next', ''),
@@ -212,13 +225,12 @@ def login_view(request):
     if request.method == 'POST':
         scan_guard.count_site_attack(request)   # สลับ IP เดาทีละไม่กี่ครั้ง: นับรวมทุกเครื่อง
         _log_if_locked(request, throttle_keys)
-    return render(
+    return _login_page(
         request,
-        'meters/login.html',
         {
             'form': form,
             'next': request.POST.get('next') or request.GET.get('next', ''),
-            'captcha': (new_captcha() if scan_guard.under_attack()
+            'captcha': (new_challenge() if scan_guard.under_attack()
                         or request.method == 'POST' and _captcha_needed(throttle_keys) else None),
         },
     )
@@ -231,7 +243,7 @@ def csrf_failure(request, reason=''):
         return default_csrf_failure(request, reason)
     if request.user.is_authenticated:
         return redirect(_safe_next_url(request))
-    return render(request, 'meters/login.html', {
+    return _login_page(request, {
         'form': AuthenticationForm(request),
         'next': request.POST.get('next', ''),
         'throttle_error': 'หน้าเข้าสู่ระบบนี้หมดอายุแล้ว กรุณากรอกรหัสผ่านอีกครั้ง (ถ้าขึ้นซ้ำ ให้ตรวจว่าเบราว์เซอร์อนุญาตคุกกี้)',

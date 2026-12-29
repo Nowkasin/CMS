@@ -75,7 +75,7 @@ def fetch_contracts_for_download(meter_type_cd, billing_year_be, billing_month):
                 rd.Reading_after AS New_read_after,
                 -- CT / ค่าสูญเสีย สำหรับคอลัมน์ตรวจยอดในไฟล์ค่าไฟ (billing.ct_loss_columns) ค่ารอบนั้นก่อน ค่าทะเบียนรอง
                 rd.Ct_multiplier AS Rd_ct_multiplier, rd.Loss_pct AS Rd_loss_pct, rd.Document_type AS Rd_doc_type,
-                m.Ct_flag, m.Ct_primary, m.Loss_pct,
+                m.Ct_flag, m.Ct_primary, m.Ct_secondary, m.Ct_multiplier, m.Loss_pct,
                 -- ราคาต่อหน่วย สำหรับสูตรในชีทคำนวณ (download_workbook._write_calc_sheet)
                 rd.Unit_price AS Rd_unit_price, m.Unit_price,
                 -- เลขอ่านจากตารางงวดเดิม (fallback เมื่อไม่มีแถวในตารางใหม่)

@@ -144,11 +144,11 @@ def meter_form(request, meter_id=None):
             )
             # มิเตอร์กายภาพไม่มี CT (ผู้ใช้สั่ง 2026-12-14) -- ไม่สนค่า CT ที่ส่งมา
             physical = bool(loss) and loss[0] == 'PHY'
-            # CT/ราคาต่อหน่วย -- มิเตอร์น้ำได้ Ct_flag = 0 เสมอ อัตราต้องมาจาก master (parse_ct_settings บังคับ)
+            # CT/ราคาต่อหน่วย -- มิเตอร์น้ำไม่มี CT เสมอ ค่า CT ต้องมาจาก master (parse_ct_settings บังคับ)
+            ct_raw = ['', '', ''] if physical else [
+                request.POST.get(name) for name in ('ct_primary', 'ct_secondary', 'ct_multiplier')]
             billing = services.parse_ct_settings(
-                meter_type_cd,
-                '0' if physical else request.POST.get('ct_flag'), request.POST.get('ct_primary'),
-                request.POST.get('unit_price'), errors,
+                meter_type_cd, *ct_raw, request.POST.get('unit_price'), errors,
                 allowed=ct_primary_options((meter or {}).get('Ct_primary') if (meter or {}).get('Ct_flag') else None),
             )
             # ย้ายมิเตอร์ไปเป็นของอีกหน่วยงานไม่ได้ (แล้วจะแก้คืนเองไม่ได้)
@@ -163,7 +163,7 @@ def meter_form(request, meter_id=None):
         # กันเลขมิเตอร์เดิมหายโดยไม่ตั้งใจ (บั๊กเดียวกับหน้าแก้ไขมิเตอร์ใน dashboard)
         #
         # sp_Contract_Meter_Save มี auto-gen เลขให้จริง แต่อยู่ใน "สาขา INSERT" และทำเฉพาะ
-        # มิเตอร์น้ำที่ไม่ส่งเลขมา (ได้ W001, W002, ...) ส่วน "สาขา UPDATE" ซึ่งใช้เมื่อมี
+        # มิเตอร์น้ำที่ไม่ส่งเลขมา (ได้ W001, W002, ... มิเตอร์ไฟ sp_meter_save สร้าง E001 ให้ก่อนเรียก) ส่วน "สาขา UPDATE" ซึ่งใช้เมื่อมี
         # meter_id ทำ SET Meter_no = @Meter_no ตรงๆ ไม่มี gen ใดๆ -- ส่งค่าว่างมาคือลบเลขทิ้ง
         # และกู้ไม่ได้ (Contract_meter_ms ไม่ได้เปิด temporal/CDC)
         #
@@ -214,15 +214,14 @@ def meter_form(request, meter_id=None):
 
     # ค่า CT/ราคาที่จะแสดงในฟอร์ม: POST ที่ไม่ผ่าน -> คงค่าที่ผู้ใช้กรอก, ไม่งั้นอ่านจากมิเตอร์
     if request.method == 'POST' and not billing_locked:
-        ct_flag = request.POST.get('ct_flag') == '1'
-        try:
-            ct_primary = int((request.POST.get('ct_primary') or '').replace(',', '').strip())
-        except ValueError:
-            ct_primary = None
+        ct = {name: request.POST.get(f'ct_{name}', '').strip() for name in ('primary', 'secondary', 'multiplier')}
         unit_price_input = request.POST.get('unit_price', '').strip()
     else:
-        ct_flag = bool((meter or {}).get('Ct_flag'))
-        ct_primary = (meter or {}).get('Ct_primary') if ct_flag else None
+        info = services.meter_billing_info(meter)
+        primary, _, secondary = ((info or {}).get('ct_ratio') or '').partition('/')
+        multiplier = info['multiplier'] if info else 1
+        ct = {'primary': primary, 'secondary': secondary,
+              'multiplier': f'{multiplier.normalize():f}' if primary or multiplier != 1 else ''}
         price = (meter or {}).get('Unit_price')
         unit_price_input = f'{price:.2f}' if price is not None else ''
     # หน่วยงาน/ค่าสูญเสียที่จะแสดง: POST ที่ไม่ผ่าน -> ค่าที่ผู้ใช้กรอก, ไม่งั้นอ่านจากมิเตอร์
@@ -240,12 +239,6 @@ def meter_form(request, meter_id=None):
         'loss_input': loss_input,
     }
 
-    ct = {
-        'ct_flag': ct_flag,
-        'ct_primary': ct_primary,
-        'multiplier': (ct_primary / services.CT_SECONDARY) if ct_flag and ct_primary else None,
-    }
-
     context = {
         'subarea_groups': services.fetch_subarea_options(selected_subarea_id or None),
         'selected_subarea_id': selected_subarea_id,
@@ -259,9 +252,9 @@ def meter_form(request, meter_id=None):
         'max_meter_no_len': services.MAX_METER_NO_LEN,
         'max_meter_remark_len': services.MAX_METER_REMARK_LEN,
         'ct': ct,
-        # ตัวเลือกจาก master อัตรา CT + อัตราเดิมของมิเตอร์ (ถ้าถูกปิดใช้งานแล้ว) -- ไม่มีช่องพิมพ์เอง
-        'ct_primary_options': ct_primary_options(
-            (meter or {}).get('Ct_primary') if (meter or {}).get('Ct_flag') else None),
+        # ตัวเลือกจาก master อัตรา CT + ค่าเดิมของมิเตอร์ (ถ้าถูกปิดใช้งานแล้ว) -- เทียบเป็นข้อความกับ ct.primary
+        'ct_primary_options': [str(p) for p in ct_primary_options(
+            (meter or {}).get('Ct_primary') if (meter or {}).get('Ct_flag') else None)],
         'ct_secondary': services.CT_SECONDARY,
         'unit_price_input': unit_price_input,
         'loss': loss,

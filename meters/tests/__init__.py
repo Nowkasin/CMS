@@ -8,7 +8,12 @@ test runner สร้างให้ ไม่แตะ db.sqlite3
 
 from unittest import mock
 
+from django.conf import settings
+
 from meters.services import activity_log
+
+# เครื่องที่ตั้งคีย์จริงไว้ใน .env ต้องไม่ยิงไป Cloudflare ระหว่างรัน test
+settings.TURNSTILE_SITE_KEY = settings.TURNSTILE_SECRET_KEY = ''
 
 # สองตัวนี้ทำงานเบื้องหลังทุกครั้งที่ล็อกอิน/ผู้ดูแลเปิดหน้าใดก็ได้ -- ปิดไว้ทั้งชุด ไม่ให้ test ไหนต่อฐานข้อมูลจริง
 # (test_security_alerts.py เรียกตัวจริงผ่าน REAL_*)

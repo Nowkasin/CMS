@@ -107,6 +107,7 @@ FLOWS = [
       ('excel_import.find_registered_meter', 'ดูว่ามิเตอร์ลงทะเบียนแล้วหรือยัง พร้อมค่าที่ใช้คิดเงิน'),
       ('excel_import.flag_billed_readings', 'ดูว่าเลขอ่านรอบนี้ตั้งหนี้ SAP แล้วหรือยัง'),
       ('meter_import.find_existing_meter', 'หามิเตอร์เดิมในพื้นที่ เพื่อไม่สร้างซ้ำ'),
+      ('meter_import.next_electric_meter_no', 'หาเลขถัดไป (E001...) ให้มิเตอร์ไฟใหม่ที่ไม่มีเลข'),
       ('meter_import.sp_meter_save', 'เพิ่มหรือแก้ทะเบียนมิเตอร์'),
       ('meter_import.commit_staged_rows', 'ตั้งหน่วยงานเจ้าของให้มิเตอร์ใหม่'),
       ('meter_import.sp_bind_to_contract', 'ผูกมิเตอร์กับสัญญา'),

@@ -105,7 +105,7 @@ class ImportOwnerTests(NoDbTestCase):
             meter_import.commit_staged_rows([staged_row(1, owner_unit='SUS')], 'tester',
                                             billing_month=11, billing_year_be=2569)
         updates = [p for sql, p in cursor.executed if 'SET Owner_unit' in sql]
-        self.assertEqual(updates, [('SUS', Decimal('2.00'), 555)])
+        self.assertEqual(updates, [('SUS', Decimal('0.00'), 555)])
 
 
 class ImportDocTypeTests(NoDbTestCase):

@@ -214,7 +214,7 @@ def _write_calc_sheet(ws, water_rows, electric_rows, water_title, electric_title
                     notes.append(f'ค่าสูญเสีย {loss.normalize():f}%')
                 if multiplier != 1:
                     used = f'ROUND(({used})*{multiplier},2)'
-                    notes.append(f'CT {ratio}')
+                    notes.append(f'CT ×{multiplier.normalize():f}' + (f' ({ratio})' if '/' in ratio else ''))
             price = effective_unit_price(
                 type_cd, r['Rd_unit_price'] if r.get('Rd_unit_price') is not None else r.get('Unit_price'))
             ws[f'{units}{n}'] = (f'=IF(COUNT({before}{n}:{after}{n})<2,"",'

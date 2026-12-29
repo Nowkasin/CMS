@@ -1,20 +1,44 @@
 """
-CAPTCHA หน้าล็อกอิน -- สร้างภาพเองด้วย standard library ไม่ส่งข้อมูลผู้ใช้ออกไปบริการภายนอก
+CAPTCHA หน้าล็อกอิน -- ใช้ Cloudflare Turnstile เมื่อตั้งคีย์ใน .env แล้ว (ผู้ใช้สั่ง 2026-12-29)
+ยังไม่ตั้งคีย์ หรือเซิร์ฟเวอร์ติดต่อ Cloudflare ไม่ได้ ใช้ภาพที่สร้างเองแทน ไม่งั้นคนที่ใส่รหัสผิด 3 ครั้งจะเข้าไม่ได้
 
-shortcut: กันได้แค่โปรแกรมเดารหัสทั่วไป โปรแกรมอ่านภาพที่ฝึกมาเจาะจงยังผ่านได้ และคนที่มองไม่เห็นภาพไม่มีทางเลือกอื่น
-(ผู้ใช้สั่งเอาโจทย์ข้อความออก 2026-12-29) ถ้าต้องแก้สองข้อนี้ให้ใช้บริการภายนอก ด่านหลักยังเป็นการพักล็อกอินใน views/auth.py
+shortcut: ภาพที่สร้างเองกันได้แค่โปรแกรมเดารหัสทั่วไป และคนที่มองไม่เห็นภาพไม่มีทางเลือกอื่น
+ด่านหลักยังเป็นการพักล็อกอินใน views/auth.py
+
+ตัวช่วยจับโปรแกรมอัตโนมัติ (ผู้ใช้สั่ง 2026-12-29) ไม่ส่งข้อมูลออกภายนอก:
+- ช่องล่อกับเวลากรอกฟอร์ม (looks_automated) น่าสงสัยแล้วให้ยืนยันตั้งแต่ครั้งแรก ไม่บล็อก เพราะจับคนจริงผิดได้
+- โจทย์คำนวณคู่กับภาพ (_work_done, static/meters/js/captcha_work.js) ให้สคริปต์ที่ไม่ได้รัน JavaScript ไม่ผ่าน และยิงจำนวนมากช้าลง
 """
 import base64
+import hashlib
+import http.client
+import json
+import logging
 import math
 import re
 import secrets
 import struct
 import threading
+import time
 import zlib
+from urllib.error import HTTPError
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
 
+from django.conf import settings
+from django.core import signing
 from django.core.cache import cache
 
+logger = logging.getLogger(__name__)
+
 CAPTCHA_SECONDS = 10 * 60
+TURNSTILE_VERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify'
+TURNSTILE_DOWN_SECONDS = 5 * 60   # ติดต่อไม่ได้แล้วใช้ภาพแทนนานเท่านี้ ไม่ให้ทุกคนต้องรอ timeout
+_DOWN_KEY = 'cms-turnstile-down'
+WORK_BITS = 18           # เฉลี่ย 260,000 ครั้ง: คอมไม่ถึง 1 วินาที มือถือไม่กี่วินาที ระหว่างที่ผู้ใช้อ่านภาพ (ห้ามเกิน 32)
+TRAP_FIELD = 'contact_note'   # ช่องล่อใน login.html
+MIN_FORM_SECONDS = 1
+_stamp = signing.Signer(salt='cms-login-form')
 _random = secrets.SystemRandom()
 _lock = threading.Lock()
 
@@ -86,6 +110,78 @@ def _png(code):
             + chunk(b'IEND', b''))
 
 
+def _turnstile_on():
+    return bool(settings.TURNSTILE_SITE_KEY and settings.TURNSTILE_SECRET_KEY) and not cache.get(_DOWN_KEY)
+
+
+def _check_turnstile(token):
+    """ถาม Cloudflare ว่า token ผ่านจริงไหม -- ไม่ส่งชื่อผู้ใช้หรือ IP ไป คืน None เมื่อ Cloudflare หรือคีย์ของเราใช้ไม่ได้"""
+    # กรองก่อนส่ง: ห้ามให้ token เพี้ยนทำให้ระบบคิดว่า Cloudflare ล่ม แล้วสลับไปใช้ภาพที่อ่านง่ายกว่า
+    if not re.fullmatch(r'[\w.-]{1,2048}', token or '', re.ASCII):
+        return False
+    request = Request(TURNSTILE_VERIFY_URL, headers={'User-Agent': 'CMS'},
+                      data=urlencode({'secret': settings.TURNSTILE_SECRET_KEY, 'response': token}).encode())
+    try:
+        try:
+            with urlopen(request, timeout=5) as response:
+                result = json.load(response)
+        except HTTPError as error:   # token/คีย์ผิดอาจได้ 4xx พร้อม JSON บอกสาเหตุ
+            result = json.load(error)
+        codes = result.get('error-codes') or []
+        if result.get('success') is True:
+            return True
+        if not {'missing-input-secret', 'invalid-input-secret', 'internal-error'} & set(codes):
+            return False
+        logger.error('Turnstile ใช้ไม่ได้ สลับไปใช้ภาพ CAPTCHA codes=%s', codes)
+    except (OSError, http.client.HTTPException, ValueError, AttributeError) as error:
+        logger.error('ติดต่อ Turnstile ไม่ได้ สลับไปใช้ภาพ CAPTCHA error=%s', type(error).__name__)
+    cache.set(_DOWN_KEY, 1, TURNSTILE_DOWN_SECONDS)
+    return None
+
+
+def new_challenge():
+    """โจทย์สำหรับ login.html: {'turnstile': site key} หรือ {'id', 'image'}"""
+    return {'turnstile': settings.TURNSTILE_SITE_KEY} if _turnstile_on() else new_captcha()
+
+
+def check_challenge(post):
+    """คืน (ผ่านไหม, ผู้ใช้ตอบมาหรือยัง) -- ภาพที่ออกให้ไปแล้วยังตอบได้ เพราะรหัสอ้างอิงมีเฉพาะที่ระบบออกเอง"""
+    if post.get('captcha_id'):
+        # ตรวจคำตอบเสมอ (ไม่ลัดเมื่อโจทย์คำนวณผิด) เพื่อให้ภาพนี้ใช้ซ้ำไม่ได้
+        correct = check_captcha(post['captcha_id'], post.get('captcha'))
+        return correct and _work_done(post['captcha_id'], post.get('captcha_work')), bool(post.get('captcha'))
+    token = post.get('cf-turnstile-response')
+    if not token or not _turnstile_on():
+        return False, False
+    passed = _check_turnstile(token)
+    return bool(passed), passed is not None
+
+
+def form_stamp():
+    """เวลาที่ออกฟอร์มล็อกอิน เซ็นกำกับไว้ ผู้ส่งแก้เองไม่ได้"""
+    return _stamp.sign(f'{time.time():.1f}')
+
+
+def looks_automated(post):
+    """
+    กรอกช่องที่คนมองไม่เห็น, ส่งเร็วกว่าคน หรือไม่ได้เปิดหน้าล็อกอินมาก่อน
+    shortcut: ไม่กำหนดอายุ เพราะคนเปิดหน้าล็อกอินค้างข้ามคืนได้ บอตจึงใช้ค่าเดิมซ้ำได้ ถ้าพบจริงค่อยจำกัด
+    """
+    if post.get(TRAP_FIELD):
+        return True
+    try:
+        return time.time() - float(_stamp.unsign(post.get('form_stamp') or '')) < MIN_FORM_SECONDS
+    except (signing.BadSignature, ValueError):
+        return True
+
+
+def _work_done(token, answer):
+    if not re.fullmatch(r'\d{1,12}', answer or '', re.ASCII):
+        return False
+    digest = hashlib.sha256(f'{token}:{answer}'.encode()).digest()
+    return int.from_bytes(digest[:4]) >> (32 - WORK_BITS) == 0
+
+
 def new_captcha():
     """คำตอบเก็บฝั่งเซิร์ฟเวอร์ หน้าเว็บได้แค่รหัสอ้างอิงกับภาพ"""
     code = [_random.choice(list(_DIGITS)) for _ in range(2)] + [_random.choice(list(_LETTERS)) for _ in range(3)]
@@ -95,6 +191,7 @@ def new_captcha():
     cache.set(f'cms-captcha:{token}', code.lower(), CAPTCHA_SECONDS)
     return {
         'id': token,
+        'work_bits': WORK_BITS,
         'image': 'data:image/png;base64,' + base64.b64encode(_png(code)).decode(),
     }
 

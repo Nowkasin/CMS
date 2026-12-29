@@ -9,6 +9,7 @@ from django.contrib.auth.signals import (
 from django.dispatch import receiver
 
 from .maintenance import LOCALHOST_IPS
+from .scan_guard import client_text, network_label
 from .services import activity_log as activity
 
 logger = logging.getLogger(__name__)
@@ -44,7 +45,7 @@ def _check_login_place(request, username):
         activity.log_activity_safe(
             activity.ACTION_LOGIN_UNUSUAL, username, ref_text=username,
             detail=(f'บัญชีนี้ไม่เคยเข้าจากเครือข่ายนี้ใน {activity.LOGIN_HISTORY_DAYS} วัน · ครั้งก่อนจาก {last_ip}'
-                    f' · ควรถามเจ้าของบัญชี ถ้าไม่ใช่ให้เปลี่ยนรหัสผ่าน Buasri · IP {ip}'))
+                    f' · ควรถามเจ้าของบัญชี ถ้าไม่ใช่ให้เปลี่ยนรหัสผ่าน Buasri · {network_label(ip)} · IP {ip}'))
 
 
 @receiver(user_logged_in)
@@ -52,7 +53,7 @@ def _on_login(sender, request, user, **kwargs):
     _check_login_place(request, user.get_username())   # ต้องก่อนบันทึกครั้งนี้
     activity.log_activity_safe(
         activity.ACTION_LOGIN, user.get_username(), ref_text=user.get_username(),
-        detail=f'เข้าสู่ระบบ · IP {_ip(request)}',
+        detail=f'เข้าสู่ระบบ · {client_text(request)}',
     )
 
 
@@ -71,7 +72,7 @@ def _on_login_failed(sender, credentials, request=None, **kwargs):
     name = (credentials or {}).get('username') or '(ไม่ระบุ)'
     activity.log_activity_safe(
         activity.ACTION_LOGIN_FAILED, str(name)[:50], ref_text=str(name),
-        detail=f'เข้าสู่ระบบไม่สำเร็จ · IP {_ip(request)}',
+        detail=f'เข้าสู่ระบบไม่สำเร็จ · {client_text(request)}',
     )
 
 

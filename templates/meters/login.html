@@ -79,6 +79,12 @@
         <form method="post" action="{% url 'login' %}" class="space-y-5" id="loginForm">
           {% csrf_token %}
           <input type="hidden" name="next" value="{{ next }}">
+          <input type="hidden" name="form_stamp" value="{{ form_stamp }}">
+          {# ช่องล่อโปรแกรมอัตโนมัติ (captcha.TRAP_FIELD) คนมองไม่เห็นและกด Tab ไม่ถึง #}
+          <div aria-hidden="true" style="position:absolute;left:-9999px;margin:0">
+            <label for="id_contact_note">เว้นว่างไว้</label>
+            <input id="id_contact_note" name="contact_note" type="text" tabindex="-1" autocomplete="off">
+          </div>
           <div>
             <label for="id_username" class="mb-2 block text-sm font-semibold text-slate-700">Buasri ID</label>
             <input id="id_username" name="username" type="text" value="{{ form.username.value|default:'' }}"
@@ -107,10 +113,18 @@
               </button>
             </div>
           </div>
-          {% if captcha %}
+          {% if captcha.turnstile %}
+          <div>
+            <p class="mb-2 text-sm font-semibold text-slate-700">ยืนยันว่าไม่ใช่โปรแกรมอัตโนมัติ</p>
+            <div class="cf-turnstile" data-sitekey="{{ captcha.turnstile }}" data-theme="light" data-size="flexible" data-language="th"></div>
+            <p id="turnstileHint" class="mt-2 text-xs text-slate-500" role="status">ถ้าช่องยืนยันไม่ขึ้น ให้ตรวจอินเทอร์เน็ต หรือรอ 15 นาทีแล้วเข้าสู่ระบบใหม่</p>
+          </div>
+          {% elif captcha %}
           <div>
             <label for="id_captcha" class="mb-2 block text-sm font-semibold text-slate-700">รหัสยืนยัน</label>
             <input type="hidden" name="captcha_id" value="{{ captcha.id }}">
+            <input type="hidden" name="captcha_work" data-bits="{{ captcha.work_bits }}">
+            <noscript><p class="mb-2 text-sm text-red-700">กรุณาเปิดใช้ JavaScript ในเบราว์เซอร์ก่อนเข้าสู่ระบบ</p></noscript>
             <img src="{{ captcha.image }}" width="165" height="60" alt="ภาพรหัสยืนยัน"
                  class="mb-2 rounded-xl border border-slate-300">
             <input id="id_captcha" name="captcha" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="10" required
@@ -139,12 +153,26 @@
   </footer>
 
   <script nonce="{{ csp_nonce }}">
+    // แบบ flexible กว้างอย่างน้อย 300px ล้นฟอร์มบนจอแคบ -- ต้องตั้งก่อนโหลด api.js ด้านล่าง
+    (function () {
+      var box = document.querySelector('.cf-turnstile');
+      if (box && box.offsetWidth < 300) box.dataset.size = 'compact';
+    })();
     // กันกดซ้ำระหว่างรอ LDAP: ครั้งแรกผ่านแล้ว token เปลี่ยน ครั้งที่สองจะโดน 403
     (function () {
       var form = document.getElementById('loginForm');
       var submit = form.querySelector('button[type="submit"]');
       form.addEventListener('submit', function (e) {
         if (submit.disabled) { e.preventDefault(); return; }
+        // Turnstile ยังตรวจไม่เสร็จ: ส่งไปก็ไม่ผ่านและต้องพิมพ์รหัสผ่านใหม่
+        var token = form.querySelector('[name="cf-turnstile-response"]');
+        if (token && !token.value) {
+          e.preventDefault();
+          var hint = document.getElementById('turnstileHint');
+          hint.textContent = 'กรุณายืนยันในช่องด้านบนให้เสร็จก่อน แล้วกดเข้าสู่ระบบอีกครั้ง';
+          hint.className = 'mt-2 text-sm text-red-700';
+          return;
+        }
         submit.disabled = true;
         submit.textContent = 'กำลังเข้าสู่ระบบ…';
       });
@@ -173,6 +201,8 @@
       });
     })();
   </script>
+  {% if captcha.turnstile %}<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" nonce="{{ csp_nonce }}" async defer></script>
+  {% elif captcha %}<script src="{% static 'meters/js/captcha_work.js' %}" defer></script>{% endif %}
   <script src="{% static 'meters/js/loader_mascot.js' %}" defer></script>
   <script src="{% static 'meters/js/festival.js' %}" defer></script>
   <script src="{% static 'meters/js/announce_timer.js' %}" defer></script>

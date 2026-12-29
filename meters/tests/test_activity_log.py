@@ -85,7 +85,7 @@ class LikelyUserTests(NoDbTestCase):
         return conn.cursor.return_value
 
     def test_nearest_login_from_the_same_ip_comes_first(self):
-        same, other = 'เข้าสู่ระบบ · IP 10.0.0.1', 'เข้าสู่ระบบ · IP 10.0.0.11'
+        same, other = '10.0.0.1', '10.0.0.11'
         rows = [self.row(), self.row(detail='เข้าสู่ระบบไม่สำเร็จ · IP 10.0.0.11')]
         self.run_for(rows, [
             (same, 'far', self.AT - datetime.timedelta(days=9)),

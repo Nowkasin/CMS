@@ -172,7 +172,7 @@ class DownloadCtLossColumnTests(NoDbTestCase):
             meter_row(_seq=2, Ct_flag=True, Ct_primary=800, Loss_pct=Decimal('2.00')),
             meter_row(_seq=3, Ct_flag=False, Ct_primary=None, Loss_pct=None),
         )
-        self.assertEqual(self.values(ws, 2), ['800/5', Decimal('160.00'), Decimal('2.00')])
+        self.assertEqual(self.values(ws, 2), ['ไม่ระบุอัตรา', Decimal('160.00'), Decimal('2.00')])
         self.assertEqual(self.values(ws, 3), ['800/5', Decimal('160.00'), Decimal('2.00')])
         self.assertEqual(self.values(ws, 4), ['ไม่มี CT', Decimal('1.00'), Decimal('0.00')])
 
@@ -288,7 +288,7 @@ class DownloadCalcSheetTests(NoDbTestCase):
                                        Unit_price=Decimal('5.50'))])
         self.assertIn('ROUND((E4-D4+ROUND((E4-D4)*2.00/100,2))*160.00,2)', ws['H4'].value)
         self.assertIn('*5.50', ws['J4'].value)
-        self.assertEqual(ws['M4'].value, 'ค่าสูญเสีย 2%, CT 800/5')
+        self.assertEqual(ws['M4'].value, 'ค่าสูญเสีย 2%, CT ×160 (800/5)')
 
     def test_meter_registered_twice_stays_on_one_shop_row(self):
         ws = self.sheet([meter_row(_slot=1)], [
