@@ -516,7 +516,7 @@ def fetch_readings_for_meters(meter_ids, billing_year_be, billing_month, contrac
     จากตาราง dbo.Contract_meter_reading_tr พร้อม Contract_id/Contract_code ของสัญญาที่ผูกมิเตอร์นั้น
 
     คืนค่าเป็น dict {meter_id (int): {'Reading_before', 'Reading_after', 'Contract_id', 'Contract_code',
-    'Units_used', 'Amount', 'Contract_fi_doc'}}
+    'Units_used', 'Amount', 'Contract_fi_doc', 'Reading_id'}}
 
     ทำไมย้ายมาใช้ตารางนี้แทน Contract_Installment_tr_dt (เวอร์ชันเดิม):
       - ตารางนี้ผูกมิเตอร์ด้วย Meter_id (int) ตรงกับ Contract_meter_ms.Meter_id ได้เลย
@@ -544,7 +544,7 @@ def fetch_readings_for_meters(meter_ids, billing_year_be, billing_month, contrac
         contract_params = [int(contract_id)] if contract_id else []
         cursor.execute(
             f"""
-            SELECT r.Meter_id, r.Reading_before, r.Reading_after, r.Units_used, r.Amount, r.Contract_fi_doc,
+            SELECT r.Reading_id, r.Meter_id, r.Reading_before, r.Reading_after, r.Units_used, r.Amount, r.Contract_fi_doc,
                    COALESCE(r.Contract_id, ct.Contract_id)     AS Contract_id,
                    COALESCE(r.Contract_code, ct.Contract_code) AS Contract_code
             FROM dbo.Contract_meter_reading_tr r
@@ -577,6 +577,7 @@ def fetch_readings_for_meters(meter_ids, billing_year_be, billing_month, contrac
                 'Units_used': r['Units_used'],
                 'Amount': r['Amount'],
                 'Contract_fi_doc': r['Contract_fi_doc'],
+                'Reading_id': r['Reading_id'],
             }
         return result
     finally:

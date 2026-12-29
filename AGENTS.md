@@ -57,7 +57,7 @@
 - ตัวช่วยที่หลาย View ใช้ร่วมกัน (วันที่ไทย/พ.ศ., แปลงค่าจากฟอร์ม) อยู่ที่ `meters/utils.py` ห้าม import ฟังก์ชันที่ขึ้นต้นด้วย `_` ข้ามไฟล์ View
 - `meters/models.py` ตั้งใจว่าง ระบบไม่ใช้ ORM กับตารางธุรกิจ
 - หน้า "คำสั่ง SQL ของระบบ" (`/admin/sql/` เฉพาะผู้ดูแลหน่วยงาน `CMS_ANNOUNCE_DEPT_CODES` ไม่ต้องมีคู่มือหรือทัวร์ ผู้ใช้สั่ง 2026-12-25) อ่าน SQL จากโค้ดใน `meters/services/` เอง เมื่อเพิ่มหรือลบฟังก์ชันที่มี SQL ต้องแก้ `FLOWS` ใน `meters/services/sql_catalog.py` (มี Test ตรวจ) และให้ SQL อยู่ในฟังก์ชันระดับโมดูล ส่วนงานนอกเว็บ (F22 → SAP, K2) อยู่ใน `EXTERNAL_FLOWS` ซึ่งต้องแก้เองเมื่อ SP เปลี่ยน ห้ามเปิดให้ดูโค้ด SP ที่ไม่อยู่ในรายการ เพราะฐานเดียวกันมี SP ของระบบอื่นที่จัดการรหัสผ่าน
-- Activity log มี 3 ช่องทางเท่านั้น: `meters/log_middleware.py` (ทุกการกระทำผ่านหน้าเว็บ — เมนูใหม่ให้ลงทะเบียนที่ `REGISTRY`), ในทรานแซกชันเดียวกับงาน (นำเข้า Excel และ SP ยกเลิกสัญญา) และ `meters/signals.py` (เข้า/ออกระบบ) View ส่ง id ที่เพิ่งบันทึกให้ middleware ผ่าน `request.activity_result` ไม่ต้องเรียก log เอง
+- Activity log มีช่องทางเท่านี้: `meters/log_middleware.py` (ทุกการกระทำผ่านหน้าเว็บ — เมนูใหม่ให้ลงทะเบียนที่ `REGISTRY`), ในทรานแซกชันเดียวกับงาน (นำเข้า Excel, SP ยกเลิกสัญญา และปลดล็อกเลขอ่านที่ตั้งหนี้แล้ว) และ `meters/signals.py` (เข้า/ออกระบบ, CAPTCHA ผิด, พักล็อกอิน, ล็อกอินจากเครือข่ายใหม่) กับ `meters/scan_guard.py` ที่บันทึกการบล็อกเครื่องมือสแกน การยิงรัว และการโจมตีจากหลายเครื่อง เหตุการณ์ที่ต้องเตือนผู้ดูแลอยู่ใน `SECURITY_ALERT_ACTIONS` View ส่ง id ที่เพิ่งบันทึกให้ middleware ผ่าน `request.activity_result` ไม่ต้องเรียก log เอง
 - สิทธิ์เมนูถูกเก็บใน Session ด้วย `store_access_in_session()` ใน `meters/permissions.py` และถูกดึงใหม่จาก K2 ทุก `CMS_ACCESS_REFRESH_SECONDS`
 - การกระทำที่เปลี่ยนข้อมูล (รวมถึงล้าง Session อย่าง `restart`) ต้องเป็น POST พร้อม CSRF ห้ามใช้ลิงก์ GET
 
@@ -84,7 +84,7 @@
 - บัญชีที่ล็อกอินสำเร็จแต่ไม่ได้รับสิทธิ์เมนูใดเลยให้ใช้ `templates/meters/no_permission.html` แยกจากหน้า 404
 - ปิดปรับปรุงระบบใช้หน้า `templates/meters/503.html` (แสดงจาก `meters/maintenance.py`) เป็นหน้า Standalone ห้าม extends `base.html` หรือใช้ session/user/`{% url %}` เพราะต้องแสดงได้ขณะฐานข้อมูลใช้งานไม่ได้ เปิด/ปิดด้วย `manage.py maintenance on|off` ผู้ดูแลดูหน้าเว็บจริงระหว่างปรับปรุงได้ผ่านลิงก์ผ่าน/localhost และหน้าภายในต้องแสดงแถบเตือน `partials/maintenance_banner.html` (รวมอยู่ใน `base.html` แล้ว) ประกาศล่วงหน้าใช้ `manage.py maintenance announce "เริ่ม" "สิ้นสุด" [--message]` (ไฟล์ `var/maintenance_announce.json` แสดงแถบ `partials/maintenance_announce.html` ใน `base.html` และหน้าล็อกอิน 3 วันก่อนเริ่ม) หรือหน้าเว็บ `/admin/announce/` ซึ่งเปิดได้เฉพาะผู้ดูแลระบบที่อยู่หน่วยงาน `CMS_ANNOUNCE_DEPT_CODES` (ค่าเริ่มต้น 5029 ฝ่ายบริหารข้อมูลทรัพยากร อ่านจาก `CUR_DEPT_CD` ตอนล็อกอิน เก็บใน session `cms_dept_code`) ถึงเวลาเริ่มของประกาศ ระบบปิดปรับปรุงให้อัตโนมัติจนถึงเวลาสิ้นสุด (`scheduled_closure` ใน `meters/maintenance.py` ใช้ลิงก์ผ่านจากรหัสในไฟล์ประกาศ) ยกเลิกประกาศ = เปิดระบบทันที
 - Stepper ใช้ `templates/meters/stepper.html` และต้องแสดงครบโดยไม่มี Scrollbar
-- คู่มือการใช้งานอยู่ที่ `/help/` (`meters/views/help.py` + `templates/meters/help.html`) เนื้อหาแสดงตามสิทธิ์เมนู ภาพสาธิตเป็น CSS animation ใน `partials/help_demo.html` เมื่อเพิ่มหรือเปลี่ยน Flow ของเมนูใด ให้แก้ขั้นตอนใน `HELP_SECTIONS` ด้วย
+- คู่มือการใช้งานอยู่ที่ `/help/` (`meters/views/help.py` + `templates/meters/help.html`) เนื้อหาแสดงตามสิทธิ์เมนู ภาพสาธิตเป็น CSS animation ใน `partials/help_demo.html` เมื่อเพิ่มหรือเปลี่ยน Flow ของเมนูใด ให้แก้ขั้นตอนใน `HELP_SECTIONS` ด้วย และเมื่อเปลี่ยนสิ่งที่เมนูทำได้ให้แก้ `CAPABILITIES` (หัวข้อ "บัญชีของคุณทำอะไรได้บ้าง")
 - ทัวร์พาคลิกอยู่ที่ `static/meters/js/tour.js` อ้าง element ด้วย `data-tour="..."` ใน Template และ ID เดิมของหน้า ห้ามลบหรือเปลี่ยนชื่อ `data-tour` โดยไม่แก้ `tour.js` (มี Test `test_help.py` ตรวจว่าทุก `data-tour` ที่ทัวร์อ้างมีอยู่จริง)
 - ออกแบบ Responsive เสมอ บนจอเล็ก Form และปุ่มต้องเรียงลงมาโดยไม่ล้นหน้าจอ
 - อย่าเปลี่ยนข้อความทางธุรกิจหรือความหมายของสถานะเพื่อความสวยงามเพียงอย่างเดียว
@@ -103,7 +103,7 @@
 
 ### สีป้ายผู้ดูแลระบบ
 
-- `tyrian-600` `#66023C` และ `tyrian-500` `#8F1457` (ม่วงไทเรียน) ใช้กับป้าย "ผู้ดูแลระบบ" เท่านั้น ตัวอักษรขาว มงกุฎทอง ไม่มีขอบ
+- `tyrian-600` `#66023C` และ `tyrian-500` `#8F1457` (ม่วงไทเรียน) ใช้กับป้าย "ผู้ดูแลระบบ" เท่านั้น ตัวอักษรขาว มงกุฎทอง ไม่มีขอบ ผิวเงาใช้ `bg-tyrian-gloss shadow-tyrian-gloss`
 
 ### สีพื้นผิวและข้อความ
 

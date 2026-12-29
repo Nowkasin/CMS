@@ -47,6 +47,8 @@ MIDDLEWARE = [
     'meters.maintenance.MaintenanceModeMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',  # จำเป็นสำหรับ request.session
     'django.contrib.auth.middleware.AuthenticationMiddleware',
+    # บล็อก IP ที่ยิงแบบเครื่องมือสแกน -- ต้องรู้ก่อนว่าล็อกอินอยู่ไหม แต่ต้องมาก่อนการพาไปหน้าล็อกอิน
+    'meters.scan_guard.ScanGuardMiddleware',
     # ทุกหน้าต้องล็อกอิน ยกเว้น view ที่ติด @login_not_required
     'django.contrib.auth.middleware.LoginRequiredMiddleware',
     # ตรวจสิทธิ์เมนูจาก Session ซ้ำฝั่ง Server ป้องกันการพิมพ์ URL เข้าโดยตรง
@@ -71,6 +73,7 @@ TEMPLATES = [
                 'meters.context_processors.cms_ui',
                 'meters.context_processors.cms_environment',
                 'meters.context_processors.cms_announcement',
+                'meters.context_processors.cms_security_alerts',
             ],
         },
     },

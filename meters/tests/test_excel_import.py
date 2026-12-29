@@ -9,7 +9,7 @@ from openpyxl import Workbook
 
 from meters.services import excel_import
 
-from .helpers import NoDbTestCase
+from .helpers import NoDbTestCase, fake_connection
 
 HEADERS = [
     'ปีที่สร้างสัญญา', 'เลขที่สัญญา', 'รหัสสัญญา', 'Area_id', 'SubArea_id',
@@ -169,6 +169,26 @@ class ReadingBelowPreviousTests(NoDbTestCase):
         parsed, fetch = self.run_check(rows, {})
         self.assertEqual([r['status'] for r in rows], ['ok', 'duplicate', 'duplicate'])
         self.assertEqual(fetch.call_args.args[0], [3])
+
+
+class BilledReadingTests(NoDbTestCase):
+    """เลขอ่านที่ตั้งหนี้ SAP แล้วห้ามแก้ด้วย Excel (ผู้ใช้สั่ง 2026-12-28)"""
+
+    def test_only_changed_billed_rows_become_errors(self):
+        rows = [{'status': 'duplicate', 'existing_meter_id': m, 'db_contract_id': 9, 'message': '',
+                 'reading_before': 10, 'reading_after': 20} for m in (1, 2, 3, 4, 5)]
+        saved = [(1, 9, 'D1', 10, 19),       # ตั้งหนี้แล้ว เลขต่าง
+                 (2, 9, 'D2', 10, 20),       # ตั้งหนี้แล้ว เลขเท่าเดิม
+                 (3, 9, None, 10, 19),       # ยังไม่ตั้งหนี้
+                 (4, None, 'D4', 10, 19),    # แถวเก่าไม่มีสัญญา ตั้งหนี้แล้ว
+                 (5, 8, 'D5', 10, 19)]       # ของสัญญาอื่น
+        conn, _ = fake_connection(lambda sql, params: saved)
+        parsed = {'rows': rows, 'summary': {'duplicate': 5, 'error': 0}}
+        with mock.patch.object(excel_import, 'get_db_connection', return_value=conn):
+            excel_import.flag_billed_readings(parsed, 2569, 11)
+        self.assertEqual([r['status'] for r in rows], ['error', 'duplicate', 'duplicate', 'error', 'duplicate'])
+        self.assertIn('ตั้งหนี้ SAP แล้ว (เอกสาร D1)', rows[0]['message'])
+        self.assertEqual(parsed['summary'], {'duplicate': 3, 'error': 2})
 
 
 class PeriodWarningTests(NoDbTestCase):

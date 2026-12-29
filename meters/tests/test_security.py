@@ -90,6 +90,7 @@ class LoginThrottleTests(NoDbTestCase):
     def attempt(self, name):
         return self.client.post('/login/', {'username': name, 'password': 'x'}, headers={'host': 'localhost'})
 
+    @mock.patch('meters.views.auth.check_captcha', new=lambda *args: True)
     def test_fullwidth_spelling_does_not_get_new_attempts(self):
         for _ in range(5):
             self.assertEqual(self.attempt('somchai').status_code, 200)

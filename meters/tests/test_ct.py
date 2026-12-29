@@ -694,6 +694,21 @@ class TenantChangeSamePeriodTests(NoDbTestCase):
         resp, *_ = self.call(self.post('9'), save_error=services.ReadingOverlapError('เลขทับกัน'))
         self.assertIn('เลขทับกัน', resp.content.decode())
 
+    def test_billed_reading_is_locked_on_page_and_message_shown(self):
+        billed = {2: {'Reading_before': 100, 'Reading_after': 105, 'Contract_id': 9, 'Contract_code': 'NEW/2569',
+                      'Units_used': Decimal('5'), 'Amount': Decimal('25'), 'Contract_fi_doc': 'D1'}}
+        with mock.patch.object(dashboard_view, '_reading_inputs', wraps=dashboard_view._reading_inputs) as inputs:
+            resp, *_ = self.call(self.post('9'), save_error=services.ReadingBilledError('ตั้งหนี้แล้วห้ามแก้'))
+        self.assertIn('ตั้งหนี้แล้วห้ามแก้', resp.content.decode())
+        args = inputs.call_args.args
+        # เด้งกลับจาก POST ต้องเห็นเลขที่ตั้งหนี้จริง ไม่ใช่เลขที่พยายามแก้
+        self.assertEqual(dashboard_view._reading_inputs('electric', args[1], billed, {}, args[4]),
+                         {'before': 100, 'after': 105, 'prefilled': False, 'locked': True})
+        with mock.patch.object(dashboard_view, '_reading_inputs', return_value={
+                'before': 100, 'after': 105, 'prefilled': False, 'locked': True}):
+            body = self.call(make_request('get', '/dashboard/edit/S1/?year=2569&month=11'))[0].content.decode()
+        self.assertEqual(body.count('readonly title="ตั้งหนี้ SAP แล้ว แก้ไม่ได้"'), 4)
+
     def test_overlap_blocks_commit(self):
         def handler(sql, params):
             if 'b.Reading_before < a.Reading_after' in sql:

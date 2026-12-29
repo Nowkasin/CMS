@@ -26,6 +26,13 @@ module.exports = {
         // ม่วงไทเรียน (สีย้อมจากหอยทะเล หายากที่สุดในโลกโบราณ) -- ใช้กับป้ายผู้ดูแลระบบเท่านั้น
         tyrian: { 500: '#8F1457', 600: '#66023C' },
       },
+      // ผิวเคลือบเงาของป้ายผู้ดูแลระบบ: แสงสะท้อนครึ่งบนทับม่วงไทเรียน + ขอบในสว่างบน/เข้มล่าง
+      backgroundImage: {
+        'tyrian-gloss': 'linear-gradient(to bottom, rgb(255 255 255 / .21), rgb(255 255 255 / .06) 48%, transparent 52%), linear-gradient(to right, #66023C, #8F1457, #66023C)',
+      },
+      boxShadow: {
+        'tyrian-gloss': 'inset 0 1px 0 rgb(255 255 255 / .22), inset 0 -2px 3px rgb(0 0 0 / .35), 0 1px 4px rgb(102 2 60 / .5)',
+      },
       fontFamily: {
         sans: ['Prompt', 'sans-serif'],
       },

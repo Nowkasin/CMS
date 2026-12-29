@@ -38,8 +38,11 @@
       <p class="mt-2 rounded-lg bg-gray-50 px-3 py-2 text-sm text-gray-700" data-saved-amount>
         บันทึกแล้วรอบนี้: <span class="font-semibold tabular-nums">{{ reading.Units_used|floatformat:"2g" }}</span> หน่วย ·
         ระบบคิด <span class="font-semibold tabular-nums text-gray-900">{{ reading.Amount|floatformat:"2g" }}</span> บาท
-        {% if reading.Contract_fi_doc %}<span class="text-xs text-brand-700">· ตั้งหนี้ SAP แล้ว ({{ reading.Contract_fi_doc }}) แก้ยอดไม่ได้</span>{% else %}<span class="text-xs text-gray-500">· ยังไม่ตั้งหนี้</span>{% endif %}
+        {% if reading.Contract_fi_doc %}<span class="text-xs text-brand-700">· ตั้งหนี้ SAP แล้ว ({{ reading.Contract_fi_doc }}) แก้เลขอ่านไม่ได้</span>{% else %}<span class="text-xs text-gray-500">· ยังไม่ตั้งหนี้</span>{% endif %}
       </p>
+      {% endif %}
+      {% if reading.Contract_fi_doc and reading.Reading_id and cms_is_admin and not cms_view_as %}
+      <a href="{% url 'reading_unlock' reading.Reading_id %}" class="mt-2 inline-flex items-center rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-red-600 hover:bg-red-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500">ปลดล็อกเพื่อแก้ไข</a>
       {% endif %}
       {% if reading.Contract_code %}
       <p class="mt-1 text-xs text-gray-500">เลขอ่านรอบนี้บันทึกใต้สัญญา {{ reading.Contract_code }} (Contract_id #{{ reading.Contract_id }})</p>

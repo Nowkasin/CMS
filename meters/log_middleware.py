@@ -14,6 +14,7 @@
   2) ในทรานแซกชันเดียวกับงาน -- ต้องล้มพร้อมงานหลัก จึงเขียนบน cursor/SP เดียวกัน:
        นำเข้าไฟล์ Excel (services/meter_import.commit_staged_rows)
        ยกเลิกสัญญา บันทึก/ลบ/ปิดการตั้งหนี้มิเตอร์ (เขียนใน SP ฝั่งฐานข้อมูล)
+       ปลดล็อกเลขอ่านที่ตั้งหนี้แล้ว (services/reading_unlock.py)
   3) meters/signals.py      -- เข้า/ออกระบบ และล็อกอินไม่สำเร็จ
 
 view ส่งผลลัพธ์ให้ middleware ได้ทาง request.activity_result (dict) เช่น id ที่เพิ่งสร้าง
@@ -50,6 +51,7 @@ EXCLUDE = frozenset({
     'upload_demo',   # โหมดสาธิตการนำเข้า -- แค่ใส่ข้อมูลตัวอย่างใน session ไม่ใช่การกระทำจริง
     'termination_detail', 'termination_toggle', 'termination_toggle_all',
     'termination_delete', 'termination_close_meters',
+    'reading_unlock',
 })
 
 

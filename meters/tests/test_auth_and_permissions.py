@@ -35,10 +35,10 @@ class LoginThrottleTests(NoDbTestCase):
         # signals เขียน login_failed ลง SQL Server -- ห้ามแตะ DB จริงใน test
         p1 = mock.patch('meters.signals.activity.log_activity_safe')
         p2 = mock.patch('django.contrib.auth.backends.ModelBackend.authenticate', return_value=None)
-        p1.start()
-        p2.start()
-        self.addCleanup(p1.stop)
-        self.addCleanup(p2.stop)
+        p3 = mock.patch('meters.views.auth.check_captcha', return_value=True)   # ตอบถูกเสมอ -- ดู test_captcha.py
+        for patcher in (p1, p2, p3):
+            patcher.start()
+            self.addCleanup(patcher.stop)
 
     def post_login(self, username='bob', ip='10.0.0.1'):
         req = self.rf.post('/login/', {'username': username, 'password': 'x'},

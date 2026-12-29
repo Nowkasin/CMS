@@ -62,6 +62,19 @@ def sp_bind_to_contract(cursor, contract_id, location_id, area_id, subarea_id, m
                           f"@Meter_id_list='{meter_id}'"))
 
 
+class ReadingBilledError(Exception):
+    """พยายามแก้เลขอ่านของรอบที่ตั้งหนี้ใน SAP แล้ว -- str(exc) เป็นข้อความสำหรับผู้ใช้"""
+
+
+def billed_change_message(fi_doc, saved, new):
+    """ข้อความเมื่อเลขที่ส่งมา (ก่อน, หลัง) ต่างจากเลขที่ตั้งหนี้แล้ว -- None = เลขเท่าเดิม"""
+    if tuple(saved) == tuple(new):
+        return None
+    old_text, new_text = (' → '.join('-' if v is None else f'{int(v):,}' for v in pair) for pair in (saved, new))
+    return (f'เลขอ่านรอบนี้ตั้งหนี้ SAP แล้ว (เอกสาร {fi_doc}) แก้ไม่ได้: ในระบบ {old_text} แต่ส่งมา {new_text} '
+            f'ถ้าเลขที่ตั้งหนี้ผิดจริง ให้ติดต่อฝ่ายบัญชีและผู้ดูแลระบบ')
+
+
 def sp_meter_reading_save(cursor, meter_id, billing_year_be, billing_month, reading_before,
                           reading_after, user_id, contract_id=None, contract_code=None):
     """
@@ -74,6 +87,9 @@ def sp_meter_reading_save(cursor, meter_id, billing_year_be, billing_month, read
     sp_bind_to_contract จึงอยู่ใน transaction เดียวกันและ commit/rollback พร้อมกัน
 
     ปีส่งเป็น พ.ศ. ตรงๆ (คอลัมน์ Billing_year_be เก็บ พ.ศ.) -- ดูรายละเอียดใน save_meter_reading
+
+    แถวที่ตั้งหนี้ SAP แล้วห้ามแก้ (ผู้ใช้สั่ง 2026-12-28): เลขต่างจากเดิม = ReadingBilledError
+    เลขเท่าเดิม = คืน Reading_id โดยไม่เขียน เพื่อให้บันทึกมิเตอร์อีกตัวหรืออัปโหลดไฟล์เดิมซ้ำได้
     """
     if reading_before is not None and not isinstance(reading_before, int):
         raise ValueError(f"reading_before ต้องเป็น int หรือ None เท่านั้น ได้รับ: {reading_before!r}")
@@ -82,6 +98,25 @@ def sp_meter_reading_save(cursor, meter_id, billing_year_be, billing_month, read
 
     contract_id = int(contract_id) if contract_id else None
     contract_code = (str(contract_code).strip() or None) if contract_code else None
+
+    # เลือกแถวแบบเดียวกับใน SP (สัญญาตรงก่อน แล้วจึงแถวเก่าที่ไม่มีสัญญา) เพราะ SP ไม่ตรวจการตั้งหนี้เอง
+    # UPDLOCK กันงาน F22 ตั้งหนี้แถวนี้คั่นระหว่างตรวจกับเขียน
+    cursor.execute(
+        """
+        SELECT TOP 1 Reading_id, Contract_fi_doc, Reading_before, Reading_after
+        FROM dbo.Contract_meter_reading_tr WITH (UPDLOCK)
+        WHERE Meter_id = ? AND Billing_year_be = ? AND Billing_month = ?
+          AND (Contract_id = COALESCE(CAST(? AS INT), Contract_id) OR Contract_id IS NULL)
+        ORDER BY CASE WHEN Contract_id IS NULL THEN 1 ELSE 0 END
+        """,
+        int(meter_id), billing_year_be, billing_month, contract_id,
+    )
+    saved = cursor.fetchone()
+    if saved and saved[1]:
+        message = billed_change_message(saved[1], (saved[2], saved[3]), (reading_before, reading_after))
+        if message:
+            raise ReadingBilledError(message)
+        return int(saved[0])
 
     cursor.execute(
         """
@@ -321,6 +356,8 @@ def commit_staged_rows(rows, user_id, source_filename=None, billing_period=None,
                     logs.append((cls, f"EXEC sp_Contract_Meter_Reading_Save  @Meter_id={meter_id}, "
                                       f"{billing_month}/{billing_year_be}, ก่อน={rb}, หลัง={ra}  "
                                       f"-> Reading_id={reading_id}"))
+            except ReadingBilledError as exc:
+                raise ReadingBilledError(f"ยังไม่ได้บันทึก -- แถวที่ {r.get('idx')} (พื้นที่ {r.get('subarea_id')}) {exc}") from exc
             except Exception as exc:
                 raise ImportRowError(r.get('idx'), r.get('subarea_id'), r.get('type_label')) from exc
 

@@ -107,6 +107,16 @@
               </button>
             </div>
           </div>
+          {% if captcha %}
+          <div>
+            <label for="id_captcha" class="mb-2 block text-sm font-semibold text-slate-700">รหัสยืนยัน</label>
+            <input type="hidden" name="captcha_id" value="{{ captcha.id }}">
+            <img src="{{ captcha.image }}" width="165" height="60" alt="ภาพรหัสยืนยัน"
+                 class="mb-2 rounded-xl border border-slate-300">
+            <input id="id_captcha" name="captcha" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="10" required
+                   class="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-[#087f78] focus:ring-4 focus:ring-[#087f78]/10">
+          </div>
+          {% endif %}
           <button type="submit"
                   class="w-full rounded-xl bg-[#087f78] px-4 py-3.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#066a65] focus:outline-none focus:ring-4 focus:ring-[#087f78]/20 disabled:cursor-wait disabled:opacity-70">
             เข้าสู่ระบบ

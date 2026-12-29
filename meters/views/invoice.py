@@ -221,7 +221,7 @@ def build_invoice_rows(lines):
           subtotal = "รวมค่าไฟฟ้า" ยอดรวมของประเภทนั้น
         ยอดของ child/subtotal ไม่ถูกนับซ้ำในยอดรวมใบ (ยอดรวมใบคิดจากบรรทัดใน service)
       - หน่วยที่ใช้ไป = Units_used ที่บันทึกไว้ (รวม CT/สูญเสียแล้ว) ถ้าไม่มี ใช้ผลต่างเลขหลัง − ก่อน
-        เมื่อมี CT หรือสูญเสีย แสดงหมายเหตุใต้เลขมิเตอร์ว่าหน่วยมาจากอะไร
+        ใต้เลขมิเตอร์แสดงหมายเหตุจากทะเบียนมิเตอร์ และที่มาของหน่วยเมื่อมี CT หรือสูญเสีย
       - งวด K2 ค่าน้ำ/ค่าไฟที่หาเลขมิเตอร์ไม่ได้ ยังเป็นบรรทัดเดียวตามเดิม (ผู้ใช้ 2026-12-01 ไม่ให้เดา)
     คืน list ของ dict: kind = line | group | child | subtotal, no = ลำดับ (None ยกเว้น line/group)
     """
@@ -268,7 +268,9 @@ def build_invoice_rows(lines):
             units = units_of(member)
             child['units_label'] = _fmt_units(units) if units is not None else ''
             multiplier, loss_pct = member.get('Ct_multiplier'), member.get('Loss_pct')
-            parts = []
+            # หมายเหตุมิเตอร์บอกผู้เช่าว่ามิเตอร์วัดอะไร เช่น "เครื่องซักผ้า หอ 3"
+            remark = ' '.join((member.get('Meter_remark') or '').split())
+            parts = [remark] if remark else []
             if loss_pct is not None and Decimal(loss_pct) != 0:
                 parts.append(f'สูญเสีย {_fmt_units(loss_pct)}%')
             if multiplier is not None and Decimal(multiplier) != 1:

@@ -4,14 +4,41 @@
 
 เปิดได้ทุกคนที่มีสิทธิ์อย่างน้อยหนึ่งเมนู (ดู HOME_URL_NAMES ใน permissions.py)
 แต่แสดงเฉพาะหัวข้อของเมนูที่บัญชีนั้นได้รับสิทธิ์ -- ไม่สอนงานที่ผู้ใช้กดเข้าไปทำไม่ได้
-เนื้อหาเป็นข้อความคงที่ในไฟล์นี้ ไม่อ่านฐานข้อมูล
+เนื้อหาเป็นข้อความคงที่ในไฟล์นี้ อ่านฐานข้อมูลเฉพาะตารางเทียบสิทธิ์ทุกกลุ่มของผู้ดูแลระบบ
 """
+import logging
+
+from django.conf import settings
 from django.shortcuts import render
 from django.urls import reverse
-from ..permissions import can_announce, has_menu_permission, is_cms_admin
+from ..permissions import VIEW_AS_KEY, can_announce, has_menu_permission, is_cms_admin
+from ..services.access import fetch_cms_groups
+
+logger = logging.getLogger(__name__)
 
 ADMIN_ONLY = '__admin__'   # หัวข้อของหน้าผู้ดูแลระบบ (ไม่ใช่เมนูสิทธิ์ K2)
 CAN_ANNOUNCE = '__announce__'   # เฉพาะผู้ดูแลที่ตั้งประกาศปิดปรับปรุงได้
+
+# "บัญชีของคุณทำอะไรได้บ้าง": (สิทธิ์, สิ่งที่ทำได้, url_name, จำกัดเฉพาะมิเตอร์ของหน่วยงานตัวเองไหม)
+# เพิ่มหรือเปลี่ยนสิ่งที่เมนูทำได้ ต้องแก้ที่นี่ด้วย (test_help.py ตรวจว่ามีครบทุกเมนู)
+CAPABILITIES = [
+    ('excel_upload', 'นำเข้าเลขอ่านและมิเตอร์ใหม่จาก Excel', 'step1', True),
+    ('dashboard_view', 'กรอกและแก้เลขอ่านรายเดือนบนหน้าเว็บ (รอบที่ตั้งหนี้แล้วแก้ไม่ได้)', 'dashboard', True),
+    ('excel_download', 'ดาวน์โหลด Excel ค่าน้ำ-ค่าไฟ', 'download_form', True),
+    ('meter_management', 'เพิ่ม แก้ไข และเปิด/ปิดมิเตอร์ (เลขมิเตอร์ พื้นที่ ราคา CT ค่าสูญเสีย หมายเหตุ)', 'meter_list', True),
+    ('phase_management', 'เพิ่ม แก้ไข และเปิด/ปิดระบบไฟฟ้า', 'phase_list', False),
+    ('ct_management', 'เพิ่ม แก้ไข และเปิด/ปิดอัตรา CT', 'ct_master', False),
+    ('dishwash_fee', 'กรอก แก้ และลบค่าล้างจานที่ยังไม่ตั้งหนี้', 'dishwash', False),
+    ('invoice_print', 'ค้นหาและพิมพ์ใบแจ้งหนี้ (แก้ยอดไม่ได้)', 'invoice_search', False),
+    ('contract_termination', 'บันทึกและลบข้อมูลยกเลิกสัญญา เลือกงวด และปิดมิเตอร์ของสัญญา', 'termination_search', False),
+    ('space_profile_view', 'กรอกข้อมูลพื้นที่และร้านค้า และปิดรอบ', 'space_profile_preview', False),
+    ('space_dashboard_view', 'ดูภาพรวมพื้นที่เช่า', 'space_dashboard', False),
+    ('activity_log_view', 'ดูประวัติการใช้งานเฉพาะเมนูที่มีสิทธิ์ (ผู้ดูแลระบบเห็นทุกเรื่อง)', 'activity_log', False),
+    ('system_settings', 'ตั้งค่าระบบ และเปิด/ปิดรอบข้อมูลพื้นที่', 'system_settings', False),
+    (ADMIN_ONLY, 'ปลดล็อกเลขอ่านที่ตั้งหนี้ SAP แล้ว (จากหน้าแก้ไขมิเตอร์)', 'dashboard', False),
+    (ADMIN_ONLY, 'ให้หรือถอนสิทธิ์เมนูของกลุ่ม', 'group_permissions', False),
+    (CAN_ANNOUNCE, 'ตั้งประกาศปิดปรับปรุงระบบ', 'maintenance_announce', False),
+]
 
 # (key, permission, ชื่อหัวข้อ, ทำอะไร, url_name ของหน้าจริง, ชื่อภาพสาธิตใน help.html, ขั้นตอน)
 HELP_SECTIONS = [
@@ -66,6 +93,7 @@ HELP_SECTIONS = [
             'เปลี่ยนผู้เช่ากลางเดือน: ใส่มิเตอร์เดียวกัน 2 แถว คนละรหัสสัญญา คนเก่าจบที่เลขวันออก คนใหม่เริ่มที่เลขวันเข้า ถ้าช่วงเลขทับกันระบบจะไม่บันทึกทั้งไฟล์',
             'หน้าผลลัพธ์ดาวน์โหลดสรุปเป็น CSV ได้ ประวัติดูย้อนหลังได้ที่เมนูประวัติการใช้งาน',
             'เลขหลังต้องไม่น้อยกว่าเลขก่อน และไม่น้อยกว่าเลขหลังของรอบก่อนที่บันทึกไว้ในระบบ ไม่เช่นนั้นแถวจะอยู่แท็บ <b>มีปัญหา</b> ถ้ามีหลายเดือน ให้นำเข้าเดือนเก่าที่สุดก่อน',
+            'มิเตอร์ที่รอบนั้นตั้งหนี้ SAP แล้ว ถ้าเลขในไฟล์ไม่ตรงกับในระบบ แถวจะอยู่แท็บ <b>มีปัญหา</b> ให้แก้เลขในไฟล์กลับเป็นเลขเดิม หรือลบแถวนั้นออก (เลขเท่าเดิมอัปโหลดซ้ำได้)',
             'ถ้าขั้นที่ 2 ขึ้นกรอบเหลือง "ไฟล์นี้อาจไม่ใช่ของรอบบิล..." แปลว่าน่าจะเลือกเดือนผิด กดสร้างรายการใหม่แล้วเลือกใหม่ก่อนยืนยัน',
             'ยังไม่มีไฟล์? กด <b>ลองด้วยข้อมูลตัวอย่าง</b> ท้ายหน้าอัปโหลด ทัวร์พาเดินครบ 4 ขั้นด้วยข้อมูลสมมุติ ไม่บันทึกอะไรลงระบบ',
         ],
@@ -85,6 +113,8 @@ HELP_SECTIONS = [
             'ยอดรวมน้ำ-ไฟแสดงที่แถบด้านล่าง ถ้าต้องแก้เลขเครื่องวัดหรือระบบไฟฟ้า กดเปิด <b>ข้อมูลเครื่อง</b> ในแผงมิเตอร์นั้น',
             'กด <b>บันทึก</b> ตรวจค่าที่สรุปให้ แล้วยืนยัน ถ้ามีคำเตือนหน่วยผิดปกติ ต้องติ๊ก <b>ตรวจแล้ว</b> แล้วบันทึกอีกครั้ง',
             'บันทึกแล้วใต้ช่องเลขอ่านจะขึ้น <b>บันทึกแล้วรอบนี้</b> พร้อมหน่วยและยอดที่เก็บไว้ มิเตอร์ใหม่ได้หน่วยงานของผู้บันทึก',
+            'รอบที่ขึ้น <b>ตั้งหนี้ SAP แล้ว</b> ช่องเลขอ่านถูกล็อก แก้ไม่ได้ทั้งหน้านี้และจาก Excel ถ้าเลขผิดจริงให้ติดต่อฝ่ายบัญชีและผู้ดูแลระบบ',
+            'ผู้ดูแลระบบ: เมื่อบัญชียกเลิกเอกสารใน SAP แล้ว กด <b>ปลดล็อกเพื่อแก้ไข</b> ใต้ยอดของมิเตอร์นั้น ตรวจรายการ ใส่เหตุผล แล้วยืนยัน ระบบปลดทุกมิเตอร์ในเอกสารเดียวกัน จากนั้นแก้เลข บันทึก แล้วส่ง F22 ใหม่',
         ],
     ),
     (
@@ -169,7 +199,7 @@ HELP_SECTIONS = [
             '(กด <b>ล้างที่เลือก</b> เพื่อเริ่มใหม่ พิมพ์ได้ครั้งละไม่เกิน 100 ใบ)',
             'ในใบแจ้งหนี้ ค่าน้ำ/ค่าไฟแยกเป็นหัวข้อ แล้วแสดงทีละมิเตอร์ (เลขก่อน/หลัง และหน่วยที่ใช้ไป) '
             'ปิดด้วยบรรทัดรวมของประเภทนั้น เลขมิเตอร์มีรหัสกำกับ W1, W2 (น้ำ) / E1, E2 (ไฟ) '
-            'มิเตอร์ที่มี CT หรือค่าสูญเสียแสดงไว้ใต้เลขมิเตอร์',
+            'ใต้เลขมิเตอร์แสดงหมายเหตุของมิเตอร์ (เช่น เครื่องซักผ้า หอ 3 กรอกที่เมนูจัดการมิเตอร์) และ CT หรือค่าสูญเสียถ้ามี',
             'ไม่ต้องการแสดงรายมิเตอร์ เอาติ๊ก <b>แสดงรายละเอียดมิเตอร์</b> ออกก่อนพิมพ์ ใบจะเหลือหัวข้อและบรรทัดรวม',
             'หน้าใบแจ้งหนี้ขนาด A4 ขึ้นมา กด <b>พิมพ์ / บันทึก PDF</b> แล้วเลือกเครื่องพิมพ์ หรือ "บันทึกเป็น PDF"',
         ],
@@ -190,7 +220,8 @@ HELP_SECTIONS = [
         'ดูว่าใครทำอะไรเมื่อไหร่ในเมนูที่คุณมีสิทธิ์ (ผู้ดูแลระบบเห็นทุกเหตุการณ์ รวมการเข้าระบบ)',
         'activity_log', '',
         [
-            'เมนู <b>ประวัติการใช้งาน</b> → เลือกประเภทเหตุการณ์จากแท็บด้านบน',
+            'เมนู <b>ประวัติการใช้งาน</b> แสดงทุกเหตุการณ์รวมกัน พิมพ์ชื่อเหตุการณ์ในช่องค้นหาเพื่อดูเฉพาะเรื่อง เช่น นำเข้า หรือ มิเตอร์',
+            'ผู้ดูแลระบบ: เมื่อมีการสแกน เดารหัสผ่าน หรือล็อกอินจากเครือข่ายใหม่ จะมี <b>แถบเตือนสีแดง</b> ด้านบนทุกหน้า และหายเมื่อเปิดหน้านี้',
             'กรองผู้ทำรายการ หรือใช้ช่วงลัด วันนี้ / 7 วัน / 30 วัน / เดือนนี้',
             'กดลิงก์ในคอลัมน์ดำเนินการเพื่อไปยังมิเตอร์หรือสัญญานั้น (แสดงเฉพาะหน้าที่คุณมีสิทธิ์เปิด)',
         ],
@@ -201,7 +232,7 @@ HELP_SECTIONS = [
         'ให้หรือถอนสิทธิ์เมนู CMS ของกลุ่มใน K2 โดยไม่ต้องเข้า K2',
         'group_permissions', '',
         [
-            'กดชื่อของคุณบนแถบบน (มีป้ายทอง <b>ผู้ดูแลระบบ</b>) → <b>สิทธิ์เมนูตามกลุ่ม</b>',
+            'กดชื่อของคุณบนแถบบน (มีป้าย <b>ผู้ดูแลระบบ</b>) → <b>สิทธิ์เมนูตามกลุ่ม</b>',
             'ติ๊กช่องเมนู × กลุ่ม เพื่อให้สิทธิ์ เอาติ๊กออกเพื่อถอนสิทธิ์ ช่องที่แก้มีกรอบสีส้ม จุดแดง ! คือเมนูที่กลุ่มยังไม่มีสิทธิ์กลุ่มเมนูแม่ (แดชบอร์ด)',
             'ต้องการให้สิทธิ์กลุ่มใหม่ เลือกจาก <b>เพิ่มกลุ่มจาก K2</b> แล้วกด <b>+ เพิ่มคอลัมน์</b>',
             'กด <b>บันทึก</b> ตรวจรายการที่สรุปให้ แล้วยืนยัน ผู้ใช้เห็นผลภายใน 10 นาที ถอนสิทธิ์คือปิดใช้งาน ไม่ลบข้อมูล',
@@ -262,19 +293,57 @@ FAQ = [
 ]
 
 
+def _group_matrix(session):
+    """
+    ตารางเทียบสิทธิ์ทุกกลุ่ม -- เฉพาะผู้ดูแลระบบที่ไม่ได้จำลองกลุ่มอื่นอยู่ คนอื่นได้ None
+    อ่าน K2 ไม่ได้ = {'error': True} หน้าคู่มือส่วนอื่นยังใช้ได้
+    """
+    if not is_cms_admin(session) or session.get(VIEW_AS_KEY):
+        return None
+    try:
+        groups = fetch_cms_groups()
+    except Exception:
+        logger.exception('help group matrix failed')
+        return {'error': True}
+    admin_ids = set(settings.CMS_ADMIN_GROUP_IDS)
+
+    def allowed(group, perm):
+        # ตั้งค่าระบบและหน้าผู้ดูแลต้องเป็นกลุ่มผู้ดูแลจริง มีสิทธิ์เมนูอย่างเดียวเปิดไม่ได้
+        if perm in (ADMIN_ONLY, 'system_settings') and str(group['id']).upper() not in admin_ids:
+            return False
+        return perm == ADMIN_ONLY or has_menu_permission(group['permissions'], perm)
+
+    return {
+        'groups': [g['name'] for g in groups],
+        'rows': [(label, [allowed(g, perm) for g in groups])
+                 for perm, label, _url, _scoped in CAPABILITIES if perm != CAN_ANNOUNCE],
+    }
+
+
 def help_page(request):
     permissions = request.session.get('cms_permissions', {})
     special = {ADMIN_ONLY: is_cms_admin, CAN_ANNOUNCE: can_announce}
+
+    def can_open(perm):
+        if perm in special:
+            return special[perm](request.session)
+        if perm == 'system_settings' and not is_cms_admin(request.session):
+            return False
+        return has_menu_permission(permissions, perm)
+
     sections = [
         {
             'key': key, 'title': title, 'summary': summary,
             'url': reverse(url_name), 'demo': demo, 'steps': steps,
         }
         for key, perm, title, summary, url_name, demo, steps in HELP_SECTIONS
-        if (special[perm](request.session) if perm in special else has_menu_permission(permissions, perm))
+        if can_open(perm)
     ]
     return render(request, 'meters/help.html', {
         'sections': sections,
+        'capabilities': [{'label': label, 'url': reverse(url_name), 'scoped': scoped}
+                         for perm, label, url_name, scoped in CAPABILITIES if can_open(perm)],
+        'group_matrix': _group_matrix(request.session),
         'has_upload': bool(permissions.get('excel_upload')),
         'legend': STATUS_LEGEND,
         'faq': FAQ,

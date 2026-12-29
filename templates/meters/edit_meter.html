@@ -29,6 +29,10 @@
   </div>
   {% endif %}
 
+  {% if request.GET.unlocked and not water_reading.Contract_fi_doc and not electric_reading.Contract_fi_doc %}
+  <div class="mt-4 rounded-lg border border-brand-100 bg-brand-50 px-4 py-3 text-sm text-brand-700" role="status">ปลดล็อกแล้ว แก้เลขอ่านแล้วกดบันทึกให้เสร็จก่อนส่ง F22 รอบใหม่ เพราะรายการนี้กลับไปรอตั้งหนี้แล้ว</div>
+  {% endif %}
+
   {# ---------- สัญญาที่ผูกกับพื้นที่นี้ (อ่านอย่างเดียว) ---------- #}
   <dl data-tour="contract-info" class="mt-5 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-gray-200 bg-gray-200 shadow-sm lg:grid-cols-[1.1fr_1.6fr_1fr_1.3fr]">
     <div class="bg-white px-4 py-3">
@@ -78,7 +82,7 @@
         <p class="mt-0.5 flex items-baseline gap-2 text-sm text-gray-600">
           <span class="h-2 w-2 shrink-0 rounded-full {% if period_saved %}bg-brand-500{% else %}bg-amber-500{% endif %}" aria-hidden="true"></span>
           {% if period_saved %}
-            รอบนี้บันทึกเลขอ่านไว้แล้ว แก้แล้วกดบันทึกจะเขียนทับของเดิม
+            รอบนี้บันทึกเลขอ่านไว้แล้ว แก้แล้วกดบันทึกจะเขียนทับของเดิม{% if water_reading.Contract_fi_doc or electric_reading.Contract_fi_doc %} ยกเว้นมิเตอร์ที่ตั้งหนี้ SAP แล้ว แก้เลขไม่ได้{% endif %}
           {% elif prev_period_label %}
             {# รอบที่ดึงเลขก่อนมาบอกไว้ใต้ช่องเลขก่อนของแต่ละแผงแล้ว ไม่ต้องซ้ำตรงนี้ #}
             รอบนี้ยังไม่มีเลขอ่าน กรอกเลขหลังด้านล่างได้เลย

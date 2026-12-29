@@ -180,6 +180,12 @@ class PeriodWarningViewTests(NoDbTestCase):
             req, resp, _ = self.upload(return_value=[])
         self.assertEqual(resp.status_code, 302)
 
+    def test_step1_billed_check_runs_and_failure_does_not_block(self):
+        with mock.patch.object(services, 'flag_billed_readings', side_effect=RuntimeError('db')) as flag:
+            _, resp, _ = self.upload(return_value=[])
+        self.assertEqual(flag.call_args.args[1:], (2569, 11))
+        self.assertEqual(resp.status_code, 302)
+
     def test_step2_shows_warning_and_step3_names_period(self):
         req = make_request('get', '/review/')
         req.session['staged'] = {'filename': 'f.xlsx', 'billing_period': 'พฤศจิกายน 2569', 'rows': [],

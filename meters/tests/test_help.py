@@ -2,16 +2,17 @@ import importlib
 import os
 import re
 import time
+from unittest import mock
 
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.contrib.sessions.backends.signed_cookies import SessionStore
 from django.http import HttpResponse
-from django.test import RequestFactory
+from django.test import RequestFactory, override_settings
 from django.urls import resolve
 
 from meters import permission_middleware
-from meters.permissions import ACCESS_CHECKED_AT_KEY
+from meters.permissions import ACCESS_CHECKED_AT_KEY, PERMISSION_LABELS
 
 from .helpers import NoDbTestCase
 
@@ -152,7 +153,8 @@ class AdminHelpSectionTests(NoDbTestCase):
         from meters.tests.test_ct import make_request
         from meters.views import help as help_view
         admin_id = '9B148353-6383-40D7-B3B8-F04FC8C5A4C5'
-        with override_settings(CMS_ADMIN_GROUP_IDS=[admin_id]):
+        with override_settings(CMS_ADMIN_GROUP_IDS=[admin_id]), \
+                mock.patch.object(help_view, 'fetch_cms_groups', return_value=[]):
             req = make_request('get', '/help/')
             req.session['cms_permissions'] = {'invoice_print': True}
             req.session['cms_groups'] = [{'id': 'X', 'name': 'staff'}]
@@ -165,6 +167,58 @@ class AdminHelpSectionTests(NoDbTestCase):
             with override_settings(CMS_ANNOUNCE_DEPT_CODES=['5029']):
                 req.session['cms_dept_code'] = '5029'
                 self.assertIn('id="announce"', help_view.help_page(req).content.decode())
+
+
+class MyAccessTests(NoDbTestCase):
+    ADMIN_ID = '9B148353-6383-40D7-B3B8-F04FC8C5A4C5'
+
+    def page(self, permissions, groups, fetch, **session):
+        req = make_request('/help/', permissions)
+        req.session['cms_groups'] = groups
+        for key, value in session.items():
+            req.session[key] = value
+        with override_settings(CMS_ADMIN_GROUP_IDS=[self.ADMIN_ID]), \
+                mock.patch.object(help_view, 'fetch_cms_groups', fetch):
+            body = help_view.help_page(req).content.decode()
+        return body.split('id="my-access"', 1)[1].split('id="legend"', 1)[0]
+
+    def test_every_menu_is_listed(self):
+        self.assertEqual({c[0] for c in help_view.CAPABILITIES} - {help_view.ADMIN_ONLY, help_view.CAN_ANNOUNCE},
+                         set(PERMISSION_LABELS) - {'dashboard_group'})
+
+    def test_user_sees_only_own_access(self):
+        fetch = mock.Mock()
+        # dashboard_view ไม่มีเมนูแม่ และ system_settings ไม่ใช่ผู้ดูแล = เปิดจริงไม่ได้ ต้องไม่บอกว่าทำได้
+        body = self.page({'excel_upload': True, 'dashboard_view': True, 'system_settings': True},
+                         [{'id': 'X', 'name': 'ค่าสาธารณูปโภค'}], fetch)
+        self.assertIn('กลุ่มของคุณ: ค่าสาธารณูปโภค', body)
+        self.assertIn('นำเข้าเลขอ่าน', body)
+        for text in ('แก้เลขอ่านรายเดือน', 'ยกเลิกสัญญา', 'ตั้งค่าระบบ', 'เทียบสิทธิ์ทุกกลุ่ม'):
+            self.assertNotIn(text, body)
+        fetch.assert_not_called()
+
+    def test_admin_matrix(self):
+        admin = [{'id': self.ADMIN_ID, 'name': 'Admin'}]
+        fetch = mock.Mock(return_value=[
+            {'id': 'X', 'name': 'กลุ่มทดสอบ', 'permissions': {'dashboard_view': True, 'system_settings': True}},
+            {'id': self.ADMIN_ID, 'name': 'Admin', 'permissions': {'system_settings': True}}])
+        self.assertIn('กลุ่มทดสอบ', self.page({'invoice_print': True}, admin, fetch))
+        req = make_request('/help/', {})
+        req.session['cms_groups'] = admin
+        with override_settings(CMS_ADMIN_GROUP_IDS=[self.ADMIN_ID]), \
+                mock.patch.object(help_view, 'fetch_cms_groups', fetch):
+            rows = dict(help_view._group_matrix(req.session)['rows'])
+        self.assertEqual(rows['กรอกและแก้เลขอ่านรายเดือนบนหน้าเว็บ (รอบที่ตั้งหนี้แล้วแก้ไม่ได้)'], [False, False])
+        self.assertEqual(rows['ตั้งค่าระบบ และเปิด/ปิดรอบข้อมูลพื้นที่'], [False, True])
+        self.assertEqual(rows['ให้หรือถอนสิทธิ์เมนูของกลุ่ม'], [False, True])
+
+    def test_matrix_hidden_while_simulating_and_survives_db_error(self):
+        admin = [{'id': self.ADMIN_ID, 'name': 'Admin'}]
+        body = self.page({'invoice_print': True}, admin, mock.Mock(), cms_view_as={'id': 'X', 'name': 'x', 'permissions': {}})
+        self.assertNotIn('เทียบสิทธิ์ทุกกลุ่ม', body)
+        with self.assertLogs('meters.views.help', 'ERROR'):
+            body = self.page({'invoice_print': True}, admin, mock.Mock(side_effect=RuntimeError('db')))
+        self.assertIn('ดึงสิทธิ์ของกลุ่มไม่สำเร็จ', body)
 
 
 class ThemeAndSpotlightTests(NoDbTestCase):

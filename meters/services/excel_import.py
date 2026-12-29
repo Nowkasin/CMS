@@ -12,7 +12,7 @@ from openpyxl import load_workbook
 from .db import get_db_connection
 from .billing import (DEFAULT_LOSS_PCT, OWNER_DOC_TYPE, OWNER_LABELS, compute_reading, effective_loss_pct,
                       effective_unit_price, fetch_reading_history, meter_billing_info, owner_unit_of)
-from .meter_import import find_existing_meter
+from .meter_import import billed_change_message, find_existing_meter
 
 STATUS_MAP = {
     'สัญญา': '1', 'ต่อสัญญา': '3', 'ไม่ต่อสัญญา': '4',
@@ -219,6 +219,42 @@ def flag_readings_below_previous(parsed, billing_year_be, billing_month):
             r['message'] = (f"เลขหลัง ({r['reading_after']:,}) น้อยกว่าเลขหลังรอบ {month}/{year} ที่บันทึกไว้ "
                             f"({int(last):,}) -- มิเตอร์เดินไปข้างหน้าเท่านั้น ตรวจสอบว่าพิมพ์ผิดหรือเลือกเดือนผิด "
                             f"(ถ้าเปลี่ยนเครื่อง/หมุนครบรอบให้แจ้งผู้ดูแลระบบ)")
+            parsed['summary']['duplicate'] -= 1
+            parsed['summary']['error'] += 1
+
+
+def flag_billed_readings(parsed, billing_year_be, billing_month):
+    """
+    เลขอ่านรอบนี้ตั้งหนี้ SAP แล้วแต่ไฟล์ส่งเลขอื่นมา = error ตั้งแต่ Step 2 (เลขเท่าเดิมผ่านได้)
+    ตัวกันจริงอยู่ที่ sp_meter_reading_save ตอนบันทึก แก้ parsed['rows'] และ parsed['summary'] ในที่
+    """
+    targets = [r for r in parsed['rows'] if r.get('status') == 'duplicate'
+               and r.get('existing_meter_id') and r.get('reading_after') is not None]
+    if not targets:
+        return
+    conn = get_db_connection()
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            """
+            SELECT Meter_id, Contract_id, Contract_fi_doc, Reading_before, Reading_after
+            FROM dbo.Contract_meter_reading_tr
+            WHERE Billing_year_be = ? AND Billing_month = ?
+            """,
+            billing_year_be, billing_month,
+        )
+        saved = {(meter, contract): rest for meter, contract, *rest in cursor.fetchall()}
+    finally:
+        conn.close()
+    for r in targets:
+        meter_id = int(r['existing_meter_id'])
+        row = saved.get((meter_id, r.get('db_contract_id'))) or saved.get((meter_id, None))
+        if not row or not row[0]:
+            continue
+        message = billed_change_message(row[0], row[1:], (r.get('reading_before'), r['reading_after']))
+        if message:
+            r['status'] = 'error'
+            r['message'] = message
             parsed['summary']['duplicate'] -= 1
             parsed['summary']['error'] += 1
 

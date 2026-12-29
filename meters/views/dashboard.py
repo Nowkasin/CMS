@@ -38,15 +38,17 @@ def _reading_inputs(prefix, meter, readings, history, posted):
     """
     if not meter:
         return {'before': '', 'after': '', 'prefilled': False}
-    if posted is not None:
+    current = readings.get(meter['Meter_id'])
+    # ตั้งหนี้แล้ว = แสดงเลขจริงและล็อกช่องเสมอ แม้เด้งกลับจาก POST
+    locked = bool(current and current.get('Contract_fi_doc'))
+    if posted is not None and not locked:
         return {'before': posted.get(f'{prefix}_reading_before', '').strip(),
                 'after': posted.get(f'{prefix}_reading_after', '').strip(),
                 'prefilled': False}
-    current = readings.get(meter['Meter_id'])
     if current:
         return {'before': '' if current['Reading_before'] is None else current['Reading_before'],
                 'after': '' if current['Reading_after'] is None else current['Reading_after'],
-                'prefilled': False}
+                'prefilled': False, 'locked': locked}
     prev = history.get(int(meter['Meter_id']), {}).get('last_after')
     return {'before': '' if prev is None else prev, 'after': '', 'prefilled': prev is not None}
 
@@ -287,7 +289,7 @@ def edit_meter(request, subarea_id):
                 electric_meter_no=electric_meter_no,
                 electric_phase=request.POST.get('electric_phase') or None,
             )
-        except services.ReadingOverlapError as exc:
+        except (services.ReadingOverlapError, services.ReadingBilledError) as exc:
             return page([str(exc)], posted=request.POST)
         except Exception:
             logger.exception('save_subarea_meters failed subarea_id=%s', subarea_id)

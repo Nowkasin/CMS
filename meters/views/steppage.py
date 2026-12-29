@@ -220,6 +220,11 @@ def step1_upload(request):
                         services.flag_readings_below_previous(parsed, year_be, month_idx)
                     except Exception:
                         logger.exception('previous reading check failed')
+                    # ตรวจไม่ได้ = ไปหยุดที่ตอนบันทึกแทน (sp_meter_reading_save กันไว้อีกชั้น)
+                    try:
+                        services.flag_billed_readings(parsed, year_be, month_idx)
+                    except Exception:
+                        logger.exception('billed reading check failed')
                     # เลือกเดือนผิดเป็น human error ที่แก้ยากหลังยืนยัน -- เตือนตั้งแต่ขั้นที่ 2
                     # ดึงประวัติไม่ได้ก็แค่ไม่เตือน ไม่ขวางการนำเข้า
                     try:
@@ -345,7 +350,7 @@ def step3_confirm(request):
                 # ทั้งไฟล์ถูก rollback แล้ว -- บอกแถวที่ล้ม ส่วนข้อความดิบเก็บใน logger เท่านั้น
                 logger.error('commit_staged_rows failed: %s', exc, exc_info=exc.__cause__)
                 error = exc.user_message()
-            except services.ReadingOverlapError as exc:
+            except (services.ReadingOverlapError, services.ReadingBilledError) as exc:
                 error = str(exc)
             except Exception:
                 logger.exception('commit_staged_rows failed')

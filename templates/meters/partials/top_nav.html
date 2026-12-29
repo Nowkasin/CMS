@@ -75,7 +75,7 @@
         <span class="min-w-[4.5rem] text-right leading-tight">
           {% if cms_is_admin %}
           {# ม่วงไทเรียน + มงกุฎทอง = ผู้ดูแลระบบ (ผู้ใช้ขอสีที่หายากที่สุดในโลก 2026-12-25) -- ตั้งใจให้ต่างจากป้าย DEV ที่เป็นส้มทึบ #}
-          <span class="relative inline-flex items-center gap-1 overflow-hidden whitespace-nowrap rounded-full bg-gradient-to-r from-tyrian-600 via-tyrian-500 to-tyrian-600 px-2 text-xs font-bold leading-[18px] tracking-wide text-white shadow-sm" data-role-badge>
+          <span class="relative inline-flex items-center gap-1 overflow-hidden whitespace-nowrap rounded-full bg-tyrian-gloss px-2 text-xs font-bold leading-[18px] tracking-wide text-white shadow-tyrian-gloss" data-role-badge>
             <svg class="h-3 w-3 text-amber-300" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
               <path d="M3 7.5l4.5 3.75L12 4.5l4.5 6.75L21 7.5l-1.875 10.5H4.875L3 7.5zM4.875 19.5h14.25v1.5H4.875z"/>
             </svg><span class="pointer-events-none absolute inset-y-0 -left-1/3 w-1/3 bg-gradient-to-r from-transparent via-white/80 to-transparent animate-shine motion-reduce:hidden" aria-hidden="true"></span>ผู้ดูแลระบบ</span>
@@ -114,6 +114,8 @@
             <div class="{{ kv }}"><dt class="{{ key }}">ผู้ใช้</dt><span class="{{ dots }}" aria-hidden="true"></span><dd class="min-w-0 truncate font-medium text-gray-900">{{ request.session.cms_display_name|default:request.user.username }}</dd></div>
             <div class="{{ kv }}"><dt class="{{ key }}">บทบาท</dt><span class="{{ dots }}" aria-hidden="true"></span><dd class="truncate {% if cms_is_admin %}font-medium text-amber-800{% else %}text-gray-700{% endif %}">{% if cms_is_admin %}ผู้ดูแลระบบ{% else %}{{ cms_unit_label|default:"เจ้าหน้าที่" }}{% endif %}</dd></div>
             <div class="{{ kv }}"><dt class="{{ key }}">เข้าระบบเมื่อ</dt><span class="{{ dots }}" aria-hidden="true"></span><dd class="font-mono text-gray-700">{% if request.user.last_login %}{{ request.user.last_login|time:"H:i" }} น.{% else %}-{% endif %}</dd></div>
+            {# ให้เจ้าของบัญชีสังเกตเองว่ามีคนอื่นใช้รหัสผ่านของตนไหม (signals.py) #}
+            {% if request.session.cms_previous_login %}<div class="{{ kv }}"><dt class="{{ key }}">ครั้งก่อน</dt><span class="{{ dots }}" aria-hidden="true"></span><dd class="font-mono text-xs text-gray-700">{{ request.session.cms_previous_login }}</dd></div>{% endif %}
           </dl>
           {% endwith %}
           <div class="mx-4 border-t-[3px] border-double border-gray-400"></div>

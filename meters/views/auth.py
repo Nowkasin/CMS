@@ -3,6 +3,7 @@ import threading
 import unicodedata
 from urllib.parse import urlsplit
 
+from django.conf import settings
 from django.contrib.auth import login, logout
 from django.contrib.auth.decorators import login_not_required
 from django.contrib.auth.forms import AuthenticationForm
@@ -16,6 +17,11 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_POST
 
+from .. import scan_guard
+from ..captcha import check_captcha, new_captcha
+from ..maintenance import LOCALHOST_IPS
+from ..services import activity_log as activity
+from ..signals import log_login_event
 from ..permissions import (
     URL_PERMISSION_MAP,
     permission_home_url as _permission_home_url,
@@ -59,6 +65,9 @@ LOGIN_MAX_FAILURES_PER_USER = 5
 # ต่อ IP ตั้งสูงกว่า -- ในมหาวิทยาลัยหลายเครื่องอาจออกเน็ตด้วย IP เดียวกัน (NAT/Proxy)
 LOGIN_MAX_FAILURES_PER_IP = 30
 LOGIN_LOCKOUT_SECONDS = 15 * 60
+# ผิดครบเท่านี้ต้องตอบ CAPTCHA ก่อนระบบจึงส่งรหัสผ่านไปตรวจ -- ต่อ IP สูงกว่าด้วยเหตุผลเดียวกับข้างบน
+CAPTCHA_AFTER_FAILURES_PER_USER = 3
+CAPTCHA_AFTER_FAILURES_PER_IP = 10
 
 
 _throttle_lock = threading.Lock()   # waitress รันหลาย thread -- กันยิงพร้อมกันให้นับไม่ทัน
@@ -77,12 +86,41 @@ def _count_login(key, step):
     cache.set(key, max(0, (cache.get(key) or 0) + step), LOGIN_LOCKOUT_SECONDS)
 
 
+def _reached(keys, per_user, per_ip):
+    user_key, ip_key = keys
+    return (cache.get(user_key) or 0) >= per_user or (cache.get(ip_key) or 0) >= per_ip
+
+
+def _login_locked(keys):
+    # เครื่องพัฒนาไม่ถูกพัก จะได้ทดสอบ CAPTCHA ต่อเนื่องได้ -- ต้องมีทั้งสองเงื่อนไข Production (DEBUG=False) จึงไม่หลุด
+    if settings.DEBUG and keys[1].removeprefix('cms-login-fail:ip:') in LOCALHOST_IPS:
+        return False
+    return _reached(keys, LOGIN_MAX_FAILURES_PER_USER, LOGIN_MAX_FAILURES_PER_IP)
+
+
+def _captcha_needed(keys):
+    return ((scan_guard.under_attack() or _reached(keys, CAPTCHA_AFTER_FAILURES_PER_USER, CAPTCHA_AFTER_FAILURES_PER_IP))
+            and not _login_locked(keys))
+
+
+def _log_if_locked(request, keys):
+    """เรียกหลังนับครั้งที่ผิด -- ครั้งถัดไปถูกกันก่อนถึงตรงนี้ จึงได้ประวัติแถวเดียวต่อการพัก"""
+    if not _login_locked(keys):
+        return
+    minutes = LOGIN_LOCKOUT_SECONDS // 60
+    if (cache.get(keys[0]) or 0) >= LOGIN_MAX_FAILURES_PER_USER:
+        detail = f'พักบัญชีนี้ {minutes} นาที · ใส่รหัสผิดครบ {LOGIN_MAX_FAILURES_PER_USER} ครั้ง'
+    else:
+        ip = request.META.get('REMOTE_ADDR') or '-'
+        detail = (f'พักทุกบัญชีจาก IP นี้ {minutes} นาที · ผิดครบ {LOGIN_MAX_FAILURES_PER_IP} ครั้ง'
+                  f' · {scan_guard.describe_ip(ip)}')
+    log_login_event(request, activity.ACTION_LOGIN_LOCKED, request.POST.get('username'), detail)
+
+
 def _reserve_login_attempt(keys):
     """นับครั้งนี้ก่อนตรวจรหัสผ่าน -- คืน False ถ้าครบจำนวนแล้ว (ล็อกอินผ่านจึงค่อยคืนด้วย _release_login_attempt)"""
-    user_key, ip_key = keys
     with _throttle_lock:
-        if ((cache.get(user_key) or 0) >= LOGIN_MAX_FAILURES_PER_USER
-                or (cache.get(ip_key) or 0) >= LOGIN_MAX_FAILURES_PER_IP):
+        if _login_locked(keys):
             return False
         for key in keys:
             _count_login(key, 1)
@@ -108,8 +146,35 @@ def login_view(request):
             )
         )
 
+    if request.method == 'POST' and scan_guard.is_attack_username(request.POST.get('username')):
+        # ไม่ส่งไป LDAP และไม่เขียนประวัติทุกครั้ง (add_points เขียนแถวเดียวตอนบล็อก)
+        scan_guard.add_points(request, scan_guard.POINTS_BAD_USERNAME)
+        return render(request, 'meters/login.html', {
+            'form': AuthenticationForm(request), 'next': '',
+            'throttle_error': 'Buasri ID หรือรหัสผ่านไม่ถูกต้อง หรือบัญชีนี้ยังไม่มีสิทธิ์เข้าใช้งาน',
+        })
+
     form = AuthenticationForm(request, data=request.POST or None)
     throttle_keys = _login_throttle_keys(request, request.POST.get('username'))
+    if (request.method == 'POST' and _captcha_needed(throttle_keys)
+            and not check_captcha(request.POST.get('captcha_id'), request.POST.get('captcha'))):
+        # นับต่อ IP เท่านั้น: เจ้าของบัญชีไม่ถูกพักเพราะอ่านภาพผิด แต่ขอภาพใหม่เรื่อยๆ ไม่ได้
+        with _throttle_lock:
+            _count_login(throttle_keys[1], 1)
+        if request.POST.get('captcha'):   # แค่ยังไม่ได้กรอก (รีเฟรชหน้า) ไม่ใช่ตอบผิด
+            log_login_event(request, activity.ACTION_LOGIN_CAPTCHA_FAILED, request.POST.get('username'),
+                            'ตอบ CAPTCHA ไม่ถูกต้องหรือหมดอายุ')
+        _log_if_locked(request, throttle_keys)
+        return render(request, 'meters/login.html', {
+            'form': AuthenticationForm(request, initial={'username': request.POST.get('username')}),
+            'next': request.POST.get('next') or request.GET.get('next', ''),
+            'throttle_error': (
+                'รหัสยืนยันไม่ถูกต้องหรือหมดอายุ กรุณากรอกรหัสผ่านและรหัสยืนยันชุดใหม่' if request.POST.get('captcha')
+                else 'มีการเข้าสู่ระบบไม่สำเร็จหลายครั้ง กรุณากรอกรหัสผ่านและรหัสยืนยันด้านล่าง'
+            ),
+            'captcha': new_captcha(),
+        })
+
     if request.method == 'POST' and not _reserve_login_attempt(throttle_keys):
         logger.warning('login blocked after repeated failures ip=%s', request.META.get('REMOTE_ADDR'))
         # ไม่เรียก form.is_valid() -> ไม่ส่งรหัสผ่านไปลอง LDAP ระหว่างถูกพักไว้
@@ -144,12 +209,17 @@ def login_view(request):
         })
         return redirect(_safe_next_url(request))
 
+    if request.method == 'POST':
+        scan_guard.count_site_attack(request)   # สลับ IP เดาทีละไม่กี่ครั้ง: นับรวมทุกเครื่อง
+        _log_if_locked(request, throttle_keys)
     return render(
         request,
         'meters/login.html',
         {
             'form': form,
             'next': request.POST.get('next') or request.GET.get('next', ''),
+            'captcha': (new_captcha() if scan_guard.under_attack()
+                        or request.method == 'POST' and _captcha_needed(throttle_keys) else None),
         },
     )
 

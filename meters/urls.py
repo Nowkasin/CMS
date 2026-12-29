@@ -28,6 +28,7 @@ urlpatterns = [
     path('dashboard/', RedirectView.as_view(pattern_name='dashboard', query_string=True), name='dashboard_legacy'),
     path('dashboard/meters/', views.dashboard, name='dashboard'),
     path('dashboard/edit/<str:subarea_id>/', views.edit_meter, name='edit_meter'),
+    path('dashboard/unlock/<int:reading_id>/', views.reading_unlock, name='reading_unlock'),
     path('dashboard/export/', views.export_meters_excel, name='export_meters'),
 
     # --- ยกเลิกสัญญา (ของใหม่) ---
@@ -54,7 +55,7 @@ urlpatterns = [
         name='termination_close_meters',
     ),
     # --- log เหตุการณ์รวมของระบบ ---
-    # หน้าเดียวรวมทุกเหตุการณ์ กรองตามประเภทด้วย ?action= และตามสัญญาด้วย ?contract=
+    # หน้าเดียวรวมทุกเหตุการณ์ กรองตามสัญญาด้วย ?contract=
     # (เดิมเป็น /termination/log/ ที่อ่านจากตารางยกเลิกสัญญาโดยตรง -- ย้ายมาอ่าน
     #  Contract_activity_log ที่รองรับเหตุการณ์จากทุกเมนูได้)
     path('log/', views.activity_log, name='activity_log'),

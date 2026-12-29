@@ -37,6 +37,7 @@ from .excel_import import (
     find_registered_meter,
     parse_excel_staged,
     flag_readings_below_previous,
+    flag_billed_readings,
     period_warnings,
 )
 
@@ -47,6 +48,7 @@ from .meter_import import (
     commit_staged_rows,
     ImportRowError,
     ReadingOverlapError,
+    ReadingBilledError,
 )
 
 from .meters import (
@@ -134,9 +136,9 @@ __all__ = [
     'get_db_connection',
     'STATUS_MAP', 'COL_KEYS', 'build_column_map', 'find_subarea',
     'find_contract_by_code', 'find_contract_sheet', 'find_registered_meter',
-    'parse_excel_staged', 'period_warnings', 'flag_readings_below_previous',
+    'parse_excel_staged', 'period_warnings', 'flag_readings_below_previous', 'flag_billed_readings',
     'sp_meter_save', 'sp_bind_to_contract',
-    'find_existing_meter', 'commit_staged_rows', 'ImportRowError', 'ReadingOverlapError', 'fetch_period_contracts',
+    'find_existing_meter', 'commit_staged_rows', 'ImportRowError', 'ReadingOverlapError', 'ReadingBilledError', 'fetch_period_contracts',
     'fetch_subareas', 'fetch_latest_amounts', 'fetch_subarea_options',
     'fetch_contract_meter_detail', 'fetch_subarea_meters',
     'save_subarea_meters', 'fetch_readings_for_meters', 'fetch_reading_periods', 'fetch_meters',

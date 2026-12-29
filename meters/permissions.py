@@ -152,7 +152,7 @@ VIEW_AS_REAL_KEY = 'cms_view_as_real'  # {'permissions', 'home_url'} ของ�
 # หน่วยงานที่จำลองได้ (ผู้ใช้สั่ง 2026-12-14) -- ไม่ใส่ = เห็นทุกหน่วยงานแบบผู้ดูแลเหมือนเดิม
 VIEW_AS_UNITS = {'PHY': 'กายภาพ', 'SUS': 'ยั่งยืน', 'NONE': 'ไม่มีหน่วยงาน'}
 # หน้าเฉพาะผู้ดูแลระบบ -- ตรวจจากกลุ่มจริง ไม่ใช่สิทธิ์เมนู (จึงเปิดได้แม้กำลังจำลองกลุ่มอื่น)
-ADMIN_URL_NAMES = frozenset({'view_as', 'view_as_start', 'view_as_stop', 'group_permissions'})
+ADMIN_URL_NAMES = frozenset({'view_as', 'view_as_start', 'view_as_stop', 'group_permissions', 'reading_unlock'})
 # หน้าของฝ่ายบริหารข้อมูล -- ผู้ดูแลระบบที่อยู่หน่วยงาน CMS_ANNOUNCE_DEPT_CODES เท่านั้น
 # ประกาศปิดปรับปรุง (ผู้ใช้สั่ง 2026-12-08) และคำสั่ง SQL ของระบบ (ผู้ใช้สั่ง 2026-12-25)
 ANNOUNCE_URL_NAMES = frozenset({'maintenance_announce', 'sql_flows', 'sql_object_code'})

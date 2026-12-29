@@ -19,7 +19,7 @@ HOST = {'HTTP_HOST': 'localhost'}
 class LogWhereTests(NoDbTestCase):
     def test_all_filters_go_to_sql(self):
         where, params = activity_log._log_where(
-            search='5%', action='login', contract_id=3, user='bob',
+            search='5%', contract_id=3, user='bob',
             date_from=datetime.date(2026, 1, 1), date_to=datetime.date(2026, 1, 31),
         )
         self.assertIn('g.Contract_id = ?', where)
@@ -28,11 +28,17 @@ class LogWhereTests(NoDbTestCase):
         # date_to รวมทั้งวัน -> เทียบ < วันถัดไป
         self.assertEqual(params[-1], datetime.date(2026, 2, 1))
 
+    def test_search_finds_events_by_the_name_on_screen(self):
+        where, params = activity_log._log_where(search='captcha', allowed_actions=['invoice_print'])
+        self.assertEqual(params, ['invoice_print', *['%captcha%'] * 4, 'login_captcha_failed'])
+        self.assertTrue(where.endswith('OR g.Action_type IN (?))'))   # อยู่ในวงเล็บ ไม่หลุดสิทธิ์ที่จำกัดไว้
+        self.assertNotIn('Action_type', activity_log._log_where(search='ไม่มีชื่อนี้')[0])
+
     def test_fetch_uses_sql_paging(self):
         conn, cursor = fake_connection(lambda sql, params: [])
         cursor.description = [('Log_id',)]
         with mock.patch.object(activity_log, 'get_db_connection', return_value=conn):
-            activity_log.fetch_activity_log(offset=60, limit=30, action='login')
+            activity_log.fetch_activity_log(offset=60, limit=30)
         sql, params = cursor.executed[0]
         self.assertIn('OFFSET ? ROWS FETCH NEXT ? ROWS ONLY', sql)
         self.assertEqual(params[-2:], (60, 30))
@@ -63,6 +69,56 @@ class ActivityLogViewTests(NoDbTestCase):
         offset, limit, filters = calls[-1]
         self.assertEqual((offset, limit), (90, 5))
         self.assertEqual(filters['user'], 'bob')
+
+
+class LikelyUserTests(NoDbTestCase):
+    AT = datetime.datetime(2026, 12, 29, 9, 43)
+
+    def row(self, action='login_failed', detail='เข้าสู่ระบบไม่สำเร็จ · IP 10.0.0.1'):
+        return {'Action_type': action, 'Detail': detail, 'DateEntry': self.AT}
+
+    def run_for(self, rows, logins):
+        conn = mock.MagicMock()
+        conn.cursor.return_value.fetchall.side_effect = [logins, [('somchai', 'สมชาย', 'ใจดี')]]
+        with mock.patch.object(activity_log, 'get_db_connection', return_value=conn):
+            activity_log.add_likely_users(rows)
+        return conn.cursor.return_value
+
+    def test_nearest_login_from_the_same_ip_comes_first(self):
+        same, other = 'เข้าสู่ระบบ · IP 10.0.0.1', 'เข้าสู่ระบบ · IP 10.0.0.11'
+        rows = [self.row(), self.row(detail='เข้าสู่ระบบไม่สำเร็จ · IP 10.0.0.11')]
+        self.run_for(rows, [
+            (same, 'far', self.AT - datetime.timedelta(days=9)),
+            (same, 'somchai', self.AT + datetime.timedelta(minutes=2)),
+            (same, 'tooold', self.AT - datetime.timedelta(days=31)),
+            (other, 'neighbour', self.AT),
+        ])
+        self.assertEqual(rows[0]['likely_users'], ['สมชาย ใจดี (somchai)', 'far'])
+        self.assertEqual(rows[1]['likely_users'], ['neighbour'])
+
+    def test_known_people_and_rows_without_ip_do_not_touch_the_database(self):
+        rows = [self.row('login'), self.row(detail=None),
+                self.row('scan_blocked', 'บล็อก IP 10.0.0.1 15 นาที · ผู้ที่เคยเข้าสู่ระบบจาก IP นี้ใน 30 วัน: ไม่มี')]
+        with mock.patch.object(activity_log, 'get_db_connection') as connect:
+            activity_log.add_likely_users(rows)
+        connect.assert_not_called()
+
+    def test_page_shows_the_name_and_survives_a_lookup_error(self):
+        def add(rows):
+            rows[0]['likely_users'] = ['สมชาย ใจดี (somchai)']
+        row = dict(self.row(), Log_id=1, UserEntry='casfda')
+        for effect, shown in ((add, True), (RuntimeError('down'), False)):
+            req = RequestFactory().get('/log/', **HOST)
+            req.user, req.session = User(username='t'), {'cms_permissions': {'activity_log_view': True}}
+            with mock.patch.object(activity_log, 'fetch_log_head', return_value=(1, 0)), \
+                    mock.patch.object(activity_log, 'count_activity_log', return_value=1), \
+                    mock.patch.object(activity_log, 'fetch_activity_log', return_value=[dict(row)]), \
+                    mock.patch.object(activity_log, 'fetch_activity_users', return_value=[]), \
+                    mock.patch.object(activity_log_view.logger, 'exception'), \
+                    mock.patch.object(activity_log, 'add_likely_users', side_effect=effect):
+                html = activity_log_view.activity_log(req).content.decode()
+            self.assertIn('casfda', html)
+            self.assertEqual('สมชาย ใจดี (somchai)' in html, shown)
 
 
 class LogMiddlewareTests(NoDbTestCase):
@@ -180,13 +236,11 @@ class LogScopeTests(NoDbTestCase):
     def test_group_user_sees_only_own_menus(self):
         body, filters, head, users = self.render(
             {'cms_permissions': {'invoice_print': True, 'activity_log_view': True}, 'cms_groups': []},
-            path='/log/?action=login')
+            path='/log/')
         self.assertEqual(filters['allowed_actions'], ['invoice_print'])
-        self.assertEqual(filters['action'], 'all')          # ?action=login ไม่มีสิทธิ์ -> ไม่กรอง
         self.assertEqual(head.call_args.kwargs['allowed_actions'], ['invoice_print'])
         self.assertEqual(users.call_args.kwargs['allowed_actions'], ['invoice_print'])
         self.assertIn('เหตุการณ์ของเมนูที่คุณมีสิทธิ์ใช้งาน', body)
-        self.assertNotIn('?action=login', body)              # ไม่มีแท็บเข้าสู่ระบบ
         self.assertNotIn('/termination/9/', body)            # ไม่มีสิทธิ์ยกเลิกสัญญา -> ไม่มีปุ่มลัด
 
     @mock.patch.object(activity_log_view, 'is_cms_admin', return_value=True)
@@ -216,8 +270,8 @@ class LogScopeTests(NoDbTestCase):
 
 class EmptyLogPageTests(NoDbTestCase):
     def test_no_rows_does_not_query_with_fetch_zero(self):
-        """แท็บที่ไม่มีเหตุการณ์ -- เดิม SQL Server error 'FETCH ... must be greater than zero' (500)"""
-        req = RequestFactory().get('/log/?action=invoice_print', **HOST)
+        """ผลค้นหาว่าง -- เดิม SQL Server error 'FETCH ... must be greater than zero' (500)"""
+        req = RequestFactory().get('/log/', **HOST)
         req.user = User(username='t')
         req.session = {'cms_permissions': {'invoice_print': True}, 'cms_groups': []}
         with mock.patch.object(activity_log, 'fetch_log_head', return_value=(0, 0)), \

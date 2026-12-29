@@ -65,6 +65,34 @@ class CommitStagedRowsTests(NoDbTestCase):
         conn.commit.assert_not_called()
         conn.rollback.assert_called()
 
+    def run_billed(self, saved, **row):
+        base = db_handler()
+        conn, cursor = fake_connection(lambda sql, params: saved if 'WITH (UPDLOCK)' in sql else base(sql, params))
+        with mock.patch.object(meter_import, 'get_db_connection', return_value=conn):
+            meter_import.commit_staged_rows([staged_row(1, **row)], 'tester', billing_month=11, billing_year_be=2569)
+        return conn, any('EXEC dbo.sp_Contract_Meter_Reading_Save' in sql for sql, _ in cursor.executed)
+
+    def test_billed_reading_cannot_change(self):
+        with self.assertRaisesMessage(meter_import.ReadingBilledError, 'แถวที่ 1') as ctx:
+            self.run_billed((777, '1800001', 10, 19))
+        self.assertIn('1800001', str(ctx.exception))
+        self.assertIn('10 → 19 แต่ส่งมา 10 → 20', str(ctx.exception))
+
+    def test_billed_change_rolls_back_and_same_value_is_not_rewritten(self):
+        conn, _ = fake_connection(lambda sql, params: (777, 'D1', 10, 19) if 'UPDLOCK' in sql
+                                  else db_handler()(sql, params))
+        with mock.patch.object(meter_import, 'get_db_connection', return_value=conn), \
+                self.assertRaises(meter_import.ReadingBilledError):
+            meter_import.commit_staged_rows([staged_row(1)], 'tester', billing_month=11, billing_year_be=2569)
+        conn.commit.assert_not_called()
+        conn.rollback.assert_called()
+        conn, wrote = self.run_billed((777, 'D1', 10, 20))
+        conn.commit.assert_called_once()
+        self.assertFalse(wrote)
+
+    def test_unbilled_reading_can_change(self):
+        self.assertTrue(self.run_billed((777, None, 10, 19))[1])
+
     def test_failure_in_any_step_rolls_back_whole_file(self):
         # เดิม: meter ของแถวที่ bind ล้มถูก commit ไปครึ่งเดียว และแถวถูกนับทั้งสำเร็จและ error
         with self.assertRaises(meter_import.ImportRowError) as ctx:

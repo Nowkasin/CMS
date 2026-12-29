@@ -338,6 +338,28 @@ class InvoiceViewTests(NoDbTestCase):
         self.assertEqual(resp.status_code, 302)
 
 
+class MeterRemarkTests(NoDbTestCase):
+    """หมายเหตุมิเตอร์บอกว่ามิเตอร์วัดอะไร (เครื่องซักผ้า) ส่วนยอดที่ไม่มีมิเตอร์ยังเป็นบรรทัดเดียว"""
+
+    def rows(self, **line):
+        return invoice_view.build_invoice_rows([dict(
+            {'Contract_type_price_id': '8', 'Contract_type_price_desc': 'ค่าไฟฟ้า', 'Contract_fi_doc': '1',
+             'Amount': Decimal('600.00'), 'description': 'ค่าไฟฟ้า'}, **line)])
+
+    def test_remark_shown_under_meter_with_unit_notes(self):
+        meter = {'Line_source': 'M', 'Meter_no': '9143217', 'Units_used': Decimal('100')}
+        note = lambda **line: self.rows(**meter, **line)[1].get('note')
+        self.assertEqual(note(Meter_remark=' เครื่องซักผ้า\n หอ 3 ', Loss_pct=Decimal('2')),
+                         'เครื่องซักผ้า หอ 3 · สูญเสีย 2%')
+        self.assertIsNone(note(Meter_remark=None))
+        self.assertIsNone(note(Meter_remark='  '))
+
+    def test_installment_without_meter_is_one_line(self):
+        rows = self.rows(Line_source='I', Meter_no=None)
+        self.assertEqual([r['kind'] for r in rows], ['line'])
+        self.assertEqual(rows[0]['Amount'], Decimal('600.00'))
+
+
 class InvoicePrintLogTests(NoDbTestCase):
     def test_print_is_logged(self):
         req = make_request('/invoice/print/?doc=1234:20260604')
