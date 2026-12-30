@@ -12,6 +12,22 @@
     return /^\d+$/.test(s) ? parseInt(s, 10) : null;
   };
 
+  // ช่องเลขอ่านรับเฉพาะตัวเลข (ผู้ใช้ขอ 2026-12-17): ตัดตัวอักษร จุด ลูกน้ำ ช่องว่างทิ้งทันทีที่พิมพ์/วาง
+  // เลขไทย ๐–๙ (คีย์บอร์ดไทย) แปลงเป็น 0–9 ให้ server ยังตรวจซ้ำด้วย safe_int เสมอ
+  const THAI_DIGITS = '๐๑๒๓๔๕๖๗๘๙';
+  const digitsOnly = (input) => {
+    input.addEventListener('input', () => {
+      const raw = input.value;
+      const clean = raw.replace(/[๐-๙]/g, (d) => String(THAI_DIGITS.indexOf(d))).replace(/\D/g, '');
+      if (clean === raw) return;
+      // คงตำแหน่งเคอร์เซอร์ไว้หลังตัวเลขที่เพิ่งพิมพ์ ไม่กระโดดไปท้ายช่อง
+      const caret = input.selectionStart == null ? clean.length
+        : raw.slice(0, input.selectionStart).replace(/[๐-๙]/g, '0').replace(/\D/g, '').length;
+      input.value = clean;
+      try { input.setSelectionRange(caret, caret); } catch (e) { /* บางเบราว์เซอร์ไม่รองรับ */ }
+    });
+  };
+
   const TONES = {
     neutral: ['bg-gray-50', 'text-gray-600'],
     warn: ['bg-amber-50', 'text-amber-900', 'ring-1', 'ring-amber-300'],
@@ -118,6 +134,8 @@
     };
 
     state.render = render;
+    digitsOnly(before);
+    digitsOnly(after);
     before.addEventListener('input', render);
     after.addEventListener('input', render);
     render();

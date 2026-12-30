@@ -83,12 +83,15 @@ class ReviewStatusTabTests(NoDbTestCase):
     def test_amount_mismatch_tab_only_when_present(self):
         self.assertNotIn('ยอดไม่ตรง', self.render('?status=all').content.decode())
         staged = self.staged()
-        staged['rows'][0]['amount_warning'] = 'ยอดในไฟล์ 400.00 บาท ไม่ตรงกับที่ระบบคิด 320.00 บาท'
+        staged['rows'][0].update(amount=1400, amount_calc=1320.0,
+                                 amount_warning='ยอดในไฟล์ 400.00 บาท ไม่ตรงกับที่ระบบคิด 320.00 บาท')
         staged['summary']['amount_mismatch'] = 1
         req = make_request('get', '/review/?status=amount_mismatch')
         req.session['staged'] = staged
         body = steppage_view.step2_review(req).content.decode()
         self.assertIn('data-amount-mismatch', body)
+        self.assertIn('>1,400.00</span>', body)
+        self.assertIn('>1,320.00</span>', body)
         self.assertIn('ไม่ตรงกับที่ระบบคิด 320.00 บาท', body)
         self.assertIn('แถวที่ 1<', body)
         self.assertNotIn('แถวที่ 2<', body)
@@ -124,6 +127,8 @@ class EditMeterTests(NoDbTestCase):
             'billing_year': '2569', 'billing_month': '11',
         })
         with mock.patch.object(services, 'fetch_subarea_meters', return_value=self.SUBAREA), \
+                mock.patch.object(services, 'fetch_reading_periods', return_value=[]), \
+                mock.patch.object(services, 'fetch_period_contracts', return_value=[]), \
                 mock.patch.object(services, 'fetch_readings_for_meters', return_value={}), \
                 mock.patch.object(services, 'fetch_reading_history', return_value={}), \
                 mock.patch.object(services, 'fetch_phase_options', return_value=[]), \
@@ -137,3 +142,64 @@ class ExportTests(NoDbTestCase):
     def test_formula_like_text_is_written_as_text(self):
         wb = build_subareas_workbook([{'customer_name': '=HYPERLINK("http://x")'}])
         self.assertEqual(wb.active['E2'].data_type, 's')
+
+
+class PeriodWarningViewTests(NoDbTestCase):
+    """เตือนเลือกรอบบิลผิด: เก็บตอนขั้นที่ 1 แสดงขั้นที่ 2 และขั้นที่ 3 บอกรอบในช่องยืนยัน"""
+
+    def upload(self, **warn_kw):
+        import io
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from openpyxl import Workbook
+        buf = io.BytesIO()
+        Workbook().save(buf)
+        f = SimpleUploadedFile('a.xlsx', buf.getvalue(),
+                               content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+        req = make_request('post', '/upload/', {'billing_month': '11', 'billing_year': '2569', 'excel_file': f})
+        with mock.patch.object(services, 'parse_excel_staged', return_value={'rows': [], 'summary': {}}), \
+                mock.patch.object(services, 'period_warnings', **warn_kw) as warn:
+            resp = steppage_view.step1_upload(req)
+        return req, resp, warn
+
+    def test_step1_stores_warnings(self):
+        req, resp, warn = self.upload(return_value=['ไฟล์เป็นเดือนอื่น'])
+        self.assertEqual(resp.status_code, 302)
+        self.assertEqual(req.session['staged']['period_warnings'], ['ไฟล์เป็นเดือนอื่น'])
+        self.assertEqual(warn.call_args.args[1:3], (2569, 11))
+
+    def test_step1_check_failure_does_not_block(self):
+        req, resp, _ = self.upload(side_effect=RuntimeError('db'))
+        self.assertEqual(resp.status_code, 302)
+        self.assertEqual(req.session['staged']['period_warnings'], [])
+
+    def test_step1_previous_reading_check_runs_and_failure_does_not_block(self):
+        with mock.patch.object(services, 'flag_readings_below_previous') as flag:
+            req, resp, _ = self.upload(return_value=[])
+        self.assertEqual(flag.call_args.args[1:], (2569, 11))
+        with mock.patch.object(services, 'flag_readings_below_previous', side_effect=RuntimeError('db')):
+            req, resp, _ = self.upload(return_value=[])
+        self.assertEqual(resp.status_code, 302)
+
+    def test_step1_billed_check_runs_and_failure_does_not_block(self):
+        with mock.patch.object(services, 'flag_billed_readings', side_effect=RuntimeError('db')) as flag:
+            _, resp, _ = self.upload(return_value=[])
+        self.assertEqual(flag.call_args.args[1:], (2569, 11))
+        self.assertEqual(resp.status_code, 302)
+
+    def test_step2_shows_warning_and_step3_names_period(self):
+        req = make_request('get', '/review/')
+        req.session['staged'] = {'filename': 'f.xlsx', 'billing_period': 'พฤศจิกายน 2569', 'rows': [],
+                                 'summary': {}, 'period_warnings': ['ไฟล์เป็นเดือนอื่น']}
+        body = steppage_view.step2_review(req).content.decode()
+        self.assertIn('data-period-warning', body)
+        self.assertIn('ไฟล์เป็นเดือนอื่น', body)
+        req.session['staged']['period_warnings'] = []
+        self.assertNotIn('data-period-warning', steppage_view.step2_review(req).content.decode())
+        body = steppage_view.step3_confirm(make_request_with(req.session, 'get', '/confirm/')).content.decode()
+        self.assertIn('บันทึกเป็นรอบบิล <strong class="font-semibold text-gray-900">พฤศจิกายน 2569</strong>', body)
+
+
+def make_request_with(session, method, path):
+    req = make_request(method, path)
+    req.session = session
+    return req

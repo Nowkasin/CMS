@@ -3,10 +3,10 @@
   ยอด = ที่ระบบคิดตอนบันทึกเลขอ่าน (หน่วย x ราคา รวม CT/สูญเสีย) "—" = มีมิเตอร์แต่ยังคิดยอดไม่ได้ (เลขอ่านไม่ครบ)
 {% endcomment %}
 {% if latest %}
-  <div class="text-xs text-gray-500">{{ latest.label }}</div>
-  {% if s.water_meter_count %}<div class="tabular-nums text-sky-700">น้ำ {% if latest.water is not None %}{{ latest.water|floatformat:"2g" }}{% else %}—{% endif %}</div>{% endif %}
-  {% if s.electric_meter_count %}<div class="tabular-nums text-amber-700">ไฟ {% if latest.electric is not None %}{{ latest.electric|floatformat:"2g" }}{% else %}—{% endif %}</div>{% endif %}
+  <div class="text-xs text-gray-500">{% if s.contract_code %}<a href="{% url 'edit_meter' s.SubArea_id %}?year={{ latest.year }}&month={{ latest.month }}" class="text-brand-700 underline hover:no-underline" title="เปิดเลขอ่านรอบ {{ latest.label }}">{{ latest.label }}</a>{% else %}{{ latest.label }}{% endif %}</div>
+  {% if s.water_meter_count %}<div class="tabular-nums text-sky-700">น้ำ {% if latest.water is not None %}{{ latest.water|floatformat:"2g" }}{% else %}—{% endif %}</div>{% with r=latest.water_reading %}{% if r %}<div class="text-xs tabular-nums text-gray-600">ก่อน {{ r.0|default_if_none:"—"|floatformat:"0g"|default:"—" }} → หลัง {{ r.1|default_if_none:"—"|floatformat:"0g"|default:"—" }}</div>{% endif %}{% endwith %}{% endif %}
+  {% if s.electric_meter_count %}<div class="tabular-nums text-amber-700">ไฟ {% if latest.electric is not None %}{{ latest.electric|floatformat:"2g" }}{% else %}—{% endif %}</div>{% with r=latest.electric_reading %}{% if r %}<div class="text-xs tabular-nums text-gray-600">ก่อน {{ r.0|default_if_none:"—"|floatformat:"0g"|default:"—" }} → หลัง {{ r.1|default_if_none:"—"|floatformat:"0g"|default:"—" }}</div>{% endif %}{% endwith %}{% endif %}
   {% if latest.unbilled %}<div class="text-xs text-orange-600">ยังไม่ตั้งหนี้</div>{% else %}<div class="text-xs text-brand-700">ตั้งหนี้แล้ว</div>{% endif %}
 {% else %}
-  <span class="text-gray-300">ยังไม่มีเลขอ่าน</span>
+  <span class="text-gray-500">ยังไม่มีเลขอ่าน</span>
 {% endif %}

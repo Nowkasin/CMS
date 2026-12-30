@@ -25,7 +25,7 @@
 
   // ข้อความในช่องเลขเครื่องวัดต้องเปลี่ยนตามประเภท เพราะ sp_Contract_Meter_Save
   // auto-gen เลขให้เฉพาะ "เพิ่มใหม่ + มิเตอร์น้ำ + เว้นว่าง" (ได้ W001, W002, ...)
-  // มิเตอร์ไฟไม่ gen ให้ ปล่อย NULL ไว้รอกรอกเลขจริงจากการไฟฟ้า
+  // มิเตอร์ไฟที่เว้นว่างได้ E001, E002, ... จาก CMS (next_electric_meter_no)
   // ถ้าใช้ข้อความเดียวกันทั้งสองประเภท จะมีประเภทหนึ่งที่ข้อความนั้นไม่จริง
   if (typeSelect && meterNoInput) {
     const syncMeterNoHint = () => {
@@ -111,7 +111,7 @@
       }
       hint.classList.toggle('text-brand-600', !!it);
       hint.classList.toggle('font-medium', !!it);
-      hint.classList.toggle('text-gray-400', !it);
+      hint.classList.toggle('text-gray-500', !it);
     };
 
     const closeList = () => {
@@ -158,7 +158,7 @@
       listBox.textContent = '';
 
       if (!matched.length) {
-        addRow('li', 'px-3 py-3 text-sm text-gray-400 text-center', 'ไม่พบพื้นที่ที่ตรงกับคำค้น');
+        addRow('li', 'px-3 py-3 text-sm text-gray-500 text-center', 'ไม่พบพื้นที่ที่ตรงกับคำค้น');
         listBox.classList.remove('hidden');
         searchInput.setAttribute('aria-expanded', 'true');
         open = true;
@@ -172,7 +172,7 @@
           lastGroup = it.group;
           const head = addRow(
             'li',
-            'px-3 py-1.5 text-xs font-semibold text-gray-400 bg-gray-50 sticky top-0',
+            'px-3 py-1.5 text-xs font-semibold text-gray-500 bg-gray-50 sticky top-0',
             it.group
           );
           head.setAttribute('role', 'presentation');
@@ -223,7 +223,7 @@
       });
 
       if (matched.length > visible.length) {
-        addRow('li', 'px-3 py-2 text-xs text-gray-400 border-t border-gray-100 text-center',
+        addRow('li', 'px-3 py-2 text-xs text-gray-500 border-t border-gray-100 text-center',
           'แสดง ' + visible.length + ' จาก ' + matched.length + ' รายการ — พิมพ์เพิ่มเพื่อให้แคบลง')
           .setAttribute('role', 'presentation');
       }
@@ -323,7 +323,7 @@
 
 // ---------------------------------------------------------------------------
 // การคิดเงิน (meter_form.html #billingFields): หน่วยงาน / CT / ค่าสูญเสีย / ราคาต่อหน่วย
-//  - ค่าสูญเสียแสดงเฉพาะมิเตอร์ไฟที่เป็นยั่งยืน หรือมีค่าตั้งไว้แล้ว เลือกยั่งยืนแล้วช่องว่าง -> เติม 2
+//  - ค่าสูญเสียแสดงเฉพาะมิเตอร์ไฟที่เป็นยั่งยืน หรือมีค่าตั้งไว้แล้ว ช่องว่าง = 0 (data-default-sus)
 //    (server ใช้กติกาเดียวกันตอนช่องว่าง: billing.parse_loss_settings)
 //  - ตัวอย่างการคิดรวมทุกค่าใน #billingExample และสรุป CT ลง #ctSummary ให้กล่องยืนยัน (confirm_submit.js)
 // ไม่มี JS: ทุกช่องแสดงไว้ และ view ตรวจซ้ำทุกค่าอยู่แล้ว
@@ -335,32 +335,24 @@
   const summary = document.getElementById('ctSummary');
   const priceInput = document.getElementById('unitPriceInput');
   const typeSelect = document.getElementById('meterTypeSelect');
-  const detail = document.getElementById('ctDetail');
+  const multiplierInput = document.getElementById('ctMultiplierInput');
   const primarySelect = document.getElementById('ctPrimarySelect');
-  const ctExample = document.getElementById('ctExample');
+  const secondaryInput = document.getElementById('ctSecondaryInput');
+  const mismatch = document.getElementById('ctMismatch');
   const ownerField = document.getElementById('ownerField');
   const physicalNote = document.getElementById('ctPhysicalNote');
   const lossField = document.getElementById('lossField');
   const lossInput = document.getElementById('lossPctInput');
   const example = document.getElementById('billingExample');
-  const secondary = ctExample ? parseInt(ctExample.dataset.secondary || '5', 10) : 5;
 
   const fmt = (n) => n.toLocaleString('th-TH', { maximumFractionDigits: 2 });
   const money = (n) => n.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const isElectric = () => (typeSelect ? typeSelect.value === '8' : !!field);
-  const hasCt = () => {
-    const checked = field && field.querySelector('input[name="ct_flag"]:checked');
-    return !!checked && checked.value === '1';
-  };
   const owner = () => {
     const checked = ownerField && ownerField.querySelector('input[name="owner_unit"]:checked, input[name="owner_unit"][type="hidden"]');
     return checked ? checked.value : 'PHY';
   };
-  const primary = () => {
-    if (!primarySelect) return null;
-    const n = parseInt(primarySelect.value, 10);
-    return Number.isFinite(n) ? n : null;
-  };
+  const number = (el) => parseFloat((el.value.trim() || el.placeholder || '').replace(/,/g, ''));
   const lossPct = () => {
     if (!lossInput) return 0;
     const raw = lossInput.value.trim();
@@ -378,20 +370,26 @@
       field.querySelectorAll('input, select').forEach((el) => { el.disabled = !ctAllowed; });
     }
     if (physicalNote) physicalNote.classList.toggle('hidden', !(electric && !ctAllowed));
-    const ct = ctAllowed && hasCt();
-    if (detail) detail.classList.toggle('hidden', !ct);
 
-    const p = primary();
-    const mul = ct && p && p > secondary ? p / secondary : 1;
-    let text = 'ไม่มี CT (×1)';
-    if (ct) {
-      if (mul !== 1) {
-        if (ctExample) ctExample.textContent = '×' + fmt(mul);
-        text = 'มี CT ' + p + '/' + secondary + ' (×' + fmt(mul) + ')';
-      } else {
-        if (ctExample) ctExample.textContent = 'ต้องมากกว่า ' + secondary;
-        text = 'มี CT (ยังไม่ระบุอัตรา)';
+    // ตัวคูณที่กรอกเท่านั้นที่ใช้คิดเงิน (ว่าง = 1) อัตรา CT ใช้เทียบเพื่อเตือน บันทึกได้แม้ไม่ตรง
+    const mul = ctAllowed && multiplierInput ? number(multiplierInput) : 1;
+    const p = ctAllowed && primarySelect && primarySelect.value ? parseFloat(primarySelect.value) : null;
+    let text = 'ตัวคูณ ×' + (Number.isFinite(mul) ? fmt(mul) : '?');
+    let warning = '';
+    if (p) {
+      const s = number(secondaryInput);
+      const expected = Math.round((p / s) * 100) / 100;
+      text += ' (CT ' + p + '/' + s + ')';
+      if (!multiplierInput.value.trim()) {
+        warning = 'กรอกตัวคูณด้วย CT ' + p + '/' + s + ' ได้ตัวคูณ ' + fmt(expected);
+      } else if (Number.isFinite(expected) && expected !== mul) {
+        warning = 'ตัวคูณ ' + fmt(mul) + ' ไม่ตรงกับ CT ' + p + '/' + s + ' ซึ่งได้ ' + fmt(expected) + ' ระบบจะคิดเงินตามตัวคูณที่กรอก';
+        text += ' ไม่ตรงกับอัตราซึ่งได้ ' + fmt(expected);
       }
+    }
+    if (mismatch) {
+      mismatch.textContent = warning;
+      mismatch.classList.toggle('hidden', !warning);
     }
     if (summary) summary.value = electric ? text : 'มิเตอร์น้ำ (ไม่มี CT)';
 
@@ -407,7 +405,7 @@
     if (!example) return;
     const pct = showLoss ? lossPct() : 0;
     const price = priceInput && priceInput.value.trim() !== '' ? parseFloat(priceInput.value.replace(/,/g, '')) : defaultPrice;
-    if (!Number.isFinite(pct) || !Number.isFinite(price) || (ct && mul === 1)) {
+    if (!Number.isFinite(pct) || !Number.isFinite(price) || !Number.isFinite(mul)) {
       example.classList.add('hidden');
       return;
     }
@@ -423,16 +421,13 @@
 
   if (ownerField && lossInput) {
     ownerField.addEventListener('change', () => {
-      const def = lossInput.dataset.defaultSus;
-      const v = lossInput.value.trim();
-      if (owner() === 'SUS' && (v === '' || parseFloat(v) === 0)) lossInput.value = def;
-      if (owner() === 'PHY' && v !== '' && parseFloat(v) === parseFloat(def)) lossInput.value = '';
+      if (owner() === 'PHY') lossInput.value = '';
       sync();
     });
   } else if (ownerField) {
     ownerField.addEventListener('change', sync);
   }
-  [lossInput, priceInput].forEach((el) => { if (el) el.addEventListener('input', sync); });
+  [lossInput, priceInput, multiplierInput, secondaryInput].forEach((el) => { if (el) el.addEventListener('input', sync); });
   if (field) field.addEventListener('change', sync);
   if (typeSelect) typeSelect.addEventListener('change', sync);
   sync();
@@ -451,8 +446,9 @@
     ['subarea_id', 'พื้นที่ย่อย'],
     ['meter_no', 'เลขเครื่องวัด'],
     ['phase_type', 'ระบบไฟฟ้า'],
-    ['ct_flag', 'CT'],
-    ['ct_primary', 'CT'],
+    ['ct_multiplier', 'ตัวคูณ CT'],
+    ['ct_primary', 'อัตรา CT'],
+    ['ct_secondary', 'อัตรา CT'],
     ['owner_unit', 'หน่วยงาน'],
     ['loss_pct', 'ค่าสูญเสีย'],
     ['unit_price', 'ราคา'],

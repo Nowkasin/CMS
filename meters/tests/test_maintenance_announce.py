@@ -86,8 +86,13 @@ class AnnounceViewTests(NoDbTestCase):
         self.assertIn('แจ้งปิดปรับปรุงระบบ วันจันทร์ที่ 14 ธันวาคม 2642', body)
         self.assertIn('value="2099-12-14T08:00"', body)
         self.assertNotIn('data-announce-dismissible', body)  # ตัวอย่างไม่มีปุ่มปิด
-        self.assertIn('อีก 1 ชั่วโมง ระบบจะปิดปรับปรุง', body)    # ตัวอย่างแถบช่วงใกล้เวลา (ส้ม)
+        self.assertIn('อีก <span data-announce-left>1 ชั่วโมง</span> ระบบจะปิดปรับปรุง', body)    # ตัวอย่างแถบช่วงใกล้เวลา (ส้ม)
+        self.assertNotIn('data-announce-start', body)  # ตัวอย่างไม่นับถอยหลัง/ไม่เด้งเตือน
+        self.assertNotIn('data-announce-warning', body)
         self.assertIn('data-duration-from="announceStart"', body)
+        # ยืนยันอีกชั้นก่อนบันทึก: ประกาศขึ้นให้ผู้ใช้ทุกคน
+        self.assertIn('data-confirm-title="ประกาศให้ผู้ใช้ทุกคนเห็น?"', body)
+        self.assertIn('data-confirm-field="เริ่มปิดปรับปรุง"', body)
 
     def test_bad_input_keeps_typed_values(self):
         req = announce_request('post', data=dict(GOOD, end='2099-12-14T07:00'))

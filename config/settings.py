@@ -9,6 +9,7 @@ Django settings สำหรับโปรเจกต์ CMS
 """
 from pathlib import Path
 from decouple import config
+from django.utils.csp import CSP
 
 from config.url_prefix import url_prefix_settings
 
@@ -39,10 +40,15 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    # สองตัวนี้อยู่ก่อนโหมดปรับปรุง ให้หน้า 503 ได้ header (และ nonce) ด้วย
+    'django.middleware.clickjacking.XFrameOptionsMiddleware',
+    'django.middleware.csp.ContentSecurityPolicyMiddleware',
     # โหมดปรับปรุงระบบ (หน้า 503) -- ต้องอยู่ก่อน Session/Auth เพื่อไม่แตะฐานข้อมูลระหว่างปิดปรับปรุง
     'meters.maintenance.MaintenanceModeMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',  # จำเป็นสำหรับ request.session
     'django.contrib.auth.middleware.AuthenticationMiddleware',
+    # บล็อก IP ที่ยิงแบบเครื่องมือสแกน -- ต้องรู้ก่อนว่าล็อกอินอยู่ไหม แต่ต้องมาก่อนการพาไปหน้าล็อกอิน
+    'meters.scan_guard.ScanGuardMiddleware',
     # ทุกหน้าต้องล็อกอิน ยกเว้น view ที่ติด @login_not_required
     'django.contrib.auth.middleware.LoginRequiredMiddleware',
     # ตรวจสิทธิ์เมนูจาก Session ซ้ำฝั่ง Server ป้องกันการพิมพ์ URL เข้าโดยตรง
@@ -62,10 +68,12 @@ TEMPLATES = [
         'OPTIONS': {
             'context_processors': [
                 'django.template.context_processors.request',
+                'django.template.context_processors.csp',
                 'django.contrib.auth.context_processors.auth',
                 'meters.context_processors.cms_ui',
                 'meters.context_processors.cms_environment',
                 'meters.context_processors.cms_announcement',
+                'meters.context_processors.cms_security_alerts',
             ],
         },
     },
@@ -104,6 +112,8 @@ CACHES = {
     'default': {
         'BACKEND': 'django.core.cache.backends.filebased.FileBasedCache',
         'LOCATION': config('DJANGO_CACHE_DIR', default=str(BASE_DIR / 'var' / 'cache')),
+        # ค่าเริ่มต้น 300: ยิงชื่อมั่วเกินนี้ระบบจะสุ่มลบตัวนับล็อกอินผิดทิ้ง
+        'OPTIONS': {'MAX_ENTRIES': 10000},
     }
 }
 
@@ -134,11 +144,16 @@ FILE_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024
 # -----------------------------------------------------------------------
 EXCEL_UPLOAD_MAX_SIZE = 10 * 1024 * 1024
 EXCEL_UPLOAD_MAX_ROWS = 5000
+# ขนาดหลังแตกไฟล์ -- .xlsx คือ zip ไฟล์เล็กที่จงใจบีบอัดมา (zip bomb) แตกออกเป็นหลาย GB จนเครื่องล่มได้
+EXCEL_UPLOAD_MAX_UNZIPPED = 100 * 1024 * 1024
 
 SESSION_ENGINE = 'django.contrib.sessions.backends.db'
 SESSION_COOKIE_AGE = 60 * 60 * 2  # 2 ชั่วโมง พอสำหรับทำ wizard ให้จบ
+# ต่ออายุทุก request -> หมดอายุ = ไม่ใช้งานครบ SESSION_COOKIE_AGE พอดี ให้ตัวนับถอยหลัง/คำเตือน 5 นาที (session_timer.js) ตรงกับเซิร์ฟเวอร์
+SESSION_SAVE_EVERY_REQUEST = True
 SESSION_COOKIE_PATH = f'{SCRIPT_NAME_PREFIX}/' if SCRIPT_NAME_PREFIX else '/'
 CSRF_COOKIE_PATH = SESSION_COOKIE_PATH
+CSRF_FAILURE_VIEW = 'meters.views.auth.csrf_failure'
 # ตั้งชื่อ cookie ของ CMS เอง (แบบเดียวกับ incd_* ของ Incident) ให้แยกจากระบบ Django อื่นบนโดเมนเดียวกัน
 # ดูใน F12 ได้ว่าเป็นของระบบไหน -- เปลี่ยนชื่อแล้วผู้ใช้ที่ล็อกอินค้างอยู่ต้องล็อกอินใหม่หนึ่งครั้ง
 SESSION_COOKIE_NAME = config('DJANGO_SESSION_COOKIE_NAME', default='cms_sessionid')
@@ -162,6 +177,26 @@ SESSION_COOKIE_SAMESITE = 'Lax'
 SECURE_CONTENT_TYPE_NOSNIFF = True
 X_FRAME_OPTIONS = 'DENY'
 SECURE_REFERRER_POLICY = 'same-origin'
+# เบราว์เซอร์รันเฉพาะสคริปต์จากเว็บนี้ และ <script nonce="{{ csp_nonce }}"> เท่านั้น -- ข้อความที่ถูกฝังมากับข้อมูลจึงรันไม่ได้
+# ห้ามใช้ onclick/onchange ในแท็ก ให้ใช้ data-* กับ ui.js (test_security.py ตรวจ)
+# style ยังต้อง unsafe-inline เพราะ Template ใช้ style="..." หลายจุด
+SECURE_CSP = {
+    'default-src': [CSP.SELF],
+    'script-src': [CSP.SELF, CSP.NONCE],
+    'style-src': [CSP.SELF, CSP.UNSAFE_INLINE],
+    'img-src': [CSP.SELF, 'data:'],
+    'object-src': [CSP.NONE],
+    'base-uri': [CSP.SELF],
+    'form-action': [CSP.SELF],
+    'frame-ancestors': [CSP.NONE],
+}
+# Cloudflare Turnstile ในหน้าล็อกอิน (meters/captcha.py) -- เว้นว่าง = ใช้ภาพ CAPTCHA ที่ระบบสร้างเอง
+TURNSTILE_SITE_KEY = config('TURNSTILE_SITE_KEY', default='')
+TURNSTILE_SECRET_KEY = config('TURNSTILE_SECRET_KEY', default='')
+TURNSTILE_EXPECTED_HOSTNAME = config('TURNSTILE_EXPECTED_HOSTNAME', default='erpcore.swu.ac.th').strip().lower()
+if TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY:
+    SECURE_CSP['script-src'].append('https://challenges.cloudflare.com')
+    SECURE_CSP['frame-src'] = ['https://challenges.cloudflare.com']
 if USE_HTTPS:
     SECURE_HSTS_SECONDS = config('DJANGO_HSTS_SECONDS', default=3600, cast=int)
 if config('DJANGO_BEHIND_PROXY', default=False, cast=bool):
@@ -206,6 +241,12 @@ LOGGING = {
         'meters': {
             'handlers': ['console', 'file'],
             'level': LOG_LEVEL,
+            'propagate': False,
+        },
+        # ปลอม Host, CSRF ไม่ผ่าน, คำขอผิดปกติ -- ไว้ย้อนดูเมื่อสงสัยว่าถูกโจมตี
+        'django.security': {
+            'handlers': ['console', 'file'],
+            'level': 'WARNING',
             'propagate': False,
         },
         'django.request': {
@@ -262,7 +303,8 @@ CMS_ADMIN_GROUP_IDS = [
     ).split(',') if g.strip()
 ]
 
-# รหัสหน่วยงาน (CUR_DEPT_CD ใน v_sarabun_ess_Person) ที่ผู้ดูแลระบบตั้งประกาศปิดปรับปรุงได้ -- 5029 = ฝ่ายบริหารข้อมูลทรัพยากร
+# รหัสหน่วยงาน (CUR_DEPT_CD ใน v_sarabun_ess_Person) ที่ผู้ดูแลระบบตั้งประกาศปิดปรับปรุง
+# และดูคำสั่ง SQL ของระบบได้ -- 5029 = ฝ่ายบริหารข้อมูลทรัพยากร
 CMS_ANNOUNCE_DEPT_CODES = [
     c.strip() for c in config('CMS_ANNOUNCE_DEPT_CODES', default='5029').split(',') if c.strip()
 ]

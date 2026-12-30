@@ -23,7 +23,9 @@ middleware นี้วางไว้ก่อน Session/Auth ใน settings.
 
 ประกาศล่วงหน้า -- python manage.py maintenance announce "2026-12-14 08:00" "2026-12-14 12:00" [--message "..."]
   เขียน maintenance_announce.json ข้างไฟล์ธง ทุกหน้าในระบบแสดงแถบเตือน ANNOUNCE_DAYS วันก่อนเริ่ม
-  (สีส้ม ปิดไม่ได้ เมื่อเหลือไม่ถึง ANNOUNCE_URGENT) และหายเองเมื่อถึงเวลาเริ่ม -- ไม่ได้เปิดโหมดปรับปรุงให้
+  (สีส้ม ปิดไม่ได้ เมื่อเหลือไม่ถึง ANNOUNCE_URGENT) และหายเองเมื่อถึงเวลาเริ่ม
+  ช่วงเริ่ม–สิ้นสุดของประกาศ ระบบปิดปรับปรุงให้อัตโนมัติ (scheduled_closure, ผู้ใช้สั่ง 2026-12-21) ใช้ลิงก์ผ่าน
+  จากรหัสในไฟล์ประกาศ -- ยกเลิกประกาศ = เปิดระบบทันที / ปรับปรุงนานกว่านั้นให้แก้เวลาสิ้นสุดหรือสั่ง maintenance on
   ยกเลิกด้วย `maintenance announce off` -- หรือหน้าเว็บ /admin/announce/ (ผู้ดูแลระบบหน่วยงาน CMS_ANNOUNCE_DEPT_CODES)
 """
 import json
@@ -82,10 +84,18 @@ def read_flag_file():
 
 
 def maintenance_state():
-    """คืนข้อมูลโหมดปรับปรุงเมื่อเปิดอยู่ ไม่งั้นคืน None"""
+    """คืนข้อมูลโหมดปรับปรุงเมื่อเปิดอยู่ (ไฟล์ธง / .env / ถึงช่วงเวลาที่ประกาศไว้) ไม่งั้นคืน None"""
     flag = read_flag_file()
     if flag is None and not settings.CMS_MAINTENANCE_MODE:
-        return None
+        closure = scheduled_closure()
+        if closure is None:
+            return None
+        end = closure['end']
+        return {
+            'message': closure['message'] or str(settings.CMS_MAINTENANCE_MESSAGE or '').strip()[:MAX_MESSAGE_LEN],
+            'until': f'{thai_date(end)} เวลา {end:%H:%M} น.',
+            'bypass_token': closure['bypass_token'],
+        }
     flag = flag or {}
     message = str(flag.get('message') or settings.CMS_MAINTENANCE_MESSAGE or '').strip()
     until = str(flag.get('until') or settings.CMS_MAINTENANCE_UNTIL or '').strip()
@@ -116,7 +126,17 @@ def stored_announcement():
     except (OSError, ValueError, TypeError, KeyError):
         return None
     return {'start': start, 'end': end, 'key': data['start'],
-            'message': str(data.get('message') or '')[:MAX_MESSAGE_LEN]}
+            'message': str(data.get('message') or '')[:MAX_MESSAGE_LEN],
+            'bypass_token': str(data.get('bypass_token') or '')}
+
+
+def scheduled_closure(now=None):
+    """ประกาศที่ถึงช่วงปิดปรับปรุงแล้ว (เริ่ม <= now < สิ้นสุด) หรือ None"""
+    stored = stored_announcement()
+    now = now or timezone.now()
+    if stored and stored['start'] <= now < stored['end']:
+        return stored
+    return None
 
 
 def save_announcement(start_text, end_text, message):
@@ -130,15 +150,21 @@ def save_announcement(start_text, end_text, message):
         raise ValueError('รูปแบบเวลาไม่ถูกต้อง ต้องเป็น YYYY-MM-DD HH:MM (ค.ศ.) เช่น 2026-12-14 08:00') from None
     if end <= start:
         raise ValueError('เวลาสิ้นสุดต้องหลังเวลาเริ่ม')
-    if start <= timezone.now():
+    existing = stored_announcement()
+    # ระหว่างปิดปรับปรุงตามประกาศ แก้ได้ถ้าเวลาเริ่มเดิม (เช่นขยายเวลาสิ้นสุด)
+    if start <= timezone.now() and not (existing and existing['start'] == start):
         raise ValueError('เวลาเริ่มผ่านไปแล้ว')
+    if end <= timezone.now():
+        raise ValueError('เวลาสิ้นสุดผ่านไปแล้ว')
     message = (message or '').strip()
     if len(message) > MAX_MESSAGE_LEN:
         raise ValueError(f'ข้อความยาวเกิน {MAX_MESSAGE_LEN} อักขระ')
     path = announce_file_path()
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({'start': start.isoformat(), 'end': end.isoformat(), 'message': message},
-                               ensure_ascii=False), encoding='utf-8')
+    # รหัสลิงก์ผ่านเดิมใช้ต่อเมื่อแก้ประกาศ -- ลิงก์ที่ผู้ดูแลเก็บไว้/ cookie ในเบราว์เซอร์จะได้ไม่หลุด
+    token = (existing and existing['bypass_token']) or new_bypass_token()
+    path.write_text(json.dumps({'start': start.isoformat(), 'end': end.isoformat(), 'message': message,
+                                'bypass_token': token}, ensure_ascii=False), encoding='utf-8')
     return stored_announcement()
 
 
@@ -165,6 +191,9 @@ def describe_announcement(stored, now):
         'time_left': _time_left_label(start - now),
         'urgent': start - now <= ANNOUNCE_URGENT,
         'message': stored['message'],
+        # ให้ announce_timer.js นับถอยหลังด้วยนาฬิกาเซิร์ฟเวอร์ (now) ไม่ใช่นาฬิกาเครื่องผู้ใช้ที่อาจเพี้ยน
+        'start_ts': int(start.timestamp()),
+        'now_ts': int(now.timestamp()),
     }
 
 

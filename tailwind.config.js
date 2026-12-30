@@ -20,13 +20,23 @@ module.exports = {
       colors: {
         brand: {
           50: '#ECFBF5', 100: '#D1F5E6', 500: '#006767',
-          600: '#0C8F5E', 700: '#0A7A4F',
+          // 600 = hover ของปุ่มหลัก: เขียวหัวเป็ดเข้มกว่า 500 (ขาวบนพื้น 9.41:1) -- เดิม #0C8F5E อ่อนกว่า 500 ได้แค่ 4.11:1
+          600: '#004F4F', 700: '#0A7A4F',
         },
+        // ม่วงไทเรียน (สีย้อมจากหอยทะเล หายากที่สุดในโลกโบราณ) -- ใช้กับป้ายผู้ดูแลระบบเท่านั้น
+        tyrian: { 500: '#8F1457', 600: '#66023C' },
+      },
+      // ผิวเคลือบเงาของป้ายผู้ดูแลระบบ: แสงสะท้อนครึ่งบนทับม่วงไทเรียน + ขอบในสว่างบน/เข้มล่าง
+      backgroundImage: {
+        'tyrian-gloss': 'linear-gradient(to bottom, rgb(255 255 255 / .21), rgb(255 255 255 / .06) 48%, transparent 52%), linear-gradient(to right, #66023C, #8F1457, #66023C)',
+      },
+      boxShadow: {
+        'tyrian-gloss': 'inset 0 1px 0 rgb(255 255 255 / .22), inset 0 -2px 3px rgb(0 0 0 / .35), 0 1px 4px rgb(102 2 60 / .5)',
       },
       fontFamily: {
         sans: ['Prompt', 'sans-serif'],
       },
-      // แสงวาบกวาดผ่านป้ายทองผู้ดูแลระบบ (partials/top_nav.html) -- กวาด 40% ของรอบ แล้วพัก
+      // แสงวาบกวาดผ่านป้ายผู้ดูแลระบบ (partials/top_nav.html) -- กวาด 40% ของรอบ แล้วพัก
       keyframes: {
         shine: {
           '0%': { transform: 'translateX(0) skewX(-12deg)' },

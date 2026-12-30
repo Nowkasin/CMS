@@ -1,4 +1,4 @@
-﻿# meters/services/termination.py
+# meters/services/termination.py
 from .db import get_db_connection
 from .sql_utils import _to_sql_like_pattern
 

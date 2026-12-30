@@ -6,7 +6,7 @@
 <title>{% block title %}ทะเบียนมิเตอร์น้ำ-ไฟ x สัญญา{% endblock %}</title>
 <link rel="icon" type="image/png" href="{% static 'meters/images/Srinakharinwirot_Logo_TH_favicon.png' %}">
 <link rel="apple-touch-icon" href="{% static 'meters/images/Srinakharinwirot_Logo_TH_favicon.png' %}">
-<script>
+<script nonce="{{ csp_nonce }}">
   /* คืนสถานะย่อเมนูก่อนวาดหน้า กันแถบกระพริบ (ปุ่มและตัวจัดการอยู่ใน static/meters/js/sidebar.js) */
   try { if (localStorage.getItem('cms.sidebarCollapsed') === '1') document.documentElement.classList.add('sidebar-collapsed'); } catch (e) {}
   /* โหมดกลางคืน -- ใส่ก่อนวาดหน้า กันจอขาววาบ (ปุ่มสลับอยู่ใน static/meters/js/theme.js) ค่าเริ่มต้นคือกลางวัน */
@@ -62,6 +62,10 @@
   }
 </style>
 
+<style>
+  /* ระหว่างเปิดลิ้นชักเมนู (body.drawer-open ตั้งโดยสคริปต์ท้ายไฟล์) ซ่อนกล่องชวนทัวร์ของ tour.js ที่ลอยมุมซ้ายล่างทับเมนู */
+  body.drawer-open [data-tour-offer] { display: none; }
+</style>
 {% block extra_css %}{% endblock %}
 {% comment %}
 Tailwind สร้างเป็นไฟล์ในโปรเจกต์ (tools\build_css.ps1) ไม่โหลด CDN -- ค่าสี brand อยู่ที่ tailwind.config.js
@@ -69,7 +73,10 @@ Tailwind สร้างเป็นไฟล์ในโปรเจกต์ (
 {% endcomment %}
 <link rel="stylesheet" href="{% static 'meters/css/tailwind.css' %}">
 </head>
-<body class="min-h-screen bg-slate-50 font-sans text-gray-900" data-page="{{ request.resolver_match.url_name|default:'' }}">
+<body class="min-h-screen bg-slate-50 font-sans text-gray-900" data-page="{{ request.resolver_match.url_name|default:'' }}" data-festival-level="{% block festival_level %}auto{% endblock %}"{% if user.is_authenticated %} data-session-seconds="{{ cms_session_seconds }}"{% endif %}>
+{# พื้นเทศกาล/กระจก -- แสดงเมื่อมีเทศกาลหรือในหน้าแดชบอร์ด (static/meters/js/festival.js, ท้าย tools/tailwind.input.css) #}
+<div class="glass-bg" aria-hidden="true"><span></span><span></span><span></span></div>
+<div class="festival-fall" data-festival-fall aria-hidden="true"></div>
 {% include "meters/partials/top_nav.html" %}
 
 <div class="flex min-h-[calc(100vh-65px)] flex-col lg:flex-row">
@@ -80,8 +87,8 @@ Tailwind สร้างเป็นไฟล์ในโปรเจกต์ (
   <aside id="sidebarPanel"
          class="fixed inset-y-0 left-0 z-50 w-72 max-w-[85vw] -translate-x-full invisible overflow-y-auto border-r border-gray-200 bg-white shadow-xl transition-[transform,visibility,width] duration-200
                 lg:visible lg:sticky lg:bottom-auto lg:left-auto lg:top-16 lg:z-auto lg:h-[calc(100vh-64px)] lg:w-64 lg:max-w-none lg:flex lg:flex-col lg:translate-x-0 lg:overflow-hidden lg:shadow-none lg:shrink-0">
-    <div class="flex items-center justify-between border-b border-gray-100 px-4 py-3 lg:hidden">
-      <span class="text-sm font-semibold text-gray-900">เมนู</span>
+    <div class="flex items-center justify-between gap-2 border-b border-gray-100 px-4 py-3 lg:hidden">
+      {% include "meters/partials/drawer_user.html" %}
       <button type="button" id="sidebarClose"
               class="flex h-9 w-9 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100"
               aria-label="ปิดเมนู">
@@ -100,10 +107,11 @@ Tailwind สร้างเป็นไฟล์ในโปรเจกต์ (
         <span data-sidebar-label>ย่อเมนู</span>
       </button>
     </div>
+    {% include "meters/partials/drawer_actions.html" %}
     {# footer เล็กท้ายแถบเมนูแทนแถบเต็มความกว้าง ไม่กินพื้นที่ตาราง/หน้าพิมพ์ -- ซ่อนตอนย่อเมนู (CSS ด้านบน) #}
     {# จอ lg อยู่กลุ่มเดียวกับปุ่มย่อเมนู (ไม่มีเส้นคั่นซ้อน) px-7 = p-3 + px-4 ของปุ่ม ให้ชิดซ้ายแนวเดียวกับลูกศร « #}
     {# มือถือไม่มีปุ่มนั้นจึงมีเส้นคั่นเอง #}
-    <footer id="sidebarFooter" class="border-t border-gray-100 px-7 py-3 text-[11px] leading-4 text-gray-400 lg:border-t-0 lg:pt-0">
+    <footer id="sidebarFooter" class="border-t border-gray-100 px-7 py-3 text-xs leading-4 text-gray-500 lg:border-t-0 lg:pt-0">
       <p>&copy; {% now "Y" %} | SWU | CMS</p>
       <p>Powered by
         <a href="https://erp.op.swu.ac.th" target="_blank" rel="noopener noreferrer"
@@ -112,9 +120,11 @@ Tailwind สร้างเป็นไฟล์ในโปรเจกต์ (
     </footer>
   </aside>
   <main class="min-w-0 flex-1">
-    <div class="wrap px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8">
+    <div class="wrap relative px-4 py-5 sm:px-6 sm:py-6 lg:px-8 lg:py-8">
+      <div class="festival-decor" data-festival-decor aria-hidden="true"></div>
       {% include "meters/partials/maintenance_banner.html" %}
       {% include "meters/partials/maintenance_announce.html" %}
+      {% include "meters/partials/security_alerts.html" %}
       {% include "meters/partials/view_as_banner.html" %}
       {% block content %}{% endblock %}
     </div>
@@ -184,12 +194,17 @@ Tailwind สร้างเป็นไฟล์ในโปรเจกต์ (
 
 <script src="{% static 'meters/js/confirm_submit.js' %}" defer></script>
 <script src="{% static 'meters/js/custom_select.js' %}" defer></script>
+<script src="{% static 'meters/js/loader_mascot.js' %}" defer></script>
+<script src="{% static 'meters/js/festival.js' %}" defer></script>
 <script src="{% static 'meters/js/ui.js' %}" defer></script>
 <script src="{% static 'meters/js/tour.js' %}" defer></script>
 <script src="{% static 'meters/js/sidebar.js' %}" defer></script>
 <script src="{% static 'meters/js/theme.js' %}" defer></script>
+{# announce_timer ก่อน session_timer: ตั้ง window.cmsAnnounceStart ให้ตัวนับเมนูบัญชี #}
+<script src="{% static 'meters/js/announce_timer.js' %}" defer></script>
+<script src="{% static 'meters/js/session_timer.js' %}" defer></script>
 <script src="{% static 'meters/js/back_to_top.js' %}" defer></script>
-<script>
+<script nonce="{{ csp_nonce }}">
   // ลิ้นชักเมนูบนมือถือ: ปุ่มขีด 3 ขีดอยู่ใน top_nav.html (id=sidebarOpen)
   (function () {
     var panel = document.getElementById('sidebarPanel');
@@ -203,6 +218,7 @@ Tailwind สร้างเป็นไฟล์ในโปรเจกต์ (
       panel.classList.toggle('invisible', !open);
       backdrop.classList.toggle('hidden', !open);
       document.body.classList.toggle('overflow-hidden', open);
+      document.body.classList.toggle('drawer-open', open);
       openBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
     }
 
@@ -213,6 +229,7 @@ Tailwind สร้างเป็นไฟล์ในโปรเจกต์ (
     window.addEventListener('resize', function () { if (window.innerWidth >= 1024) setOpen(false); });
   })();
 </script>
+{% if user.is_authenticated %}{% include "meters/partials/session_warning.html" %}{% endif %}
 {% block extra_js %}{% endblock %}
 </body>
 </html>

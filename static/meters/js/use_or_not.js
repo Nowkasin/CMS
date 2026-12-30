@@ -45,6 +45,14 @@
     }, 200);
   }
 
+  // ยังไม่มีเลขอ่านรอบนี้ (meter_form.html) -- ต้องติ๊กยืนยันก่อน view ก็ตรวจซ้ำอีกชั้น
+  const finalConfirm = document.getElementById('confirmNoFinalReading');
+  if (finalConfirm) {
+    const sync = () => { btnYes.disabled = !finalConfirm.checked; btnYes.classList.toggle('opacity-50', !finalConfirm.checked); };
+    finalConfirm.addEventListener('change', sync);
+    sync();
+  }
+
   openBtn.addEventListener('click', openModal);
   btnNo.addEventListener('click', closeModal);
   backdrop.addEventListener('click', closeModal);

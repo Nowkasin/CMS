@@ -14,6 +14,7 @@
   2) ในทรานแซกชันเดียวกับงาน -- ต้องล้มพร้อมงานหลัก จึงเขียนบน cursor/SP เดียวกัน:
        นำเข้าไฟล์ Excel (services/meter_import.commit_staged_rows)
        ยกเลิกสัญญา บันทึก/ลบ/ปิดการตั้งหนี้มิเตอร์ (เขียนใน SP ฝั่งฐานข้อมูล)
+       ปลดล็อกเลขอ่านที่ตั้งหนี้แล้ว (services/reading_unlock.py)
   3) meters/signals.py      -- เข้า/ออกระบบ และล็อกอินไม่สำเร็จ
 
 view ส่งผลลัพธ์ให้ middleware ได้ทาง request.activity_result (dict) เช่น id ที่เพิ่งสร้าง
@@ -33,7 +34,8 @@ POST ที่ไม่อยู่ในทั้งตารางลงทะ
 import logging
 
 from .services import activity_log as activity
-from .services.billing import OWNER_LABELS, owner_unit_of
+from .services.billing import OWNER_LABELS, ct_text, owner_unit_of
+from .scan_guard import client_text
 from .services import (
     fetch_meter_by_id,
     fetch_phase_type_by_id,
@@ -47,8 +49,10 @@ logger = logging.getLogger(__name__)
 EXCLUDE = frozenset({
     'login', 'logout',
     'step1', 'step2', 'step3', 'step4', 'restart',
+    'upload_demo',   # โหมดสาธิตการนำเข้า -- แค่ใส่ข้อมูลตัวอย่างใน session ไม่ใช่การกระทำจริง
     'termination_detail', 'termination_toggle', 'termination_toggle_all',
     'termination_delete', 'termination_close_meters',
+    'reading_unlock',
 })
 
 
@@ -124,7 +128,7 @@ def _with_ct_text(meter):
     if not meter:
         return meter
     if meter.get('Meter_type_cd') == 8:
-        meter['CT_text'] = (f"{meter.get('Ct_primary')}/5" if meter.get('Ct_flag') else 'ไม่มี')
+        meter['CT_text'] = ct_text(meter) or 'ไม่มี'
     # Owner_unit เก็บเป็นรหัส (PHY/SUS) -- แปลงเป็นชื่อหน่วยงานให้อ่านใน log ได้
     meter['Owner_text'] = OWNER_LABELS.get(owner_unit_of(meter.get('Owner_unit')))
     return meter
@@ -187,7 +191,7 @@ SUBAREA_FIELDS = {
 }
 
 
-def _snapshot_subarea(subarea_id, year, month):
+def _snapshot_subarea(subarea_id, year, month, contract_id=None):
     info = fetch_subarea_meters(subarea_id)
     if not info:
         return None
@@ -197,13 +201,13 @@ def _snapshot_subarea(subarea_id, year, month):
     ids = [m['Meter_id'] for m in (water, electric) if m]
     if ids and year and month:
         # ถือว่า billing_year ที่ฟอร์มส่งมาเป็น พ.ศ. (ตรงกับพารามิเตอร์ billing_year_be ของ service)
-        readings = fetch_readings_for_meters(ids, year, month)
+        readings = fetch_readings_for_meters(ids, year, month, contract_id)
 
     def reading(meter, key):
         return readings.get(int(meter['Meter_id']), {}).get(key) if meter else None
 
     return {
-        'contract_id': info.get('contract_no'),   # contract_no ใน service คือ Contract_id (int)
+        'contract_id': contract_id or info.get('contract_no'),   # contract_no ใน service คือ Contract_id (int)
         'water_no': water.get('Meter_no') if water else None,
         'electric_no': electric.get('Meter_no') if electric else None,
         'electric_phase': electric.get('Phase_type') if electric else None,
@@ -220,13 +224,13 @@ def _period_from_post(request):
 
 def _edit_meter_before(request, kwargs):
     year, month = _period_from_post(request)
-    return _snapshot_subarea(kwargs.get('subarea_id'), year, month)
+    return _snapshot_subarea(kwargs.get('subarea_id'), year, month, _to_int(request.POST.get('contract')))
 
 
 def _edit_meter_build(request, kwargs, before, response):
     subarea_id = kwargs.get('subarea_id')
     year, month = _period_from_post(request)
-    after = _snapshot_subarea(subarea_id, year, month)
+    after = _snapshot_subarea(subarea_id, year, month, _to_int(request.POST.get('contract')))
     if not before or not after:
         return None
     changes = _diff(before, after, SUBAREA_FIELDS)
@@ -328,7 +332,7 @@ def _export_build(request, kwargs, before, response):
     search = (request.GET.get('q') or '').strip()
     detail = f'ส่งออกมิเตอร์เป็น Excel · {type_label}'
     if search:
-        detail += f' · ค้นหา "{search}"'
+        detail += f' · ค้นหา "{search[:100]}"'   # คำค้นยาวต้องไม่ดัน IP ท้ายข้อความหลุด
     return {
         'action': activity.ACTION_EXPORT_METERS,
         'ref_text': search or None,
@@ -441,8 +445,8 @@ REGISTRY = {
     'edit_meter':     {'methods': ('POST',), 'before': _edit_meter_before, 'build': _edit_meter_build},
     'phase_new':      {'methods': ('POST',), 'before': _phase_before,      'build': _phase_build},
     'phase_edit':     {'methods': ('POST',), 'before': _phase_before,      'build': _phase_build},
-    'download_excel': {'methods': ('POST',), 'before': None, 'build': _download_build},
-    'export_meters':  {'methods': ('GET',),  'before': None, 'build': _export_build},
+    'download_excel': {'methods': ('POST',), 'before': None, 'build': _download_build, 'client': True},
+    'export_meters':  {'methods': ('GET',),  'before': None, 'build': _export_build, 'client': True},
     'invoice_print':  {'methods': ('GET',),  'before': None, 'build': _invoice_print_build},
     'dishwash':       {'methods': ('POST',), 'before': None, 'build': _dishwash_build},
     'view_as_start':  {'methods': ('POST',), 'before': None, 'build': _view_as_build},
@@ -503,4 +507,6 @@ class ActivityLogMiddleware:
         if not data:
             return
         action = data.pop('action')
+        if state['spec'].get('client'):   # นำข้อมูลออก: เก็บที่มาไว้สืบย้อน ผู้ที่ไม่ใช่ผู้ดูแลไม่เห็นบรรทัดนี้ (views/activity_log.py)
+            data['detail'] += f'\n{client_text(request)}'
         activity.log_activity_safe(action, request.user.get_username(), **data)

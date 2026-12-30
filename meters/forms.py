@@ -55,7 +55,10 @@ class ExcelUploadForm(forms.Form):
                     'ไฟล์นี้ไม่ใช่ไฟล์ Excel ที่อ่านได้ -- อาจเป็นไฟล์ชนิดอื่นที่เปลี่ยนนามสกุลมา '
                     'หรือไฟล์เสียหาย'
                 )
-            if XLSX_MARKER not in zipfile.ZipFile(f).namelist():
+            entries = zipfile.ZipFile(f).infolist()
+            if sum(entry.file_size for entry in entries) > settings.EXCEL_UPLOAD_MAX_UNZIPPED:
+                raise forms.ValidationError('ข้อมูลในไฟล์ใหญ่เกินกำหนด -- กรุณาลบชีทหรือรูปที่ไม่ใช้แล้วลองใหม่')
+            if XLSX_MARKER not in [entry.filename for entry in entries]:
                 raise forms.ValidationError(
                     'ไฟล์นี้เป็นไฟล์บีบอัดแต่ไม่ใช่ Excel -- กรุณาตรวจสอบว่าเลือกไฟล์ถูกต้อง'
                 )

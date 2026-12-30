@@ -1,3 +1,7 @@
+import logging
+
+from django.core.cache import cache
+
 from .access_control import is_cms_admin as can_manage_settings
 
 
@@ -11,6 +15,10 @@ def cms_ui(request):
 from django.conf import settings
 
 from .permissions import VIEW_AS_KEY, can_announce, is_cms_admin, owner_scope
+from .services import activity_log as activity
+from .utils import thai_datetime
+
+logger = logging.getLogger(__name__)
 
 
 def cms_environment(request):
@@ -35,7 +43,17 @@ def cms_environment(request):
         'cms_owner_scope_note': _owner_scope_note(session),
         # แสดงป้ายหน่วยงานรายมิเตอร์เฉพาะคนที่เห็นมากกว่าหนึ่งหน่วยงาน -- คนหน่วยงานเดียวเห็นซ้ำทุกแถวไม่มีประโยชน์
         'cms_multi_unit': _multi_unit(session),
+        'cms_unit_label': _unit_label(session),
+        # บรรทัดท้ายเมนูบัญชีทรงบิล: ไม่ใช้งานเกินกี่ชั่วโมงแล้วหลุด (session หมดอายุนับจากครั้งล่าสุดที่ session ถูกบันทึก)
+        'cms_session_hours': settings.SESSION_COOKIE_AGE // 3600,
+        'cms_session_seconds': settings.SESSION_COOKIE_AGE,
     }
+
+
+def _unit_label(session):
+    """ป้ายหน่วยงานในหัวลิ้นชักมือถือ (drawer_user.html) -- ผู้ดูแล/ไม่มีหน่วยงาน = '' (ป้ายบทบาทบอกอยู่แล้ว)"""
+    from .services.billing import OWNER_LABELS
+    return ' · '.join(OWNER_LABELS[u] for u in sorted(owner_scope(session) or ()))
 
 
 def _multi_unit(session):
@@ -59,3 +77,24 @@ def cms_announcement(request):
     """แถบประกาศปิดปรับปรุงล่วงหน้า (partials/maintenance_announce.html) -- อ่านไฟล์ ไม่แตะฐานข้อมูล"""
     from .maintenance import announcement
     return {'cms_announcement': announcement()}
+
+
+def alert_seen_key(user):
+    return f'cms-alert-seen:{user.get_username()}'
+
+
+def cms_security_alerts(request):
+    """แถบเตือนผู้ดูแลระบบ (partials/security_alerts.html) -- หายเมื่อเปิดหน้าประวัติแล้ว (views/activity_log.py จดเลขล่าสุดไว้)"""
+    session = getattr(request, 'session', None)
+    if session is None or not is_cms_admin(session) or session.get(VIEW_AS_KEY):
+        return {}
+    alerts = cache.get('cms-security-alerts')
+    if alerts is None:
+        try:
+            alerts = activity.fetch_security_alerts()
+        except Exception:   # ฐานข้อมูลสะดุดต้องไม่ทำให้ทุกหน้าของผู้ดูแลล้ม
+            logger.exception('อ่านเหตุการณ์ความปลอดภัยไม่สำเร็จ')
+            alerts = []
+        cache.set('cms-security-alerts', alerts, 60)
+    seen = cache.get(alert_seen_key(request.user)) or 0
+    return {'cms_security_alerts': [{**a, 'at': thai_datetime(a['at'])} for a in alerts if a['id'] > seen]}

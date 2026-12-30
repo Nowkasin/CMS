@@ -8,7 +8,7 @@
   - ป้ายซ้าย ช่องขวา แบ่งเป็น เครื่องวัด / การคิดเงิน / หมายเหตุ แผงขวา (เฉพาะแก้ไข) เป็นข้อมูลอ่านอย่างเดียว
   - หน้าแก้ไข: พื้นที่ย่อยล็อกไว้ กด "ย้ายพื้นที่" จึงเปิดช่องค้นหา (select จริงยังส่งค่าเดิมเสมอ)
   - ชื่อช่อง POST, #meterForm, #meterNoInput, #openDisableBtn/#enableBtn (tour.js), #useOrNotField,
-    #subarea*, #phaseField, #ctField/#ctDetail/#ctExample/#ctSummary, #unitPriceInput (meter_form.js) ห้ามเปลี่ยน
+    #subarea*, #phaseField, #ctField/#ctMultiplierInput/#ctPrimarySelect/#ctSecondaryInput/#ctMismatch/#ctSummary, #unitPriceInput (meter_form.js) ห้ามเปลี่ยน
 {% endcomment %}
 
 {% block content %}
@@ -90,7 +90,7 @@
               {# --- ช่องค้นหา + รายการผลลัพธ์ (JS เอา .hidden ออกเมื่อพร้อมใช้) --- #}
               <div id="subareaCombo" class="relative hidden">
                 <div class="relative">
-                  <svg class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400"
+                  <svg class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500"
                        fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
                     <circle cx="11" cy="11" r="7"/><path stroke-linecap="round" d="M21 21l-4.3-4.3"/>
                   </svg>
@@ -100,7 +100,7 @@
                          placeholder="รหัสพื้นที่ ชื่อพื้นที่ หรือชื่อสถานที่"
                          class="w-full rounded-lg border border-gray-200 py-2.5 pl-9 pr-10 text-base focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-200 sm:py-2 sm:pr-9 sm:text-sm">
                   <button type="button" id="subareaClear" aria-label="ล้างพื้นที่ที่เลือก" title="ล้างพื้นที่ที่เลือก"
-                          class="absolute right-1.5 top-1/2 flex hidden h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-gray-400 hover:bg-gray-100 hover:text-gray-600 sm:right-2 sm:h-6 sm:w-6">
+                          class="absolute right-1.5 top-1/2 flex hidden h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-gray-500 hover:bg-gray-100 hover:text-gray-600 sm:right-2 sm:h-6 sm:w-6">
                     <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
                       <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
                     </svg>
@@ -132,7 +132,7 @@
                 {% endfor %}
               </select>
 
-              <p id="subareaHint" class="mt-1.5 text-xs {% if selected_subarea_id %}font-medium text-brand-600{% else %}text-gray-400{% endif %}">
+              <p id="subareaHint" class="mt-1.5 text-xs {% if selected_subarea_id %}font-medium text-brand-600{% else %}text-gray-500{% endif %}">
                 {% if selected_subarea_id %}เลือกไว้: {{ selected_subarea_id }}{% else %}ยังไม่ได้เลือกพื้นที่{% endif %}
               </p>
               {% if meter_id %}
@@ -174,7 +174,7 @@
             {% comment %}
               การ "Gen เลขให้" ของ sp_Contract_Meter_Save ต่างกันตามกรณี ข้อความจึงต้องเปลี่ยนตาม:
                 - เพิ่มใหม่ + น้ำ + เว้นว่าง -> SP gen ให้ (W001, W002, ...)
-                - เพิ่มใหม่ + ไฟ + เว้นว่าง -> NULL ไม่ gen (ไฟต้องใช้เลขจริงจากการไฟฟ้า)
+                - เพิ่มใหม่ + ไฟ + เว้นว่าง -> CMS สร้างให้ (E001, E002, ... next_electric_meter_no)
                 - แก้ไข (ทุกประเภท) -> สาขา UPDATE SET Meter_no ตรงๆ เว้นว่าง = เลขเดิมหายถาวร (view บล็อกไว้)
               maxlength ตรงกับคอลัมน์จริง service ตรวจซ้ำ (MAX_METER_NO_LEN)
             {% endcomment %}
@@ -182,8 +182,8 @@
                    maxlength="{{ max_meter_no_len }}" autocomplete="off"
                    data-confirm-field="เลขประจำเครื่องวัด"
                    data-ph-water="เว้นว่างได้ ระบบจะ Gen เลขชั่วคราวให้ (W001, W002, ...)"
-                   data-ph-electric="เลขเครื่องวัดจริงจากการไฟฟ้า (เว้นว่างได้ แล้วมากรอกภายหลัง)"
-                   placeholder="{% if meter_id %}เลขเครื่องวัด{% elif meter.Meter_type_cd == 8 %}เลขเครื่องวัดจริงจากการไฟฟ้า (เว้นว่างได้ แล้วมากรอกภายหลัง){% else %}เว้นว่างได้ ระบบจะ Gen เลขชั่วคราวให้ (W001, W002, ...){% endif %}"
+                   data-ph-electric="เลขบนเครื่อง ถ้าไม่มีเว้นว่าง ระบบสร้างให้ (E001, E002, ...)"
+                   placeholder="{% if meter_id %}เลขเครื่องวัด{% elif meter.Meter_type_cd == 8 %}เลขบนเครื่อง ถ้าไม่มีเว้นว่าง ระบบสร้างให้ (E001, E002, ...){% else %}เว้นว่างได้ ระบบจะ Gen เลขชั่วคราวให้ (W001, W002, ...){% endif %}"
                    class="w-full rounded-lg border border-gray-200 px-3 py-2.5 font-mono text-base focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-200 sm:py-2 sm:text-sm">
             {% if meter_id %}
             <p class="mt-1.5 text-xs text-gray-500">พิมพ์เลขใหม่ทับได้เลย ห้ามเว้นว่าง เพราะเลขเดิมจะหายถาวร ถ้าเลิกใช้ให้ปิดใช้งานแทน</p>
@@ -220,7 +220,7 @@
           หน่วยงาน / CT / ค่าสูญเสีย / ราคาต่อหน่วย -- ยอดบิลคิดจากค่าตรงนี้ (meters/services/billing.py)
           ไม่ได้ดูว่าใครเป็นคนบันทึกเลขอ่าน มิเตอร์น้ำไม่มี CT และไม่คิดค่าสูญเสีย (view บังคับ)
           แสดงทุกช่องไว้เสมอ ไม่พับ -- ผู้ใช้ต้องเห็นว่าตั้งค่าการคิดเงินได้ที่หน้านี้ (ผู้ใช้ตัดสิน 2026-12-02)
-          #ctField/#ctDetail/#ctExample/#ctSummary/#unitPriceInput/#ownerField/#lossField ถูกอ้างใน meter_form.js
+          #ctField/#ctMultiplierInput/#ctPrimarySelect/#ctSecondaryInput/#ctMismatch/#ctSummary/#unitPriceInput/#ownerField/#lossField ถูกอ้างใน meter_form.js
         {% endcomment %}
         <div class="border-t border-gray-200 pt-4 sm:pt-5">
           <h2 class="text-sm font-semibold text-gray-900">การคิดเงิน</h2>
@@ -265,28 +265,42 @@
           <fieldset id="ctField" class="border-t border-gray-100 {% if not meter_id and meter.Meter_type_cd != 8 or loss.owner_unit == 'PHY' %}hidden{% endif %}">
             <legend class="sr-only">หม้อแปลงกระแส (CT)</legend>
             <div class="grid grid-cols-1 gap-2 py-4 sm:grid-cols-[160px_minmax(0,1fr)] sm:gap-4">
-              <p class="text-sm font-medium text-gray-900 sm:pt-1.5" aria-hidden="true">CT</p>
-              <div class="flex flex-col gap-3 sm:flex-row sm:items-start">
-                <div class="inline-grid w-fit shrink-0 grid-cols-2 gap-1 whitespace-nowrap rounded-lg bg-gray-100 p-1">
-                  <label class="cursor-pointer rounded-md px-4 py-1.5 text-center text-sm text-gray-600 has-[:checked]:bg-white has-[:checked]:font-semibold has-[:checked]:text-gray-900 has-[:checked]:shadow-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand-500">
-                    <input type="radio" name="ct_flag" value="0" {% if not ct.ct_flag %}checked{% endif %} class="sr-only">
-                    ไม่มี CT
-                  </label>
-                  <label class="cursor-pointer rounded-md px-4 py-1.5 text-center text-sm text-gray-600 has-[:checked]:bg-white has-[:checked]:font-semibold has-[:checked]:text-amber-800 has-[:checked]:shadow-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand-500">
-                    <input type="radio" name="ct_flag" value="1" {% if ct.ct_flag %}checked{% endif %} class="sr-only">
-                    มี CT
-                  </label>
+              <div>
+                <label for="ctMultiplierInput" class="text-sm font-medium text-gray-900">ตัวคูณ CT</label>
+                <p class="text-xs text-gray-500">ใช้คิดเงิน</p>
+              </div>
+              <div>
+                <div class="flex items-center gap-2">
+                  <span class="text-sm text-gray-500">×</span>
+                  <input type="text" inputmode="decimal" name="ct_multiplier" id="ctMultiplierInput" autocomplete="off"
+                         value="{{ ct.multiplier }}" placeholder="1" aria-describedby="ctMultiplierHint"
+                         class="w-28 rounded-lg border border-gray-200 px-3 py-2.5 text-right text-base tabular-nums placeholder:text-gray-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-200 sm:py-2 sm:text-sm">
                 </div>
-                <div id="ctDetail" class="flex flex-wrap items-center gap-2 {% if not ct.ct_flag %}hidden{% endif %}">
-                  <label for="ctPrimarySelect" class="sr-only">อัตรา CT</label>
+                <p id="ctMultiplierHint" class="mt-1.5 text-xs text-gray-500">หารอัตรา CT มาให้แล้ว เช่น CT 100/5 กรอก 20 ถ้าไม่มี CT เว้นว่าง (= 1)</p>
+              </div>
+            </div>
+            <div class="grid grid-cols-1 gap-2 border-t border-gray-100 py-4 sm:grid-cols-[160px_minmax(0,1fr)] sm:gap-4">
+              <div>
+                <label for="ctPrimarySelect" class="text-sm font-medium text-gray-900">อัตรา CT</label>
+                <p class="text-xs text-gray-500">เก็บไว้ดู ไม่ใช้คิดเงิน</p>
+              </div>
+              <div>
+                <div class="flex items-center gap-2">
                   <select name="ct_primary" id="ctPrimarySelect"
-                          class="w-36 rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-base text-gray-700 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-200 sm:py-2 sm:text-sm">
+                          class="w-32 rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-base text-gray-700 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-200 sm:py-2 sm:text-sm">
+                    <option value="">ไม่ระบุ</option>
                     {% for p in ct_primary_options %}
-                      <option value="{{ p }}" {% if ct.ct_primary == p %}selected{% endif %}>{{ p }}/{{ ct_secondary }}</option>
+                      <option value="{{ p }}" {% if ct.primary == p %}selected{% endif %}>{{ p }}</option>
                     {% endfor %}
                   </select>
-                  <span id="ctExample" class="text-sm font-medium text-amber-800" data-secondary="{{ ct_secondary }}">{% if ct.ct_flag and ct.multiplier %}×{{ ct.multiplier|floatformat:"-2" }}{% endif %}</span>
+                  <span class="text-sm text-gray-500">/</span>
+                  <label for="ctSecondaryInput" class="sr-only">ตัวหารของอัตรา CT</label>
+                  <input type="text" inputmode="numeric" name="ct_secondary" id="ctSecondaryInput" autocomplete="off"
+                         value="{{ ct.secondary }}" placeholder="{{ ct_secondary }}"
+                         class="w-20 rounded-lg border border-gray-200 px-3 py-2.5 text-right text-base tabular-nums placeholder:text-gray-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-200 sm:py-2 sm:text-sm">
                 </div>
+                {# เตือนเมื่อตัวคูณไม่ตรงกับอัตรา (meter_form.js) บันทึกได้ตามที่กรอก #}
+                <p id="ctMismatch" class="mt-2 hidden rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800" role="status"></p>
               </div>
             </div>
           </fieldset>
@@ -326,22 +340,23 @@
           <p id="billingExample" class="hidden border-t border-gray-100 py-3 text-sm text-gray-600" aria-live="polite"></p>
         </div>
         <input type="hidden" id="ctSummary" data-confirm-field="การคิดหน่วย"
-               value="{% if ct.ct_flag %}มี CT {{ ct.ct_primary }}/{{ ct_secondary }} (×{{ ct.multiplier|floatformat:'-2' }}){% else %}ไม่มี CT (×1){% endif %}">
+               value="ตัวคูณ ×{{ ct.multiplier|default:'1' }}">
 
         {# ================= หมายเหตุ ================= #}
         <div class="grid grid-cols-1 gap-2 border-t border-gray-200 py-4 sm:grid-cols-[160px_minmax(0,1fr)] sm:gap-4 sm:py-5">
           <div>
             <label for="meterRemarkInput" class="text-sm font-semibold text-gray-900">หมายเหตุ</label>
+            <p id="meterRemarkHint" class="mt-1 text-xs text-gray-500">แสดงใต้เลขมิเตอร์ในใบแจ้งหนี้ที่ส่งผู้เช่า</p>
           </div>
-          <textarea name="meter_remark" id="meterRemarkInput" rows="2" data-confirm-field="หมายเหตุ"
-                    maxlength="{{ max_meter_remark_len }}" placeholder="รายละเอียดเพิ่มเติม (ถ้ามี)"
+          <textarea name="meter_remark" id="meterRemarkInput" rows="2" data-confirm-field="หมายเหตุ" aria-describedby="meterRemarkHint"
+                    maxlength="{{ max_meter_remark_len }}" placeholder="มิเตอร์นี้วัดอะไร เช่น เครื่องซักผ้า หอ 3 (ถ้ามี)"
                     class="w-full rounded-lg border border-gray-200 px-3 py-2.5 text-base focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-200 sm:py-2 sm:text-sm">{{ meter.Meter_remark|default:'' }}</textarea>
         </div>
       </div>
 
       {# ---------- ข้อมูลประกอบ (อ่านอย่างเดียว) ---------- #}
       {% if side %}
-      <aside class="self-start border-l-2 border-brand-500 pl-4 text-sm">
+      <aside data-tour="meter-side" class="self-start border-l-2 border-brand-500 pl-4 text-sm">
         <dl class="space-y-3">
           <div>
             <dt class="text-xs text-gray-500">สัญญา</dt>
@@ -365,7 +380,7 @@
           <div>
             <dt class="text-xs text-gray-500">คิดเงินตอนนี้</dt>
             <dd class="text-gray-900">{{ side.billing.unit_price|floatformat:"2g" }} บาท/หน่วย{% if side.billing.unit_price_is_default %} <span class="text-xs text-gray-500">(ค่าเริ่มต้น)</span>{% endif %}
-              {% if side.billing.ct_flag %}<span class="block text-xs text-amber-800">CT {{ side.billing.ct_primary }}/5 ×{{ side.billing.multiplier|floatformat:"-2" }}</span>{% endif %}</dd>
+              {% if side.billing.multiplier != 1 %}<span class="block text-xs text-amber-800">CT {{ side.billing.ct_ratio|default:"" }} ×{{ side.billing.multiplier|floatformat:"-2" }}</span>{% endif %}</dd>
           </div>
         </dl>
         <div class="mt-4 space-y-1.5 border-t border-gray-200 pt-3 text-xs">
@@ -416,6 +431,16 @@
        class="relative mx-4 max-h-[calc(100dvh-2rem)] w-full max-w-sm scale-90 overflow-y-auto rounded-2xl bg-white p-5 opacity-0 shadow-xl transition-all duration-200 sm:p-6">
     <h3 id="confirmTitle" class="text-base font-semibold text-gray-900">ปิดใช้งานมิเตอร์ {{ meter.Meter_no|default:meter_id }}?</h3>
     <p class="mt-1 text-sm text-gray-500">ทะเบียนและเลขอ่านเดิมยังอยู่ครบ เปิดใช้งานกลับได้ภายหลัง ค่าที่แก้ในหน้านี้จะถูกบันทึกไปพร้อมกัน</p>
+    {% if side.final_missing %}
+    <div class="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800" data-final-reading-warning>
+      <p>ยังไม่ได้บันทึกเลขอ่านรอบ {{ side.current_label }}{% if side.last_label %} (ล่าสุด {{ side.last_label }}){% endif %} ปิดแล้วจะเก็บเงินช่วงสุดท้ายไม่ได้</p>
+      {% if can_record_reading %}<a href="{% url 'edit_meter' meter.SubArea_id %}" class="mt-1 inline-block font-medium underline underline-offset-4">บันทึกเลขอ่านก่อน</a>{% endif %}
+      <label class="mt-2 flex items-start gap-2">
+        <input type="checkbox" name="confirm_no_final_reading" value="1" form="meterForm" id="confirmNoFinalReading" class="mt-0.5">
+        <span>ยืนยันว่าไม่มียอดต้องเก็บแล้ว</span>
+      </label>
+    </div>
+    {% endif %}
     <div class="mt-5 flex gap-3">
       <button type="button" id="confirmNo"
               class="flex-1 rounded-lg border border-gray-200 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50">ไม่ปิด</button>

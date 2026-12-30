@@ -51,7 +51,7 @@ def search_row(**overrides):
     return row
 
 
-ELECTRIC = dict(Contract_fi_doc='2100004067', Contract_type_price_id='9', Contract_type_price_desc='ค่าไฟฟ้า',
+ELECTRIC = dict(Contract_fi_doc='2100004067', Contract_type_price_id='8', Contract_type_price_desc='ค่าไฟฟ้า',
                 Contract_debt_desc=None, Contract_debt_cd=None, Period='202605', Amount=Decimal('492.00'),
                 Meter_no='E-001', Reading_before=18368, Reading_after=18450, Line_seq=7, Line_source='M')
 
@@ -135,6 +135,9 @@ class InvoiceServiceTests(NoDbTestCase):
         self.assertNotIn('v_contract_price_tr', sql)
         self.assertNotIn("<> '7'", sql)                     # แบบร่างรวมค่าประกันสัญญาในใบ
         self.assertIn("i.Contract_type_price_id IN ('8', '9')", sql)
+        # รหัสมิเตอร์กับค่าใช้จ่ายเป็นชุดเดียวกัน (8 ไฟ, 9 น้ำ ตาม PRD) ห้ามกลับไปแปลงสลับ
+        self.assertNotIn('CASE ms.Meter_type_cd', sql)
+        self.assertNotIn('CASE i.Contract_type_price_id', sql)
         self.assertIn('EXISTS (SELECT 1 FROM dbo.Contract_price_tr', sql)
         self.assertIn('dbo.Contract_meter_reading_tr rd', sql)
         self.assertIn('rd.Reading_before', sql)
@@ -333,6 +336,28 @@ class InvoiceViewTests(NoDbTestCase):
     def test_print_without_docs_redirects(self):
         resp = invoice_view.invoice_print(make_request('/invoice/print/'))
         self.assertEqual(resp.status_code, 302)
+
+
+class MeterRemarkTests(NoDbTestCase):
+    """หมายเหตุมิเตอร์บอกว่ามิเตอร์วัดอะไร (เครื่องซักผ้า) ส่วนยอดที่ไม่มีมิเตอร์ยังเป็นบรรทัดเดียว"""
+
+    def rows(self, **line):
+        return invoice_view.build_invoice_rows([dict(
+            {'Contract_type_price_id': '8', 'Contract_type_price_desc': 'ค่าไฟฟ้า', 'Contract_fi_doc': '1',
+             'Amount': Decimal('600.00'), 'description': 'ค่าไฟฟ้า'}, **line)])
+
+    def test_remark_shown_under_meter_with_unit_notes(self):
+        meter = {'Line_source': 'M', 'Meter_no': '9143217', 'Units_used': Decimal('100')}
+        note = lambda **line: self.rows(**meter, **line)[1].get('note')
+        self.assertEqual(note(Meter_remark=' เครื่องซักผ้า\n หอ 3 ', Loss_pct=Decimal('2')),
+                         'เครื่องซักผ้า หอ 3 · สูญเสีย 2%')
+        self.assertIsNone(note(Meter_remark=None))
+        self.assertIsNone(note(Meter_remark='  '))
+
+    def test_installment_without_meter_is_one_line(self):
+        rows = self.rows(Line_source='I', Meter_no=None)
+        self.assertEqual([r['kind'] for r in rows], ['line'])
+        self.assertEqual(rows[0]['Amount'], Decimal('600.00'))
 
 
 class InvoicePrintLogTests(NoDbTestCase):

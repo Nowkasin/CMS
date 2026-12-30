@@ -2,7 +2,7 @@ from django.contrib.auth.models import User
 from django.contrib.sessions.backends.signed_cookies import SessionStore
 from django.template.loader import render_to_string
 from django.test import RequestFactory, override_settings
-from django.urls import resolve
+from django.urls import resolve, reverse
 
 from meters.templatetags.cms_text import is_one_of
 
@@ -108,3 +108,43 @@ class SidebarOrderTests(NoDbTestCase):
         self.assertIn('งานประจำเดือน', html)
         for heading in ('สัญญาและพื้นที่', 'ตั้งค่าและข้อมูลหลัก', '>ภาพรวม<'):
             self.assertNotIn(heading, html)
+
+
+@override_settings(CMS_ADMIN_GROUP_IDS=['9B148353-6383-40D7-B3B8-F04FC8C5A4C5'])
+class MobileDrawerTests(NoDbTestCase):
+    """ลิ้นชักเมนูบนมือถือ: ชื่อ ป้ายบทบาท เมนูผู้ดูแล โหมดสี และออกจากระบบ ย้ายมาจากแถบบน"""
+
+    def render(self, partial, groups, dept=None):
+        req = RequestFactory().get('/invoice/', HTTP_HOST='localhost')
+        req.user = User(username='tester')
+        req.session = SessionStore()
+        req.session['cms_permissions'] = {'invoice_print': True}
+        req.session['cms_groups'] = groups
+        req.session['cms_display_name'] = 'ทดสอบ ระบบ'
+        if dept:
+            req.session['cms_dept_code'] = dept
+        req.resolver_match = resolve('/invoice/')
+        return render_to_string(f'meters/partials/{partial}.html', request=req)
+
+    def test_admin_header_and_admin_links(self):
+        self.assertIn('data-drawer-role>ผู้ดูแลระบบ<', self.render('drawer_user', [ADMIN_GROUP]))
+        html = self.render('drawer_actions', [ADMIN_GROUP])
+        self.assertIn('data-drawer-admin', html)
+        self.assertIn(reverse('group_permissions'), html)
+
+    @override_settings(CMS_OWNER_DEPT_CODES={'PHY': ['5024'], 'SUS': ['5025']})
+    def test_unit_label_for_staff_only(self):
+        req_unit = self.render('drawer_user', [STAFF_GROUP], dept='5025')
+        self.assertIn('data-drawer-unit>ส่วนพัฒนาความยั่งยืน<', req_unit)
+        self.assertNotIn('data-drawer-unit', self.render('drawer_user', [ADMIN_GROUP], dept='5025'))
+        self.assertNotIn('data-drawer-unit', self.render('drawer_user', [STAFF_GROUP], dept='9999'))
+
+    def test_staff_has_no_admin_links(self):
+        self.assertIn('data-drawer-role>เจ้าหน้าที่<', self.render('drawer_user', [STAFF_GROUP]))
+        self.assertNotIn('data-drawer-admin', self.render('drawer_actions', [STAFF_GROUP]))
+
+    def test_logout_is_post_with_csrf_and_theme_toggle(self):
+        html = self.render('drawer_actions', [STAFF_GROUP])
+        self.assertIn(f'<form method="post" action="{reverse("logout")}">', html)
+        self.assertIn('csrfmiddlewaretoken', html)
+        self.assertIn('data-theme-toggle', html)

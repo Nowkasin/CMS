@@ -2,10 +2,8 @@
 
 from .db import get_db_connection
 
-METER_TYPE_TO_PRICE_TYPE = {
-    9: '8',   # มิเตอร์น้ำ   -> ค่าน้ำประปา
-    8: '9',   # มิเตอร์ไฟฟ้า -> ค่าไฟฟ้า
-}
+# 8 = ไฟฟ้า, 9 = น้ำ -- รหัสเดียวกันทั้ง Meter_type_cd และ Contract_type_price_id (ตาม PRD)
+METER_TYPES = (8, 9)
 
 
 def fetch_contracts_for_download(meter_type_cd, billing_year_be, billing_month):
@@ -26,7 +24,7 @@ def fetch_contracts_for_download(meter_type_cd, billing_year_be, billing_month):
     ไม่ผูกกับมิเตอร์ ส่วนระบบนำเข้า Excel และหน้าแก้ไขมิเตอร์เขียนเลขอ่านลง
     Contract_meter_reading_tr (คีย์ Meter_id + Billing_year_be + Billing_month) ผลคือเลขที่เพิ่ง
     นำเข้าไม่ขึ้นในหน้าดาวน์โหลด/ไฟล์ที่ออกไป ตอนนี้ join ตารางใหม่ด้วย Meter_id ตรงๆ
-    (unique ต่อมิเตอร์ต่อรอบบิล จึงไม่ทำให้แถวเพิ่ม) แล้วเลือกใช้ตามนี้:
+    (unique ต่อมิเตอร์ต่อรอบบิลต่อสัญญา จึงไม่ทำให้แถวเพิ่ม) แล้วเลือกใช้ตามนี้:
       - มีแถวในตารางใหม่ของมิเตอร์นี้ในรอบบิลนี้ -> ใช้ค่า "ทั้งคู่" จากตารางใหม่ (ถ้าช่องไหนว่างก็ว่าง
         ไม่ดึงอีกฝั่งจากตารางเก่ามาผสม เพราะจะได้คู่ก่อน/หลังที่มาจากคนละที่)
       - ไม่มีแถวในตารางใหม่ -> ใช้ค่าจากตารางเดิมเหมือนที่เคยเป็น (รอบบิลเก่าก่อนมีระบบใหม่ยังเห็นข้อมูล)
@@ -40,10 +38,10 @@ def fetch_contracts_for_download(meter_type_cd, billing_year_be, billing_month):
         meter_type_cd = int(meter_type_cd)
     except (TypeError, ValueError):
         raise ValueError(f"meter_type_cd ต้องเป็น 9 (น้ำ) หรือ 8 (ไฟฟ้า) ได้รับ: {meter_type_cd!r}")
-    if meter_type_cd not in METER_TYPE_TO_PRICE_TYPE:
+    if meter_type_cd not in METER_TYPES:
         raise ValueError(f"meter_type_cd ต้องเป็น 9 (น้ำ) หรือ 8 (ไฟฟ้า) ได้รับ: {meter_type_cd!r}")
 
-    price_type_id = METER_TYPE_TO_PRICE_TYPE[meter_type_cd]
+    price_type_id = str(meter_type_cd)
     ad_year = billing_year_be - 543
 
     conn = get_db_connection()
@@ -75,6 +73,11 @@ def fetch_contracts_for_download(meter_type_cd, billing_year_be, billing_month):
                 rd.Meter_id AS Reading_meter_id,
                 rd.Reading_before AS New_read_before,
                 rd.Reading_after AS New_read_after,
+                -- CT / ค่าสูญเสีย สำหรับคอลัมน์ตรวจยอดในไฟล์ค่าไฟ (billing.ct_loss_columns) ค่ารอบนั้นก่อน ค่าทะเบียนรอง
+                rd.Ct_multiplier AS Rd_ct_multiplier, rd.Loss_pct AS Rd_loss_pct, rd.Document_type AS Rd_doc_type,
+                m.Ct_flag, m.Ct_primary, m.Ct_secondary, m.Ct_multiplier, m.Loss_pct,
+                -- ราคาต่อหน่วย สำหรับสูตรในชีทคำนวณ (download_workbook._write_calc_sheet)
+                rd.Unit_price AS Rd_unit_price, m.Unit_price,
                 -- เลขอ่านจากตารางงวดเดิม (fallback เมื่อไม่มีแถวในตารางใหม่)
                 dt.Contract_read_number_before,
                 dt.Contract_read_number_after,
@@ -97,16 +100,14 @@ def fetch_contracts_for_download(meter_type_cd, billing_year_be, billing_month):
             LEFT JOIN dbo.Contract_status_ms st ON st.Status_contract_id = c.Status_contract_id
             -- Contract_termination_tr มีได้ไม่เกิน 1 แถวต่อสัญญา (SP ปฏิเสธการบันทึกซ้ำ) จึงไม่ทำให้แถวงอก
             LEFT JOIN dbo.Contract_termination_tr t ON t.Contract_id = c.Contract_id
-            -- เลขอ่านของมิเตอร์ตัวนี้ในรอบบิลที่เลือก -- มี unique (Meter_id, Billing_year_be,
-            -- Billing_month) จึงได้ไม่เกิน 1 แถวต่อมิเตอร์ ไม่ทำให้ผลลัพธ์งอกแถว
+            -- เลขอ่านของมิเตอร์ตัวนี้ในรอบบิลที่เลือก เฉพาะของสัญญานี้ -- มี unique (Meter_id, Billing_year_be,
+            -- Billing_month, Contract_id) จึงได้ไม่เกิน 1 แถวต่อมิเตอร์ต่อสัญญา ไม่ทำให้ผลลัพธ์งอกแถว
             -- (ปีเป็น พ.ศ. ตรงๆ ไม่ต้องแปลง -- ต่างจากตารางงวดเดิมที่ต้องใช้ ค.ศ. ด้านล่าง)
             LEFT JOIN dbo.Contract_meter_reading_tr rd
                 ON rd.Meter_id = m.Meter_id
                 AND rd.Billing_year_be = ?
                 AND rd.Billing_month = ?
-            -- dt.Contract_type_price_id ใช้รหัส "ประเภทค่าใช้จ่าย" ซึ่งสลับกับ Meter_type_cd
-            -- จึงต้องส่ง price_type_id ที่แปลงผ่าน METER_TYPE_TO_PRICE_TYPE มาแล้ว
-            -- ห้ามส่ง meter_type_cd ตรงๆ (ดูคอมเมนต์หัวไฟล์)
+                AND (rd.Contract_id = c.Contract_id OR rd.Contract_id IS NULL)
             LEFT JOIN dbo.Contract_Installment_tr_dt dt
                 ON dt.Contract_id = c.Contract_id
                 AND dt.Contract_type_price_id = ?

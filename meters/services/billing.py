@@ -3,8 +3,8 @@
 คิดหน่วยและยอดเงินค่าน้ำ/ค่าไฟจากเลขอ่านมิเตอร์ (สเปกผู้ใช้ 2026-12-01)
 
   ผลต่างหน้าปัด = เลขครั้งนี้ - เลขครั้งก่อน
-  หน่วยสูญเสีย  = ผลต่างหน้าปัด x Loss_pct / 100   (ส่วนพัฒนาความยั่งยืน 2% -- สเปก 2026-12-02)
-  ตัวคูณ        = Ct_primary / 5 ถ้ามี CT (ทุติยภูมิ 5 A เสมอ) ไม่มี CT = 1
+  หน่วยสูญเสีย  = ผลต่างหน้าปัด x Loss_pct / 100   (ยั่งยืนเคยคิด 2% เลิกคิดตั้งแต่ ต.ค. 2569 -- ผู้ใช้สั่ง 2026-12-29)
+  ตัวคูณ        = Ct_multiplier ที่ผู้ใช้กรอก ว่าง = 1 (อัตรา CT เก็บไว้อ้างอิง ไม่ใช้คิด -- ผู้ใช้สั่ง 2026-12-29)
   หน่วยจริง     = (ผลต่างหน้าปัด + หน่วยสูญเสีย) x ตัวคูณ
   ยอดเงิน       = หน่วยจริง x ราคาต่อหน่วย
 
@@ -34,12 +34,13 @@ OWNER_SUSTAIN = 'SUS'
 OWNER_LABELS = {OWNER_PHYSICAL: 'ส่วนพัฒนากายภาพ', OWNER_SUSTAIN: 'ส่วนพัฒนาความยั่งยืน'}
 # Document Type ในไฟล์ตั้งหนี้ (หัวคอลัมน์ไฟล์ดาวน์โหลด: กายภาพ = DR, ยั่งยืน = 61)
 OWNER_DOC_TYPE = {OWNER_PHYSICAL: 'DR', OWNER_SUSTAIN: '61'}
-# ค่าสูญเสียเริ่มต้นเมื่อเลือกหน่วยงานแล้วไม่ได้กรอก (สเปก: ยั่งยืน 2%) -- แก้รายมิเตอร์ได้
-DEFAULT_LOSS_PCT = {OWNER_PHYSICAL: Decimal('0.00'), OWNER_SUSTAIN: Decimal('2.00')}
+# ค่าสูญเสียเริ่มต้นเมื่อเลือกหน่วยงานแล้วไม่ได้กรอก (ยั่งยืนเลิกคิด 2% แล้ว) -- แก้รายมิเตอร์ได้
+DEFAULT_LOSS_PCT = {OWNER_PHYSICAL: Decimal('0.00'), OWNER_SUSTAIN: Decimal('0.00')}
 MAX_LOSS_PCT = Decimal('20')
 
-CT_SECONDARY = 5
+CT_SECONDARY = 5   # ตัวหารเริ่มต้นของอัตรา CT
 MAX_CT_PRIMARY = 100000
+MAX_MULTIPLIER = Decimal('100000')
 MAX_UNIT_PRICE = Decimal('100000')
 
 # เกณฑ์เตือนหน่วยผิดปกติ: สูงกว่าค่าเฉลี่ยกี่เท่า และเฉลี่ยจากกี่รอบก่อนหน้า
@@ -80,11 +81,45 @@ def doc_type_of(owner_unit):
     return OWNER_DOC_TYPE[owner_unit_of(owner_unit)]
 
 
-def ct_multiplier(ct_flag, ct_primary):
-    """ตัวคูณ CT -- ไม่มี CT หรือข้อมูลไม่ครบ = 1"""
+def ct_multiplier(ct_flag, ct_primary, multiplier=None):
+    """ตัวคูณที่ใช้คิดเงิน -- ค่าที่กรอกไว้ ไม่มีใช้ ปฐมภูมิ / 5 (มิเตอร์เดิมก่อนมีช่องตัวคูณ) ไม่มีทั้งคู่ = 1"""
+    if multiplier is not None:
+        return Decimal(multiplier).quantize(_CENT)
     if ct_flag and ct_primary:
         return (Decimal(int(ct_primary)) / CT_SECONDARY).quantize(_CENT)
     return Decimal('1.00')
+
+
+def ct_ratio(meter):
+    """อัตรา CT ที่เก็บไว้อ้างอิง เช่น '800/5' (None = ไม่ได้ระบุ)"""
+    if meter.get('Ct_flag') and meter.get('Ct_primary'):
+        return f"{meter['Ct_primary']}/{meter.get('Ct_secondary') or CT_SECONDARY}"
+    return None
+
+
+def ct_text(meter):
+    """ข้อความ CT สั้น ๆ เช่น '800/5 ×160', '×80' หรือ '' เมื่อตัวคูณเป็น 1 และไม่ได้ระบุอัตรา"""
+    multiplier = ct_multiplier(meter.get('Ct_flag'), meter.get('Ct_primary'), meter.get('Ct_multiplier'))
+    ratio = ct_ratio(meter)
+    if multiplier == 1 and not ratio:
+        return ''
+    return f"{ratio or ''} ×{multiplier.normalize():f}".strip()
+
+
+def ct_loss_columns(row):
+    """
+    คอลัมน์ CT / ตัวคูณ / ค่าสูญเสีย ในไฟล์ดาวน์โหลดค่าไฟ (แสดงให้ตรวจยอด ไม่ได้นำเข้ากลับ)
+    ใช้ค่าที่บันทึกไว้กับเลขอ่านรอบนั้นก่อน (Ct_multiplier/Loss_pct ใน Contract_meter_reading_tr = ค่าที่คิดยอดจริง)
+    ไม่มีค่อยใช้ค่าปัจจุบันของทะเบียนมิเตอร์ -- อัตราแสดงเฉพาะเมื่อตัวคูณรอบนั้นตรงกับทะเบียน ไม่อย่างนั้นอาจเป็นอัตราคนละชุด
+    คืน (อัตรา เช่น '800/5', 'ไม่ระบุอัตรา' หรือ 'ไม่มี CT', ตัวคูณ, ค่าสูญเสีย %)
+    """
+    current = ct_multiplier(row.get('Ct_flag'), row.get('Ct_primary'), row.get('Ct_multiplier'))
+    multiplier = row.get('Rd_ct_multiplier')
+    multiplier = Decimal(multiplier).quantize(_CENT) if multiplier is not None else current
+    loss = row.get('Rd_loss_pct')
+    loss = Decimal(loss).quantize(_CENT) if loss is not None else effective_loss_pct(ELECTRIC_TYPE, row.get('Loss_pct'))
+    ratio = ct_ratio(row) if multiplier == current else None
+    return ratio or ('ไม่ระบุอัตรา' if multiplier > 1 else 'ไม่มี CT'), multiplier, loss
 
 
 def effective_unit_price(meter_type_cd, unit_price):
@@ -123,54 +158,69 @@ def effective_loss_pct(meter_type_cd, loss_pct):
 
 def meter_billing_info(meter):
     """
-    ข้อมูลคิดเงินของมิเตอร์ 1 ตัว (dict จาก fetch_* ที่มี Meter_type_cd/Ct_flag/Ct_primary/Unit_price)
+    ข้อมูลคิดเงินของมิเตอร์ 1 ตัว (dict จาก fetch_* ที่มี Meter_type_cd/Ct_*/Unit_price)
     ใช้แสดงบนหน้าจอและคิดตัวอย่างก่อนบันทึก
     """
     if not meter:
         return None
-    flag = bool(meter.get('Ct_flag'))
-    primary = meter.get('Ct_primary') if flag else None
     owner = owner_unit_of(meter.get('Owner_unit'))
     return {
-        'ct_flag': flag,
-        'ct_primary': primary,
+        'ct_ratio': ct_ratio(meter),
         'owner_unit': owner,
         'owner_label': OWNER_LABELS[owner],
         'loss_pct': effective_loss_pct(meter.get('Meter_type_cd'), meter.get('Loss_pct')),
-        'multiplier': ct_multiplier(flag, primary),
+        'multiplier': ct_multiplier(meter.get('Ct_flag'), meter.get('Ct_primary'), meter.get('Ct_multiplier')),
         'unit_price': effective_unit_price(meter.get('Meter_type_cd'), meter.get('Unit_price')),
         'unit_price_is_default': meter.get('Unit_price') is None,
     }
 
 
-def parse_ct_settings(meter_type_cd, ct_raw, primary_raw, price_raw, errors, allowed=None):
+def _parse_int(raw):
+    try:
+        return int((raw or '').strip().replace(',', ''))
+    except ValueError:
+        return None
+
+
+def parse_ct_settings(meter_type_cd, primary_raw, secondary_raw, multiplier_raw, price_raw, errors, allowed=None):
     """
-    ตรวจค่าจากฟอร์มทะเบียนมิเตอร์ คืน (ct_flag, ct_primary, unit_price) -- error ใส่ใน errors
+    ตรวจค่าจากฟอร์มทะเบียนมิเตอร์ คืน ((ค่า CT, ตัวหาร, ตัวคูณ), unit_price) -- error ใส่ใน errors
+    ตัวคูณเท่านั้นที่ใช้คิดเงิน ว่าง = 1 (เก็บ NULL) อัตรา CT เป็นข้อมูลอ้างอิง ไม่ตรงกับตัวคูณก็บันทึกได้ (หน้าฟอร์มเตือน)
+    แต่ระบุอัตราแล้วลืมตัวคูณ = error ไม่อย่างนั้นยอดจะน้อยกว่าจริงเป็นร้อยเท่าโดยไม่มีใครรู้
     มิเตอร์น้ำไม่มี CT เสมอ ไม่ว่าฟอร์มจะส่งอะไรมา
-    allowed = อัตราที่เลือกได้ (master อัตรา CT + อัตราเดิมของมิเตอร์) -- อัตราอื่นต้องเพิ่มที่เมนูอัตรา CT ก่อน
+    allowed = ค่า CT ที่เลือกได้ (master อัตรา CT + ค่าเดิมของมิเตอร์) -- ค่าอื่นต้องเพิ่มที่เมนูอัตรา CT ก่อน
     price ว่าง = ใช้ราคาเริ่มต้นตามประเภท (เก็บ NULL)
     """
-    ct_flag = 0
-    ct_primary = None
-    if int(meter_type_cd or 0) == ELECTRIC_TYPE and ct_raw == '1':
-        ct_flag = 1
-        raw = (primary_raw or '').strip().replace(',', '')
-        try:
-            ct_primary = int(raw)
-        except ValueError:
-            errors.append('อัตรา CT ด้านปฐมภูมิต้องเป็นจำนวนเต็ม เช่น 800 (สำหรับ 800/5)')
-            ct_primary = None
-        else:
-            if ct_primary <= CT_SECONDARY:
-                errors.append(f'อัตรา CT ด้านปฐมภูมิต้องมากกว่า {CT_SECONDARY} '
-                              f'(ถ้ากรอก {ct_primary}/{CT_SECONDARY} ตัวคูณจะไม่เกิน 1 -- ตรวจว่ากรอกสลับกันหรือไม่)')
-                ct_primary = None
-            elif ct_primary > MAX_CT_PRIMARY:
-                errors.append(f'อัตรา CT ด้านปฐมภูมิสูงเกินไป (ไม่เกิน {MAX_CT_PRIMARY:,})')
-                ct_primary = None
-            elif allowed is not None and ct_primary not in allowed:
-                errors.append(f'อัตรา CT {ct_primary}/{CT_SECONDARY} ไม่อยู่ในรายการ -- เพิ่มอัตรานี้ที่เมนูอัตรา CT ก่อน')
-                ct_primary = None
+    primary = secondary = multiplier = None
+    if int(meter_type_cd or 0) == ELECTRIC_TYPE:
+        multiplier_raw = (multiplier_raw or '').strip().replace(',', '')
+        if multiplier_raw:
+            try:
+                multiplier = Decimal(multiplier_raw)
+            except InvalidOperation:
+                multiplier = None
+            if multiplier is None or not multiplier.is_finite():
+                errors.append('ตัวคูณต้องเป็นตัวเลข เช่น 20 (สำหรับ CT 100/5)')
+                multiplier = None
+            elif not 1 <= multiplier <= MAX_MULTIPLIER:
+                errors.append(f'ตัวคูณต้องอยู่ระหว่าง 1 ถึง {MAX_MULTIPLIER:,}')
+                multiplier = None
+            elif multiplier.as_tuple().exponent < -2:
+                errors.append('ตัวคูณมีทศนิยมได้ไม่เกิน 2 ตำแหน่ง')
+                multiplier = None
+            else:
+                multiplier = multiplier.quantize(_CENT)
+        if (primary_raw or '').strip():
+            primary = _parse_int(primary_raw)
+            secondary = _parse_int(secondary_raw) if (secondary_raw or '').strip() else CT_SECONDARY
+            if primary is None or not CT_SECONDARY < primary <= MAX_CT_PRIMARY:
+                errors.append(f'ค่า CT ต้องเป็นจำนวนเต็มมากกว่า {CT_SECONDARY} และไม่เกิน {MAX_CT_PRIMARY:,}')
+            elif allowed is not None and primary not in allowed:
+                errors.append(f'ค่า CT {primary} ไม่อยู่ในรายการ -- เพิ่มอัตรานี้ที่เมนูอัตรา CT ก่อน')
+            if secondary is None or secondary < 1 or (primary and secondary >= primary):
+                errors.append('ตัวหารของ CT ต้องเป็นจำนวนเต็มตั้งแต่ 1 และน้อยกว่าค่า CT (ตรวจว่ากรอกสลับกันหรือไม่)')
+            if not multiplier_raw:
+                errors.append('ระบุอัตรา CT แล้วต้องกรอกตัวคูณด้วย เพราะระบบคิดเงินจากตัวคูณ')
 
     unit_price = None
     price_raw = (price_raw or '').strip().replace(',', '')
@@ -191,13 +241,13 @@ def parse_ct_settings(meter_type_cd, ct_raw, primary_raw, price_raw, errors, all
                 unit_price = None
             else:
                 unit_price = unit_price.quantize(_CENT)
-    return ct_flag, ct_primary, unit_price
+    return (primary, secondary, multiplier), unit_price
 
 
 def parse_loss_settings(meter_type_cd, owner_raw, loss_raw, errors):
     """
     ตรวจหน่วยงาน/ค่าสูญเสียจากฟอร์มทะเบียนมิเตอร์ คืน (owner_unit, loss_pct) -- error ใส่ใน errors
-    ค่าสูญเสียว่าง = ค่าเริ่มต้นของหน่วยงาน (ยั่งยืน 2%, กายภาพ 0) -- มิเตอร์น้ำไม่คิดค่าสูญเสียเสมอ
+    ค่าสูญเสียว่าง = ค่าเริ่มต้นของหน่วยงาน (ปัจจุบัน 0 ทั้งสองหน่วยงาน) -- มิเตอร์น้ำไม่คิดค่าสูญเสียเสมอ
     """
     owner_raw = (owner_raw or '').strip().upper()
     if owner_raw and owner_raw not in OWNER_LABELS:
@@ -225,18 +275,19 @@ def parse_loss_settings(meter_type_cd, owner_raw, loss_raw, errors):
     return owner, loss.quantize(_CENT)
 
 
-def save_meter_billing_settings(cursor, meter_id, ct_flag, ct_primary, unit_price, user_id, loss=None):
+def save_meter_billing_settings(cursor, meter_id, ct, unit_price, user_id, loss=None):
     """
     เขียน CT/ราคาของมิเตอร์บน cursor ที่ส่งมา (ไม่ commit) -- ใช้หลัง sp_Contract_Meter_Save
+    ct = (ค่า CT, ตัวหาร, ตัวคูณ) จาก parse_ct_settings
     loss = (owner_unit, loss_pct) จาก parse_loss_settings -- None = ไม่แตะค่าเดิม
     """
     cursor.execute(
         """
         UPDATE dbo.Contract_meter_ms
-        SET Ct_flag = ?, Ct_primary = ?, Unit_price = ?, UserUpdate = ?, DateUpdate = GETDATE()
+        SET Ct_flag = ?, Ct_primary = ?, Ct_secondary = ?, Ct_multiplier = ?, Unit_price = ?, UserUpdate = ?, DateUpdate = GETDATE()
         WHERE Meter_id = ?
         """,
-        1 if ct_flag else 0, ct_primary if ct_flag else None, unit_price, user_id, int(meter_id),
+        1 if ct[0] else 0, *ct, unit_price, user_id, int(meter_id),
     )
     if loss is not None:
         owner, loss_pct = loss
@@ -257,7 +308,8 @@ def apply_reading_billing(cursor, reading_id):
     cursor.execute(
         """
         SELECT rd.Reading_before, rd.Reading_after, rd.Contract_fi_doc,
-               ms.Meter_type_cd, ms.Ct_flag, ms.Ct_primary, ms.Unit_price, ms.Loss_pct
+               ms.Meter_type_cd, ms.Ct_flag, ms.Ct_primary, ms.Unit_price, ms.Loss_pct, ms.Owner_unit,
+               ms.Ct_multiplier
         FROM dbo.Contract_meter_reading_tr rd
         INNER JOIN dbo.Contract_meter_ms ms ON ms.Meter_id = rd.Meter_id
         WHERE rd.Reading_id = ?
@@ -267,32 +319,36 @@ def apply_reading_billing(cursor, reading_id):
     row = cursor.fetchone()
     if not row:
         return None
-    before, after, fi_doc, type_cd, ct_flag, ct_primary, unit_price, loss_raw = row
+    before, after, fi_doc, type_cd, ct_flag, ct_primary, unit_price, loss_raw, owner, multiplier_raw = row
     if fi_doc:
         return None
-    multiplier = ct_multiplier(ct_flag, ct_primary)
+    multiplier = ct_multiplier(ct_flag, ct_primary, multiplier_raw)
     price = effective_unit_price(type_cd, unit_price)
     loss_pct = effective_loss_pct(type_cd, loss_raw)
+    # Document Type ที่ SP F22 ส่ง SAP (deploy/2026-12-reading-doc-type) -- เก็บ ณ ตอนบันทึกเหมือน CT
+    doc_type = doc_type_of(owner)
     result = compute_reading(before, after, multiplier, price, loss_pct)
     cursor.execute(
         """
         UPDATE dbo.Contract_meter_reading_tr
         SET Dial_diff = ?, Ct_multiplier = ?, Units_used = ?, Unit_price = ?, Amount = ?,
-            Loss_pct = ?, Loss_units = ?
+            Loss_pct = ?, Loss_units = ?, Document_type = ?
         WHERE Reading_id = ? AND Contract_fi_doc IS NULL
         """,
         result['dial_diff'], multiplier, result['units'], price, result['amount'],
-        loss_pct, result['loss_units'], int(reading_id),
+        loss_pct, result['loss_units'], doc_type, int(reading_id),
     )
-    return dict(result, multiplier=multiplier, unit_price=price, loss_pct=loss_pct)
+    return dict(result, multiplier=multiplier, unit_price=price, loss_pct=loss_pct, doc_type=doc_type)
 
 
-def fetch_reading_history(meter_ids, billing_year_be, billing_month, periods=AVERAGE_PERIODS):
+def fetch_reading_history(meter_ids, billing_year_be, billing_month, periods=AVERAGE_PERIODS, contract_id=None):
     """
     ข้อมูลรอบก่อนหน้าของมิเตอร์แต่ละตัว (ก่อนรอบบิลที่ระบุ):
       last_after  เลขครั้งนี้ของรอบล่าสุดก่อนหน้า -- ใช้เติมเลขครั้งก่อนให้อัตโนมัติ
       last_label  รอบที่ดึงมา (เดือน, ปี พ.ศ.)
       avg_units   ค่าเฉลี่ยหน่วยจริงของ `periods` รอบก่อนหน้าที่คิดหน่วยแล้ว (None = ยังไม่มีข้อมูล)
+    รอบที่มีหลายสัญญา (เปลี่ยนผู้เช่ากลางรอบ) รวมเป็นรอบเดียว: เลขหลัง = ของคนสุดท้าย หน่วย = ผลรวม
+    contract_id: นับเลขของสัญญาก่อนหน้าในรอบเดียวกันด้วย -- ผู้เช่าใหม่เริ่มต่อจากเลขหลังของผู้เช่าเก่า
     คืน {meter_id: {...}}
     """
     meter_ids = [int(m) for m in meter_ids if m]
@@ -300,6 +356,11 @@ def fetch_reading_history(meter_ids, billing_year_be, billing_month, periods=AVE
         return {}
     period_key = int(billing_year_be) * 100 + int(billing_month)
     placeholders = ','.join('?' for _ in meter_ids)
+    same_period_sql, same_period_params = '', []
+    if contract_id:
+        same_period_sql = ('OR (r.Billing_year_be * 100 + r.Billing_month = ? AND r.Contract_id < ? '
+                           'AND r.Reading_after IS NOT NULL)')
+        same_period_params = [period_key, int(contract_id)]
     conn = get_db_connection()
     try:
         cursor = conn.cursor()
@@ -307,17 +368,19 @@ def fetch_reading_history(meter_ids, billing_year_be, billing_month, periods=AVE
             f"""
             SELECT x.Meter_id, x.Billing_year_be, x.Billing_month, x.Reading_after, x.Units_used, x.rn
             FROM (
-                SELECT r.Meter_id, r.Billing_year_be, r.Billing_month, r.Reading_after, r.Units_used,
+                SELECT r.Meter_id, r.Billing_year_be, r.Billing_month,
+                       MAX(r.Reading_after) AS Reading_after, SUM(r.Units_used) AS Units_used,
                        ROW_NUMBER() OVER (PARTITION BY r.Meter_id
                                           ORDER BY r.Billing_year_be DESC, r.Billing_month DESC) AS rn
                 FROM dbo.Contract_meter_reading_tr r
                 WHERE r.Meter_id IN ({placeholders})
-                  AND r.Billing_year_be * 100 + r.Billing_month < ?
+                  AND (r.Billing_year_be * 100 + r.Billing_month < ? {same_period_sql})
+                GROUP BY r.Meter_id, r.Billing_year_be, r.Billing_month
             ) x
             WHERE x.rn <= ?
             ORDER BY x.Meter_id, x.rn
             """,
-            *meter_ids, period_key, int(periods),
+            *meter_ids, period_key, *same_period_params, int(periods),
         )
         result = {}
         for meter_id, year_be, month, after, units, rn in cursor.fetchall():
@@ -326,7 +389,8 @@ def fetch_reading_history(meter_ids, billing_year_be, billing_month, periods=AVE
             if rn == 1:
                 info['last_after'] = after
                 info['last_period'] = (int(month), int(year_be))
-            if units is not None:
+            # รอบเดียวกัน = ผู้เช่าเก่าใช้ไม่เต็มเดือน ไม่เอามาเฉลี่ย
+            if units is not None and int(year_be) * 100 + int(month) < period_key:
                 info['units'].append(Decimal(units))
         for info in result.values():
             if info['units']:

@@ -35,10 +35,10 @@ class LoginThrottleTests(NoDbTestCase):
         # signals เขียน login_failed ลง SQL Server -- ห้ามแตะ DB จริงใน test
         p1 = mock.patch('meters.signals.activity.log_activity_safe')
         p2 = mock.patch('django.contrib.auth.backends.ModelBackend.authenticate', return_value=None)
-        p1.start()
-        p2.start()
-        self.addCleanup(p1.stop)
-        self.addCleanup(p2.stop)
+        p3 = mock.patch('meters.views.auth.check_challenge', return_value=(True, True))   # ตอบถูกเสมอ -- ดู test_captcha.py
+        for patcher in (p1, p2, p3):
+            patcher.start()
+            self.addCleanup(patcher.stop)
 
     def post_login(self, username='bob', ip='10.0.0.1'):
         req = self.rf.post('/login/', {'username': username, 'password': 'x'},
@@ -63,6 +63,55 @@ class LoginThrottleTests(NoDbTestCase):
         for _ in range(5):
             self.post_login('bob')
         self.assertEqual(self.post_login('alice').status_code, 200)
+
+
+class LoginCsrfFailureTests(NoDbTestCase):
+    """ส่งฟอร์มล็อกอินซ้ำหลังครั้งแรกผ่าน (token เปลี่ยนแล้ว) ต้องไม่เจอหน้า 403 ดิบ"""
+
+    def fail(self, path, user, permissions=None):
+        req = RequestFactory().post(path, {'username': 'u', 'password': 'p'}, **HOST)
+        req.user, req.session = user, SessionStore()
+        req.session['cms_permissions'] = permissions or {}
+        with mock.patch('django.contrib.auth.authenticate') as auth, self.settings(DEBUG=False):
+            resp = auth_views.csrf_failure(req, 'CSRF token incorrect.')
+        auth.assert_not_called()
+        return resp
+
+    def test_already_logged_in_goes_home(self):
+        resp = self.fail('/login/', User(username='u'), {'dashboard_view': True})
+        self.assertEqual(resp.status_code, 302)
+        self.assertNotIn('login', resp.url)
+
+    def test_not_logged_in_gets_fresh_form(self):
+        resp = self.fail('/login/', AnonymousUser())
+        self.assertEqual(resp.status_code, 403)
+        self.assertIn('หมดอายุแล้ว', resp.content.decode())
+        self.assertIn('csrfmiddlewaretoken', resp.content.decode())
+
+    def test_other_pages_still_forbidden(self):
+        resp = self.fail('/upload/', User(username='u'))
+        self.assertEqual(resp.status_code, 403)
+        self.assertNotIn('loginForm', resp.content.decode())
+
+
+class LoginStoresDeptCodeTests(NoDbTestCase):
+    """หน่วยงานต้องลง session ตั้งแต่ล็อกอิน ไม่ใช่รอรอบดึงสิทธิ์ 10 นาที (เมนูประกาศ/กรองมิเตอร์ตามหน่วยงานใช้ค่านี้)"""
+
+    @override_settings(CACHES=LOCMEM_CACHE)
+    def test_successful_login_keeps_dept_code(self):
+        user = User(username='kas')
+        user.cms_groups = [{'id': 'g', 'name': 'G'}]
+        user.cms_permissions = {'meter_management': True}
+        user.cms_dept_code = '5029'
+        req = RequestFactory().post('/login/', {'username': 'kas', 'password': 'x'}, **HOST)
+        req.user = AnonymousUser()
+        req.session = SessionStore()
+        with mock.patch('meters.views.auth.AuthenticationForm.is_valid', return_value=True), \
+                mock.patch('meters.views.auth.AuthenticationForm.get_user', return_value=user), \
+                mock.patch('meters.views.auth.looks_automated', return_value=False), \
+                mock.patch('meters.views.auth.login'):
+            auth_views.login_view(req)
+        self.assertEqual(req.session['cms_dept_code'], '5029')
 
 
 class SafeNextUrlTests(NoDbTestCase):
@@ -99,6 +148,10 @@ class PermissionMiddlewareTests(NoDbTestCase):
 
     def test_allowed_menu_passes(self):
         req = self.request('/meters/', {'meter_management': True})
+        self.assertIsNone(self.mw.process_view(req, None, (), {}))
+
+    def test_session_keepalive_open_to_any_user_with_a_menu(self):
+        req = self.request('/session/keepalive/', {'meter_management': True})
         self.assertIsNone(self.mw.process_view(req, None, (), {}))
 
     def test_menu_without_permission_is_404(self):
@@ -140,3 +193,21 @@ class PermissionMiddlewareTests(NoDbTestCase):
         with mock.patch.object(permission_middleware, 'fetch_user_access') as fetch:
             self.mw.process_view(req, None, (), {})
         fetch.assert_not_called()
+
+
+class SessionKeepaliveTests(NoDbTestCase):
+    """ปุ่ม "ใช้งานต่อ" ในคำเตือนก่อนหมดเวลา -- POST อย่างเดียว ตอบ 204 ให้ session_timer.js"""
+
+    def test_post_returns_no_content(self):
+        req = RequestFactory().post('/session/keepalive/', **HOST)
+        req.user = User(username='bob')
+        self.assertEqual(auth_views.session_keepalive(req).status_code, 204)
+
+    def test_get_not_allowed(self):
+        req = RequestFactory().get('/session/keepalive/', **HOST)
+        req.user = User(username='bob')
+        self.assertEqual(auth_views.session_keepalive(req).status_code, 405)
+
+    def test_session_renews_on_every_request(self):
+        from django.conf import settings
+        self.assertTrue(settings.SESSION_SAVE_EVERY_REQUEST)

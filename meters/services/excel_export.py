@@ -57,7 +57,7 @@ def build_subareas_workbook(rows):
             status,
         ])
         # ข้อความที่ขึ้นต้นด้วย '=' (เช่นชื่อลูกหนี้) openpyxl จะตีเป็นสูตร แล้ว Excel คำนวณตอนเปิดไฟล์
-        # บังคับเป็นข้อความธรรมดา -- แบบเดียวกับ _append_row ในหน้าดาวน์โหลด (views/download.py)
+        # บังคับเป็นข้อความธรรมดา -- แบบเดียวกับ _append_row ใน download_workbook.py
         for cell in ws[ws.max_row]:
             if cell.data_type == 'f':
                 cell.data_type = 's'

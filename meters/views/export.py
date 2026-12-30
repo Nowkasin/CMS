@@ -5,8 +5,10 @@ from django.http import HttpResponse
 
 from .. import services
 from ..permissions import owner_scope
+from ..scan_guard import limit_downloads
 
 
+@limit_downloads
 def export_meters_excel(request):
     """
     ใช้ query เดียวกับที่ตาราง dashboard ใช้แสดงผล (fetch_subareas + search + type)

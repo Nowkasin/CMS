@@ -59,7 +59,8 @@ def _meter_side_info(meter):
     if not meter:
         return None
     info = {'contract_code': None, 'contract_no': None, 'customer_name': None,
-            'Area_name': None, 'last_after': None, 'last_label': None}
+            'Area_name': None, 'last_after': None, 'last_label': None,
+            'current_label': None, 'final_missing': False}
     try:
         area = services.fetch_subarea_meters(meter['SubArea_id']) or {}
         for key in ('contract_code', 'contract_no', 'customer_name', 'Area_name'):
@@ -73,6 +74,9 @@ def _meter_side_info(meter):
         last = past.get('last_period')
         info['last_after'] = past.get('last_after')
         info['last_label'] = f"{THAI_MONTHS[last[0] - 1]} {last[1]}" if last else None
+        # ปิดมิเตอร์ก่อนจดเลขรอบนี้ = เก็บเงินช่วงสุดท้ายไม่ได้ (ดาวน์โหลด/F22_3 ข้ามมิเตอร์ที่ปิดแล้ว)
+        info['current_label'] = f"{THAI_MONTHS[today.month - 1]} {current_year_be()}"
+        info['final_missing'] = last != (today.month, current_year_be()) or info['last_after'] is None
     except Exception:
         logger.exception('meter side info failed meter_id=%s', meter.get('Meter_id'))
         return None
@@ -108,6 +112,7 @@ def meter_form(request, meter_id=None):
     # ค่าการคิดเงินแก้ได้เฉพาะมิเตอร์ของหน่วยงานตัวเอง (5024 กายภาพ / 5025 ยั่งยืน) -- ช่องอื่นแก้ได้ตามเดิม
     owner_units = editable_owner_units(request.session)
     billing_locked = (owner_unit_of(meter.get('Owner_unit')) not in owner_units) if meter else not owner_units
+    side = _meter_side_info(meter)
 
     if request.method == 'POST':
         subarea_id = request.POST.get('subarea_id', '').strip()
@@ -139,11 +144,11 @@ def meter_form(request, meter_id=None):
             )
             # มิเตอร์กายภาพไม่มี CT (ผู้ใช้สั่ง 2026-12-14) -- ไม่สนค่า CT ที่ส่งมา
             physical = bool(loss) and loss[0] == 'PHY'
-            # CT/ราคาต่อหน่วย -- มิเตอร์น้ำได้ Ct_flag = 0 เสมอ อัตราต้องมาจาก master (parse_ct_settings บังคับ)
+            # CT/ราคาต่อหน่วย -- มิเตอร์น้ำไม่มี CT เสมอ ค่า CT ต้องมาจาก master (parse_ct_settings บังคับ)
+            ct_raw = ['', '', ''] if physical else [
+                request.POST.get(name) for name in ('ct_primary', 'ct_secondary', 'ct_multiplier')]
             billing = services.parse_ct_settings(
-                meter_type_cd,
-                '0' if physical else request.POST.get('ct_flag'), request.POST.get('ct_primary'),
-                request.POST.get('unit_price'), errors,
+                meter_type_cd, *ct_raw, request.POST.get('unit_price'), errors,
                 allowed=ct_primary_options((meter or {}).get('Ct_primary') if (meter or {}).get('Ct_flag') else None),
             )
             # ย้ายมิเตอร์ไปเป็นของอีกหน่วยงานไม่ได้ (แล้วจะแก้คืนเองไม่ได้)
@@ -158,7 +163,7 @@ def meter_form(request, meter_id=None):
         # กันเลขมิเตอร์เดิมหายโดยไม่ตั้งใจ (บั๊กเดียวกับหน้าแก้ไขมิเตอร์ใน dashboard)
         #
         # sp_Contract_Meter_Save มี auto-gen เลขให้จริง แต่อยู่ใน "สาขา INSERT" และทำเฉพาะ
-        # มิเตอร์น้ำที่ไม่ส่งเลขมา (ได้ W001, W002, ...) ส่วน "สาขา UPDATE" ซึ่งใช้เมื่อมี
+        # มิเตอร์น้ำที่ไม่ส่งเลขมา (ได้ W001, W002, ... มิเตอร์ไฟ sp_meter_save สร้าง E001 ให้ก่อนเรียก) ส่วน "สาขา UPDATE" ซึ่งใช้เมื่อมี
         # meter_id ทำ SET Meter_no = @Meter_no ตรงๆ ไม่มี gen ใดๆ -- ส่งค่าว่างมาคือลบเลขทิ้ง
         # และกู้ไม่ได้ (Contract_meter_ms ไม่ได้เปิด temporal/CDC)
         #
@@ -168,6 +173,15 @@ def meter_form(request, meter_id=None):
                 f"เลขประจำเครื่องวัดถูกเว้นว่างไว้ ทั้งที่มิเตอร์ตัวนี้มีเลข '{meter['Meter_no']}' อยู่แล้ว "
                 f"-- ถ้าต้องการเปลี่ยนเลข ให้กรอกเลขใหม่ลงไป ถ้าต้องการเลิกใช้มิเตอร์ตัวนี้ "
                 f"ให้กด \"ปิดใช้งานมิเตอร์นี้\" แทน (ระบบไม่ Gen เลขใหม่ให้ตอนแก้ไข เว้นว่างแล้วเลขเดิมจะหายถาวร)"
+            )
+
+        # ปิดมิเตอร์ที่ยังไม่มีเลขอ่านรอบนี้ -- เตือนให้ติ๊กยืนยัน ไม่บล็อกถาวร (มิเตอร์ที่ไม่เคยใช้ปิดได้จริง)
+        # side เป็น None เมื่อดึงข้อมูลไม่ได้ -- ไม่ขวางการแก้ทะเบียน
+        if (meter_id and (meter or {}).get('UseOrNot') and not use_or_not and side and side['final_missing']
+                and request.POST.get('confirm_no_final_reading') != '1'):
+            errors.append(
+                f"ยังไม่ได้บันทึกเลขอ่านรอบ {side['current_label']} ของมิเตอร์นี้ ปิดใช้งานแล้วจะเก็บเงินช่วงสุดท้ายไม่ได้ "
+                f"-- บันทึกเลขอ่านก่อน หรือติ๊กยืนยันในกล่องปิดใช้งานถ้าไม่มียอดต้องเก็บ"
             )
 
         if not errors:
@@ -200,15 +214,14 @@ def meter_form(request, meter_id=None):
 
     # ค่า CT/ราคาที่จะแสดงในฟอร์ม: POST ที่ไม่ผ่าน -> คงค่าที่ผู้ใช้กรอก, ไม่งั้นอ่านจากมิเตอร์
     if request.method == 'POST' and not billing_locked:
-        ct_flag = request.POST.get('ct_flag') == '1'
-        try:
-            ct_primary = int((request.POST.get('ct_primary') or '').replace(',', '').strip())
-        except ValueError:
-            ct_primary = None
+        ct = {name: request.POST.get(f'ct_{name}', '').strip() for name in ('primary', 'secondary', 'multiplier')}
         unit_price_input = request.POST.get('unit_price', '').strip()
     else:
-        ct_flag = bool((meter or {}).get('Ct_flag'))
-        ct_primary = (meter or {}).get('Ct_primary') if ct_flag else None
+        info = services.meter_billing_info(meter)
+        primary, _, secondary = ((info or {}).get('ct_ratio') or '').partition('/')
+        multiplier = info['multiplier'] if info else 1
+        ct = {'primary': primary, 'secondary': secondary,
+              'multiplier': f'{multiplier.normalize():f}' if primary or multiplier != 1 else ''}
         price = (meter or {}).get('Unit_price')
         unit_price_input = f'{price:.2f}' if price is not None else ''
     # หน่วยงาน/ค่าสูญเสียที่จะแสดง: POST ที่ไม่ผ่าน -> ค่าที่ผู้ใช้กรอก, ไม่งั้นอ่านจากมิเตอร์
@@ -226,12 +239,6 @@ def meter_form(request, meter_id=None):
         'loss_input': loss_input,
     }
 
-    ct = {
-        'ct_flag': ct_flag,
-        'ct_primary': ct_primary,
-        'multiplier': (ct_primary / services.CT_SECONDARY) if ct_flag and ct_primary else None,
-    }
-
     context = {
         'subarea_groups': services.fetch_subarea_options(selected_subarea_id or None),
         'selected_subarea_id': selected_subarea_id,
@@ -245,9 +252,9 @@ def meter_form(request, meter_id=None):
         'max_meter_no_len': services.MAX_METER_NO_LEN,
         'max_meter_remark_len': services.MAX_METER_REMARK_LEN,
         'ct': ct,
-        # ตัวเลือกจาก master อัตรา CT + อัตราเดิมของมิเตอร์ (ถ้าถูกปิดใช้งานแล้ว) -- ไม่มีช่องพิมพ์เอง
-        'ct_primary_options': ct_primary_options(
-            (meter or {}).get('Ct_primary') if (meter or {}).get('Ct_flag') else None),
+        # ตัวเลือกจาก master อัตรา CT + ค่าเดิมของมิเตอร์ (ถ้าถูกปิดใช้งานแล้ว) -- เทียบเป็นข้อความกับ ct.primary
+        'ct_primary_options': [str(p) for p in ct_primary_options(
+            (meter or {}).get('Ct_primary') if (meter or {}).get('Ct_flag') else None)],
         'ct_secondary': services.CT_SECONDARY,
         'unit_price_input': unit_price_input,
         'loss': loss,
@@ -260,7 +267,7 @@ def meter_form(request, meter_id=None):
         'default_price_water': services.DEFAULT_UNIT_PRICE[9],
         'default_price_electric': services.DEFAULT_UNIT_PRICE[8],
         'errors': errors,
-        'side': _meter_side_info(meter),
+        'side': side,
         # ลิงก์ไปหน้าบันทึกเลขอ่านของพื้นที่นี้ -- แสดงเฉพาะคนที่มีสิทธิ์เมนูแดชบอร์ด
         'can_record_reading': bool((request.session.get('cms_permissions') or {}).get('dashboard_view')),
     }

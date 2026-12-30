@@ -3,9 +3,9 @@ from unittest.mock import MagicMock, patch
 
 from django.test import SimpleTestCase, RequestFactory, override_settings
 
-from .forms import SpaceDetailsForm
-from .services import space_profile as service
-from .views.space_profile import space_profile_preview
+from meters.forms import SpaceDetailsForm
+from meters.services import space_profile as service
+from meters.views.space_profile import space_profile_preview
 
 
 ALL_PERMISSIONS = {'space_profile_view': True}
@@ -163,7 +163,7 @@ class SpaceProfileTests(SimpleTestCase):
         self.assertContains(response, '>บันทึกข้อมูล</button>')
 
     def test_admin_settings_shows_buttons_and_reopens(self):
-        from .views.system_settings import system_settings
+        from meters.views.system_settings import system_settings
         row = {'Period_date': self.period, 'Period_status': 'CLOSED', 'Revision_no': 0}
         session = {'cms_permissions': {'system_settings': True}, 'cms_groups': [{'id': ADMIN_ID}]}
         request = RequestFactory().get('/')
@@ -182,7 +182,7 @@ class SpaceProfileTests(SimpleTestCase):
         reopen.assert_called_once_with(self.period, 'correct data', request.user.get_username())
 
     def test_settings_requires_both_admin_group_and_menu(self):
-        from .views.system_settings import system_settings
+        from meters.views.system_settings import system_settings
         sessions = (
             {'cms_permissions': {'system_settings': True}, 'cms_groups': []},
             {'cms_permissions': ALL_PERMISSIONS, 'cms_groups': [{'id': ADMIN_ID}]},
@@ -199,7 +199,7 @@ class SpaceProfileTests(SimpleTestCase):
                 reopen.assert_not_called()
 
     def test_settings_close_uses_confirmed_period_and_redirects(self):
-        from .views.system_settings import system_settings
+        from meters.views.system_settings import system_settings
         request = RequestFactory().post('/', {'period': '2026-05-31', 'action': 'close'})
         request.session = {'cms_permissions': {'system_settings': True}, 'cms_groups': [{'id': ADMIN_ID.lower()}]}
         request.user = MagicMock(is_authenticated=True, username='admin')
@@ -209,7 +209,7 @@ class SpaceProfileTests(SimpleTestCase):
         close.assert_called_once_with(self.period, request.user.get_username())
 
     def test_settings_invalid_reopen_keeps_database_unchanged(self):
-        from .views.system_settings import system_settings
+        from meters.views.system_settings import system_settings
         request = RequestFactory().post('/', {'period': 'invalid', 'action': 'reopen', 'reason': ''})
         request.session = {'cms_permissions': {'system_settings': True}, 'cms_groups': [{'id': ADMIN_ID}]}
         request.user = MagicMock(is_authenticated=True, username='admin')
@@ -220,7 +220,7 @@ class SpaceProfileTests(SimpleTestCase):
 
     def test_settings_url_is_guarded_by_middleware(self):
         from types import SimpleNamespace
-        from .permission_middleware import CMSMenuPermissionMiddleware
+        from meters.permission_middleware import CMSMenuPermissionMiddleware
         middleware = CMSMenuPermissionMiddleware(lambda r: None)
         request = RequestFactory().get('/settings/')
         request.user = MagicMock(is_authenticated=True, username='tester')

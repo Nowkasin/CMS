@@ -60,14 +60,14 @@
           <title id="occupancy-chart-title">อัตราการเช่ารายเดือน ปีงบประมาณ {{ fiscal_year_be }} ดูตัวเลขได้ในตารางรายละเอียดรายเดือน</title>
           <g class="text-gray-200" stroke="currentColor" stroke-dasharray="3 4"><path d="M30 40h630M30 75h630M30 110h630M30 145h630M30 180h630"/></g>
           <path d="M30 47h630" stroke="currentColor" stroke-dasharray="5 4" class="text-sky-500" aria-hidden="true"/><text x="660" y="34" text-anchor="end" fill="currentColor" class="text-sky-700" font-size="9">เป้าหมาย 95%</text>
-          <g class="text-gray-400" fill="currentColor" font-size="9" text-anchor="end"><text x="25" y="43">100%</text><text x="25" y="78">75%</text><text x="25" y="113">50%</text><text x="25" y="148">25%</text><text x="25" y="183">0%</text></g>
+          <g class="text-gray-500" fill="currentColor" font-size="9" text-anchor="end"><text x="25" y="43">100%</text><text x="25" y="78">75%</text><text x="25" y="113">50%</text><text x="25" y="148">25%</text><text x="25" y="183">0%</text></g>
           {% for point in trend %}
           {% if point.summary and point.summary.rate != None %}
           <rect x="{{ point.bar_x }}" y="{{ point.bar_y|unlocalize }}" width="26" height="{{ point.bar_height|unlocalize }}" rx="3" fill="currentColor" class="{{ point.performance.chart }}">
             <title>{{ point.label }}: {{ point.summary.rate|floatformat:2 }}% · {{ point.performance.label }} · เช่าอยู่ {{ point.summary.occupied }} จาก {{ point.summary.total }} พื้นที่</title>
           </rect>
           <text x="{{ point.x }}" y="{{ point.label_y|unlocalize }}" text-anchor="middle" fill="currentColor" stroke-width="3" stroke-linejoin="round" paint-order="stroke" class="stroke-slate-50 text-gray-600" font-size="9">{{ point.summary.rate|floatformat:2 }}%</text>
-          {% else %}<text x="{{ point.x }}" y="173" text-anchor="middle" fill="currentColor" class="text-gray-400" font-size="12">—<title>{{ point.label }}: {{ point.empty_label }}</title></text>{% endif %}
+          {% else %}<text x="{{ point.x }}" y="173" text-anchor="middle" fill="currentColor" class="text-gray-500" font-size="12">—<title>{{ point.label }}: {{ point.empty_label }}</title></text>{% endif %}
           <text x="{{ point.x }}" y="204" text-anchor="middle" fill="currentColor" class="{% if point.selected %}text-brand-500 font-semibold{% else %}text-gray-500{% endif %}" font-size="10">{{ point.short_label }}</text>
           {% endfor %}
         </svg>

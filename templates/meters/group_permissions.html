@@ -59,7 +59,7 @@
               <div class="text-sm font-semibold text-gray-900">{{ g.name }}</div>
               <div class="mt-0.5 font-normal text-gray-500">{{ g.members }} คน{% if g.is_admin %} · ผู้ดูแลระบบ{% endif %}</div>
               {% if g.added %}<div class="mt-0.5 font-normal text-amber-700">เพิ่งเพิ่ม (ยังไม่มีสิทธิ์)</div>{% endif %}
-              <button type="submit" form="viewAs-{{ forloop.counter }}" class="mt-1 text-[11px] font-medium text-brand-600 hover:underline"
+              <button type="submit" form="viewAs-{{ forloop.counter }}" class="mt-1 text-xs font-medium text-brand-600 hover:underline"
                       title="ดูเมนูที่กลุ่ม {{ g.name }} เห็นจริง">ดูในมุมมองนี้</button>
             </th>
             {% endfor %}
@@ -68,13 +68,13 @@
         <tbody>
           {% for section in sections %}
           <tr class="bg-gray-50/70">
-            <td colspan="{{ groups|length|add:1 }}" class="px-4 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-gray-400"><span class="sticky left-4">{{ section.title }}</span></td>
+            <td colspan="{{ groups|length|add:1 }}" class="px-4 py-1.5 text-xs font-semibold uppercase tracking-wider text-gray-500"><span class="sticky left-4">{{ section.title }}</span></td>
           </tr>
           {% for m in section.menus %}
           <tr class="border-t border-gray-100">
             <td class="sticky left-0 z-10 bg-white px-4 py-2.5 {% if m.is_group %}text-gray-500{% else %}text-gray-800{% endif %}{% if m.parent_key %} pl-8{% endif %}">
               {{ m.label }}
-              {% if m.is_group %}<div class="text-[11px] text-gray-400">ต้องมีด้วย เมนูย่อยของแดชบอร์ดถึงจะขึ้น</div>{% endif %}
+              {% if m.is_group %}<div class="text-xs text-gray-500">ต้องมีด้วย เมนูย่อยของแดชบอร์ดถึงจะขึ้น</div>{% endif %}
             </td>
             {% for c in m.cells %}
             <td class="px-3 py-2 text-center">

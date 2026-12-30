@@ -96,7 +96,7 @@
 {% block status_actions %}
   {% url 'no_permission' as no_permission_url %}
         <div class="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-center">
-          <button type="button" onclick="history.back()"
+          <button type="button" data-history-back
                   class="inline-flex w-full items-center justify-center rounded-lg border border-gray-200 bg-white px-5 py-3 text-sm font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 sm:w-auto">
             ย้อนกลับ
           </button>

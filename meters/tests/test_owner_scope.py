@@ -67,6 +67,8 @@ class OwnerScopeTests(NoDbTestCase):
     def test_download_rows_filtered(self):
         rows = [{'Contract_id': 1, 'SubArea_id': 'S1', 'Meter_no': 'E1', 'Owner_unit': None},
                 {'Contract_id': 1, 'SubArea_id': 'S1', 'Meter_no': 'E2', 'Owner_unit': 'SUS'}]
+        for r in rows:
+            r.update(Contract_read_number_before=1, Contract_read_number_after=2)
         with mock.patch.object(download_view.services, 'fetch_contracts_for_download', return_value=rows):
             out = download_view._prepare_rows(8, 2569, 11, {'SUS'})
         self.assertEqual([r['Meter_no'] for r in out], ['E2'])
@@ -103,7 +105,7 @@ class ImportOwnerTests(NoDbTestCase):
             meter_import.commit_staged_rows([staged_row(1, owner_unit='SUS')], 'tester',
                                             billing_month=11, billing_year_be=2569)
         updates = [p for sql, p in cursor.executed if 'SET Owner_unit' in sql]
-        self.assertEqual(updates, [('SUS', Decimal('2.00'), 555)])
+        self.assertEqual(updates, [('SUS', Decimal('0.00'), 555)])
 
 
 class ImportDocTypeTests(NoDbTestCase):

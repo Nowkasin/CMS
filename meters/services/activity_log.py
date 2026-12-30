@@ -23,6 +23,7 @@ log เหตุการณ์รวมของระบบ (dbo.Contract_acti
 """
 import datetime
 import logging
+import re
 
 from django.urls import NoReverseMatch, reverse
 
@@ -45,6 +46,7 @@ ACTION_TERMINATION_CLOSE_METERS = 'termination_close_meters'
 ACTION_METER_CREATE = 'meter_create'          # เพิ่มมิเตอร์ใหม่ (หน้าจัดการมิเตอร์)
 ACTION_METER_UPDATE = 'meter_update'          # แก้ไขมิเตอร์ (หน้าจัดการมิเตอร์)
 ACTION_METER_TOGGLE = 'meter_toggle'          # เปิด/ปิดใช้งานมิเตอร์
+ACTION_READING_UNLOCK = 'reading_unlock'      # ผู้ดูแลระบบปลดล็อกเลขอ่านที่ตั้งหนี้ SAP แล้ว (services/reading_unlock.py)
 ACTION_READING_SAVE = 'reading_save'          # แก้เลขมิเตอร์/เลขอ่านรายรอบ (หน้าแดชบอร์ด > แก้ไข)
 
 # --- ใหม่: Master ระบบไฟฟ้า ---
@@ -72,8 +74,23 @@ ACTION_OTHER = 'other_action'
 ACTION_LOGIN = 'login'
 ACTION_LOGOUT = 'logout'
 ACTION_LOGIN_FAILED = 'login_failed'
+ACTION_LOGIN_CAPTCHA_FAILED = 'login_captcha_failed'   # ตอบ CAPTCHA ผิด (รหัสผ่านยังไม่ถูกส่งไปตรวจ)
+ACTION_LOGIN_LOCKED = 'login_locked'         # พักการล็อกอินหลังผิดครบจำนวน -- แถวเดียวตอนเริ่มพัก
+ACTION_SCAN_BLOCKED = 'scan_blocked'         # บล็อกเครื่องมือสแกนช่องโหว่ (meters/scan_guard.py)
+ACTION_REQUEST_FLOOD = 'request_flood'       # เรียกหน้าเว็บถี่ผิดปกติ (meters/scan_guard.py)
+ACTION_ATTACK_MODE = 'attack_mode'           # หลาย IP โจมตีพร้อมกัน ระบบยกระดับป้องกันชั่วคราว
+ACTION_LOGIN_UNUSUAL = 'login_unusual'       # ล็อกอินผ่านจากเครือข่ายที่บัญชีนี้ไม่เคยใช้ -- รหัสผ่านอาจหลุด
+ACTION_DOWNLOAD_BLOCKED = 'download_blocked' # นำไฟล์ออกถี่ผิดปกติ หยุดดาวน์โหลดชั่วคราว (meters/scan_guard.py)
+ACTION_TWO_PLACES = 'two_places'             # บัญชีเดียวใช้พร้อมกันจาก 2 IP (meters/scan_guard.py)
 
-# ลำดับในนี้คือลำดับแท็บบนหน้า log
+# เหตุการณ์ที่ต้องเตือนผู้ดูแลระบบบนทุกหน้า (partials/security_alerts.html)
+SECURITY_ALERT_ACTIONS = (ACTION_SCAN_BLOCKED, ACTION_LOGIN_LOCKED, ACTION_REQUEST_FLOOD,
+                          ACTION_ATTACK_MODE, ACTION_LOGIN_UNUSUAL, ACTION_DOWNLOAD_BLOCKED, ACTION_TWO_PLACES)
+LOGIN_HISTORY_DAYS = 90
+
+IP_LOOKUP_DAYS = 30   # ย้อนหาผู้ใช้จาก IP -- IP เปลี่ยนเจ้าของได้ ยิ่งนานยิ่งไม่น่าเชื่อ
+
+# ชื่อที่แสดงบนหน้า log และใช้ค้นหาได้
 ACTIVITY_ACTIONS = [
     (ACTION_UPLOAD_COMMIT, 'นำเข้าไฟล์ Excel'),
     (ACTION_DOWNLOAD_EXCEL, 'ดาวน์โหลด Excel'),
@@ -84,6 +101,7 @@ ACTIVITY_ACTIONS = [
     (ACTION_METER_UPDATE, 'แก้ไขมิเตอร์'),
     (ACTION_METER_TOGGLE, 'เปิด/ปิดมิเตอร์'),
     (ACTION_READING_SAVE, 'แก้เลขมิเตอร์/เลขอ่าน'),
+    (ACTION_READING_UNLOCK, 'ปลดล็อกเลขที่ตั้งหนี้แล้ว'),
     (ACTION_PHASE_CREATE, 'เพิ่มระบบไฟฟ้า'),
     (ACTION_PHASE_UPDATE, 'แก้ไขระบบไฟฟ้า'),
     (ACTION_PHASE_TOGGLE, 'เปิด/ปิดระบบไฟฟ้า'),
@@ -98,6 +116,14 @@ ACTIVITY_ACTIONS = [
     (ACTION_LOGIN, 'เข้าสู่ระบบ'),
     (ACTION_LOGOUT, 'ออกจากระบบ'),
     (ACTION_LOGIN_FAILED, 'เข้าสู่ระบบไม่สำเร็จ'),
+    (ACTION_LOGIN_CAPTCHA_FAILED, 'ตอบ CAPTCHA ผิด'),
+    (ACTION_LOGIN_LOCKED, 'พักการเข้าสู่ระบบ'),
+    (ACTION_SCAN_BLOCKED, 'พบการสแกนระบบ'),
+    (ACTION_REQUEST_FLOOD, 'เรียกใช้งานถี่ผิดปกติ'),
+    (ACTION_ATTACK_MODE, 'ถูกโจมตีจากหลายเครื่อง'),
+    (ACTION_LOGIN_UNUSUAL, 'เข้าสู่ระบบจากเครือข่ายใหม่'),
+    (ACTION_DOWNLOAD_BLOCKED, 'ดาวน์โหลดถี่ผิดปกติ'),
+    (ACTION_TWO_PLACES, 'ใช้งานพร้อมกัน 2 ที่'),
     (ACTION_OTHER, 'การดำเนินการอื่น'),
 ]
 
@@ -109,6 +135,7 @@ ACTION_PERMISSIONS = {
     ACTION_DOWNLOAD_EXCEL: 'excel_download',
     ACTION_EXPORT_METERS: 'dashboard_view',
     ACTION_READING_SAVE: 'dashboard_view',
+    ACTION_READING_UNLOCK: 'dashboard_view',
     ACTION_INVOICE_PRINT: 'invoice_print',
     ACTION_DISHWASH_SAVE: 'dishwash_fee',
     ACTION_METER_CREATE: 'meter_management',
@@ -125,7 +152,7 @@ ACTION_PERMISSIONS = {
 
 
 def allowed_actions_for(permissions):
-    """รายการ Action_type ที่ผู้ใช้ที่มีสิทธิ์เมนู permissions เห็นได้ (ตามลำดับแท็บ)"""
+    """รายการ Action_type ที่ผู้ใช้ที่มีสิทธิ์เมนู permissions เห็นได้ """
     permissions = permissions or {}
     return [key for key, _ in ACTIVITY_ACTIONS if permissions.get(ACTION_PERMISSIONS.get(key))]
 
@@ -221,7 +248,7 @@ def _row_link(row):
     try:
         if action in (ACTION_METER_UPDATE, ACTION_METER_TOGGLE) and row.get('Meter_id'):
             return reverse('meter_edit', args=[row['Meter_id']]), 'ดูมิเตอร์ ›'
-        if action == ACTION_READING_SAVE and row.get('SubArea_id'):
+        if action in (ACTION_READING_SAVE, ACTION_READING_UNLOCK) and row.get('SubArea_id'):
             return reverse('edit_meter', args=[row['SubArea_id']]), 'ดูพื้นที่ ›'
         if action in (ACTION_PHASE_CREATE, ACTION_PHASE_UPDATE, ACTION_PHASE_TOGGLE):
             return reverse('phase_list'), 'ดูระบบไฟฟ้า ›'
@@ -256,7 +283,7 @@ def _actions_in(allowed_actions, column='g.Action_type'):
     return f" AND {column} IN ({', '.join('?' * len(allowed_actions))})", allowed_actions
 
 
-def _log_where(search='', action='all', contract_id=None, user=None,
+def _log_where(search='', contract_id=None, user=None,
                date_from=None, date_to=None, allowed_actions=None):
     """
     ประกอบ WHERE ของหน้า log -- ทุกตัวกรองทำใน SQL
@@ -268,17 +295,20 @@ def _log_where(search='', action='all', contract_id=None, user=None,
     """
     sql, params = _actions_in(allowed_actions)
     sql = ' WHERE 1 = 1' + sql
-    if action and action != 'all':
-        sql += ' AND g.Action_type = ?'
-        params.append(action)
     search = (search or '').strip()
     if search:
         like = _to_sql_like_pattern(search)
         sql += """ AND (LTRIM(RTRIM(c.Contract_code)) LIKE ?
                         OR cu.CompanyName LIKE ?
                         OR g.UserEntry LIKE ?
-                        OR g.Ref_text LIKE ?)"""
+                        OR g.Ref_text LIKE ?"""
         params += [like, like, like, like]
+        # ฐานข้อมูลเก็บเหตุการณ์เป็นรหัส จึงหาจากชื่อไทยที่แสดงบนหน้าจอให้
+        actions = [key for key, label in ACTIVITY_ACTIONS if search.lower() in label.lower()]
+        if actions:
+            sql += f" OR g.Action_type IN ({', '.join('?' * len(actions))})"
+            params += actions
+        sql += ')'
     if contract_id is not None:
         sql += ' AND g.Contract_id = ?'
         params.append(int(contract_id))
@@ -310,8 +340,8 @@ def fetch_activity_log(offset=0, limit=None, **filters):
     """
     ดึง log เหตุการณ์ เรียงเวลาล่าสุดก่อน เฉพาะช่วง offset/limit (แบ่งหน้าใน SQL)
 
-    ตัวกรอง (ดู _log_where): search, action, contract_id, user, date_from, date_to, allowed_actions
-      search -- รหัสสัญญา / ชื่อลูกค้า / ชื่อผู้ทำรายการ / ข้อความอ้างอิง
+    ตัวกรอง (ดู _log_where): search, contract_id, user, date_from, date_to, allowed_actions
+      search -- รหัสสัญญา / ชื่อลูกค้า / ชื่อผู้ทำรายการ / ข้อความอ้างอิง / ชื่อเหตุการณ์
 
     join Contract_hrd_tr เพื่อเอารหัสสัญญามาแสดง (log เก็บแค่ Contract_id)
     และ OUTER APPLY หาชื่อลูกค้า -- Contract_customer_tr.Contract_id เป็น nvarchar
@@ -340,12 +370,12 @@ def fetch_activity_log(offset=0, limit=None, **filters):
         conn.close()
 
 
-def fetch_activity_users(search='', action='all', contract_id=None, allowed_actions=None):
+def fetch_activity_users(search='', contract_id=None, allowed_actions=None):
     """
     รายชื่อผู้ทำรายการสำหรับ dropdown -- กรองด้วยตัวกรองอื่นยกเว้นผู้ใช้/วันที่
     (เหมือนพฤติกรรมเดิม: เปลี่ยนผู้ใช้ได้ต่อเนื่องโดยรายชื่อไม่หดตามตัวที่เลือกอยู่)
     """
-    where, params = _log_where(search=search, action=action, contract_id=contract_id,
+    where, params = _log_where(search=search, contract_id=contract_id,
                                allowed_actions=allowed_actions)
     conn = get_db_connection()
     try:
@@ -356,6 +386,134 @@ def fetch_activity_users(search='', action='all', contract_id=None, allowed_acti
             params,
         )
         return [row[0] for row in cursor.fetchall() if row[0]]
+    finally:
+        conn.close()
+
+
+def _with_names(cursor, users):
+    """['somchai'] -> {'somchai': 'สมชาย ใจดี (somchai)'} -- ไม่พบบุคลากรได้ชื่อบัญชีเดิม"""
+    if not users:
+        return {}
+    cursor.execute(
+        f"""
+        SELECT person.BUASRI_ID, person.PERSON_FNAME_TH, person.PERSON_LNAME_TH
+        FROM [EMPLOYEE].[SAP_FI].[dbo].[v_sarabun_ess_Person] AS person
+        WHERE person.BUASRI_ID COLLATE SQL_Latin1_General_CP1_CI_AS IN ({', '.join('?' * len(users))})
+        """,
+        *users,
+    )
+    names = {row[0].strip().lower(): f'{row[1] or ""} {row[2] or ""}'.strip() for row in cursor.fetchall()}
+    return {u: f'{names[u.lower()]} ({u})' if names.get(u.lower()) else u for u in users}
+
+
+# เหตุการณ์ที่ยังไม่รู้ว่าใครทำ (ชื่อที่บันทึกเป็นแค่ข้อความที่พิมพ์มา) -- หน้า log ช่วยเดาชื่อจาก IP ให้
+_UNKNOWN_PERSON_ACTIONS = {ACTION_LOGIN_FAILED, ACTION_LOGIN_CAPTCHA_FAILED, ACTION_LOGIN_LOCKED, ACTION_SCAN_BLOCKED}
+
+
+def add_likely_users(rows):
+    """
+    ใส่ r['likely_users'] = คนที่ล็อกอินสำเร็จจาก IP เดียวกันภายใน IP_LOOKUP_DAYS วันก่อนหรือหลังเหตุการณ์
+    ใกล้เวลานั้นที่สุดก่อน ไม่เกิน 3 คน -- เป็นเบาะแส IP เดียวอาจใช้กันหลายคน
+    """
+    wanted = []
+    for row in rows:
+        found = re.search(r'\bIP ([0-9A-Fa-f.:]+)', row.get('Detail') or '')
+        # การพัก/บล็อกทั้ง IP มีชื่อผู้ใช้อยู่ในข้อความแล้ว (scan_guard.describe_ip)
+        if found and row['Action_type'] in _UNKNOWN_PERSON_ACTIONS and 'ผู้ที่เคยเข้าสู่ระบบ' not in row['Detail']:
+            wanted.append((row, found[1]))
+    if not wanted:
+        return
+    window = datetime.timedelta(days=IP_LOOKUP_DAYS)
+    ips = sorted({ip for _, ip in wanted})
+    # signals.py เขียนแถวล็อกอินให้ IP เป็นคำสุดท้ายเสมอ
+    conn = get_db_connection()
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            f"""
+            SELECT login.ip, login.UserEntry, MAX(login.DateEntry)
+            FROM (
+                SELECT RIGHT(Detail, CHARINDEX(' ', REVERSE(Detail) + ' ') - 1) AS ip, UserEntry, DateEntry
+                FROM dbo.Contract_activity_log
+                WHERE Action_type = ? AND DateEntry BETWEEN ? AND ?
+            ) AS login
+            WHERE login.ip IN ({', '.join('?' * len(ips))})
+            GROUP BY login.ip, login.UserEntry, CONVERT(date, login.DateEntry)
+            """,
+            ACTION_LOGIN, min(row['DateEntry'] for row, _ in wanted) - window,
+            max(row['DateEntry'] for row, _ in wanted) + window, *ips,
+        )
+        logins = [(ip, user.strip(), at) for ip, user, at in cursor.fetchall() if user]
+        chosen = []
+        for row, ip in wanted:
+            near = sorted((abs(at - row['DateEntry']), user) for d, user, at in logins
+                          if d == ip and abs(at - row['DateEntry']) <= window)
+            chosen.append((row, list(dict.fromkeys(user for _, user in near))[:3]))
+        names = _with_names(cursor, sorted({user for _, users in chosen for user in users}))
+    finally:
+        conn.close()
+    for row, users in chosen:
+        row['likely_users'] = [names[user] for user in users]
+
+
+def fetch_login_history(username):
+    """การล็อกอินสำเร็จของบัญชีนี้ [(IP, เวลา)] ล่าสุดก่อน ใน LOGIN_HISTORY_DAYS วัน"""
+    conn = get_db_connection()
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            """
+            SELECT TOP 500 Detail, DateEntry
+            FROM dbo.Contract_activity_log
+            WHERE Action_type = ? AND UserEntry = ? AND DateEntry >= DATEADD(day, ?, GETDATE())
+            ORDER BY DateEntry DESC
+            """,
+            ACTION_LOGIN, username, -LOGIN_HISTORY_DAYS,
+        )
+        return [(detail.rpartition('IP ')[2].strip(), at) for detail, at in cursor.fetchall() if detail]
+    finally:
+        conn.close()
+
+
+def fetch_security_alerts():
+    """เหตุการณ์ที่ต้องเตือนผู้ดูแลใน 24 ชั่วโมง ล่าสุดก่อน ไม่เกิน 50 แถว"""
+    conn = get_db_connection()
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            f"""
+            SELECT TOP 50 Log_id, Action_type, UserEntry, Detail, DateEntry
+            FROM dbo.Contract_activity_log
+            WHERE Action_type IN ({', '.join('?' * len(SECURITY_ALERT_ACTIONS))})
+              AND DateEntry >= DATEADD(hour, -24, GETDATE())
+            ORDER BY Log_id DESC
+            """,
+            *SECURITY_ALERT_ACTIONS,
+        )
+        return [{'id': row[0], 'label': ACTION_LABELS[row[1]], 'user': row[2], 'detail': row[3], 'at': row[4]}
+                for row in cursor.fetchall()]
+    finally:
+        conn.close()
+
+
+def fetch_users_by_ip(ip):
+    """คนที่ล็อกอินสำเร็จจาก IP นี้ล่าสุดไม่เกิน 5 คน เป็นข้อความ 'ชื่อ สกุล (buasri)' -- เป็นเบาะแส ไม่ใช่หลักฐานว่าเป็นคนทำ"""
+    conn = get_db_connection()
+    try:
+        cursor = conn.cursor()
+        # signals.py เขียน Detail ลงท้ายด้วย 'IP <ip>' เสมอ จึงไม่ปนกับ IP ที่ขึ้นต้นเหมือนกัน
+        cursor.execute(
+            """
+            SELECT TOP 5 UserEntry
+            FROM dbo.Contract_activity_log
+            WHERE Action_type = ? AND Detail LIKE ? AND DateEntry >= DATEADD(day, ?, GETDATE())
+            GROUP BY UserEntry
+            ORDER BY MAX(DateEntry) DESC
+            """,
+            ACTION_LOGIN, f'%IP {ip}', -IP_LOOKUP_DAYS,
+        )
+        users = [row[0].strip() for row in cursor.fetchall() if row[0]]
+        return list(_with_names(cursor, users).values())
     finally:
         conn.close()
 
@@ -385,7 +543,7 @@ def fetch_log_head(after_id=0, allowed_actions=None):
 
 
 def count_activity_by_action():
-    """นับจำนวน log แยกตามประเภทเหตุการณ์ -- ใช้โชว์ตัวเลขบนแท็บ"""
+    """นับจำนวน log แยกตามประเภทเหตุการณ์ -- ตัวเลขต่อประเภท"""
     conn = get_db_connection()
     try:
         cursor = conn.cursor()

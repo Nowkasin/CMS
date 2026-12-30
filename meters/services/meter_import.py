@@ -7,6 +7,28 @@ from .billing import DEFAULT_LOSS_PCT, apply_reading_billing
 from .db import get_db_connection
 
 
+def next_electric_meter_no(cursor):
+    """
+    เลขมิเตอร์ไฟถัดไปสำหรับเครื่องที่ไม่มีเลข: E001, E002, ... ต่อจากเลขมากสุดที่มี (ผู้ใช้สั่ง 2026-12-29)
+    SP สร้างให้เฉพาะมิเตอร์น้ำ (W001) จึงทำที่นี่ applock ถือจนจบทรานแซกชัน กันสองคนได้เลขซ้ำกัน
+    นับมิเตอร์ที่ปิดแล้วด้วย (ไม่ใช้เลขซ้ำ) และไม่นับเลขยาวเกิน E + 5 หลัก เพราะเป็นเลขเครื่องจริง
+    """
+    cursor.execute(
+        """
+        SET NOCOUNT ON;
+        DECLARE @lock int;
+        EXEC @lock = sp_getapplock @Resource = N'CMS_electric_meter_no', @LockMode = 'Exclusive', @LockTimeout = 10000;
+        IF @lock < 0 THROW 50041, N'มีผู้อื่นกำลังสร้างเลขมิเตอร์ไฟ', 1;
+        SELECT ISNULL(MAX(TRY_CAST(SUBSTRING(LTRIM(RTRIM(Meter_no)), 2, 5) AS int)), 0) + 1
+        FROM dbo.Contract_meter_ms
+        WHERE LTRIM(RTRIM(Meter_no)) LIKE 'E[0-9]%'
+          AND LEN(LTRIM(RTRIM(Meter_no))) <= 6
+          AND SUBSTRING(LTRIM(RTRIM(Meter_no)), 2, 5) NOT LIKE '%[^0-9]%'
+        """
+    )
+    return f'E{int(cursor.fetchone()[0]):03d}'
+
+
 def sp_meter_save(cursor, location_id, area_id, subarea_id, type_cd, meter_no,
                    meter_no_status, user_id, logs, phase_type=None, meter_id=None,
                    meter_remark=None, use_or_not=1):
@@ -16,7 +38,11 @@ def sp_meter_save(cursor, location_id, area_id, subarea_id, type_cd, meter_no,
 
     use_or_not (default 1 = เปิดใช้งาน) -- ส่งต่อไป @UseOrNot ของ SP ตรงๆ ผู้เรียกเดิมที่ไม่ส่ง
     พารามิเตอร์นี้ยังทำงานเหมือนเดิมทุกอย่าง (SP มี default @UseOrNot = 1 อยู่แล้ว)
+
+    มิเตอร์ไฟใหม่ที่ไม่ส่งเลขมา ได้เลขจาก next_electric_meter_no (มิเตอร์น้ำ SP สร้างให้เอง)
     """
+    if type_cd == 8 and not meter_id and not meter_no:
+        meter_no, meter_no_status = next_electric_meter_no(cursor), 'ปกติ'
     cursor.execute(
         """
         EXEC dbo.sp_Contract_Meter_Save
@@ -62,6 +88,19 @@ def sp_bind_to_contract(cursor, contract_id, location_id, area_id, subarea_id, m
                           f"@Meter_id_list='{meter_id}'"))
 
 
+class ReadingBilledError(Exception):
+    """พยายามแก้เลขอ่านของรอบที่ตั้งหนี้ใน SAP แล้ว -- str(exc) เป็นข้อความสำหรับผู้ใช้"""
+
+
+def billed_change_message(fi_doc, saved, new):
+    """ข้อความเมื่อเลขที่ส่งมา (ก่อน, หลัง) ต่างจากเลขที่ตั้งหนี้แล้ว -- None = เลขเท่าเดิม"""
+    if tuple(saved) == tuple(new):
+        return None
+    old_text, new_text = (' → '.join('-' if v is None else f'{int(v):,}' for v in pair) for pair in (saved, new))
+    return (f'เลขอ่านรอบนี้ตั้งหนี้ SAP แล้ว (เอกสาร {fi_doc}) แก้ไม่ได้: ในระบบ {old_text} แต่ส่งมา {new_text} '
+            f'ถ้าเลขที่ตั้งหนี้ผิดจริง ให้ติดต่อฝ่ายบัญชีและผู้ดูแลระบบ')
+
+
 def sp_meter_reading_save(cursor, meter_id, billing_year_be, billing_month, reading_before,
                           reading_after, user_id, contract_id=None, contract_code=None):
     """
@@ -74,6 +113,9 @@ def sp_meter_reading_save(cursor, meter_id, billing_year_be, billing_month, read
     sp_bind_to_contract จึงอยู่ใน transaction เดียวกันและ commit/rollback พร้อมกัน
 
     ปีส่งเป็น พ.ศ. ตรงๆ (คอลัมน์ Billing_year_be เก็บ พ.ศ.) -- ดูรายละเอียดใน save_meter_reading
+
+    แถวที่ตั้งหนี้ SAP แล้วห้ามแก้ (ผู้ใช้สั่ง 2026-12-28): เลขต่างจากเดิม = ReadingBilledError
+    เลขเท่าเดิม = คืน Reading_id โดยไม่เขียน เพื่อให้บันทึกมิเตอร์อีกตัวหรืออัปโหลดไฟล์เดิมซ้ำได้
     """
     if reading_before is not None and not isinstance(reading_before, int):
         raise ValueError(f"reading_before ต้องเป็น int หรือ None เท่านั้น ได้รับ: {reading_before!r}")
@@ -82,6 +124,25 @@ def sp_meter_reading_save(cursor, meter_id, billing_year_be, billing_month, read
 
     contract_id = int(contract_id) if contract_id else None
     contract_code = (str(contract_code).strip() or None) if contract_code else None
+
+    # เลือกแถวแบบเดียวกับใน SP (สัญญาตรงก่อน แล้วจึงแถวเก่าที่ไม่มีสัญญา) เพราะ SP ไม่ตรวจการตั้งหนี้เอง
+    # UPDLOCK กันงาน F22 ตั้งหนี้แถวนี้คั่นระหว่างตรวจกับเขียน
+    cursor.execute(
+        """
+        SELECT TOP 1 Reading_id, Contract_fi_doc, Reading_before, Reading_after
+        FROM dbo.Contract_meter_reading_tr WITH (UPDLOCK)
+        WHERE Meter_id = ? AND Billing_year_be = ? AND Billing_month = ?
+          AND (Contract_id = COALESCE(CAST(? AS INT), Contract_id) OR Contract_id IS NULL)
+        ORDER BY CASE WHEN Contract_id IS NULL THEN 1 ELSE 0 END
+        """,
+        int(meter_id), billing_year_be, billing_month, contract_id,
+    )
+    saved = cursor.fetchone()
+    if saved and saved[1]:
+        message = billed_change_message(saved[1], (saved[2], saved[3]), (reading_before, reading_after))
+        if message:
+            raise ReadingBilledError(message)
+        return int(saved[0])
 
     cursor.execute(
         """
@@ -100,6 +161,39 @@ def sp_meter_reading_save(cursor, meter_id, billing_year_be, billing_month, read
     )
     row = cursor.fetchone()
     return int(row[0]) if row else None
+
+
+class ReadingOverlapError(Exception):
+    """เลขอ่านของสองสัญญาบนมิเตอร์เดียวกันในรอบเดียวกันทับช่วงกัน -- str(exc) เป็นข้อความสำหรับผู้ใช้"""
+
+
+def check_reading_overlap(cursor, billing_year_be, billing_month):
+    """
+    เปลี่ยนผู้เช่ากลางรอบ: หน่วยเดียวกันห้ามคิดเงินสองสัญญา เรียกหลังเขียนเลขอ่านครบ ก่อน commit
+    (ตรวจหลังเขียนครบเพื่อให้แก้เลขรอยต่อของทั้งสองสัญญาในไฟล์เดียวกันได้ ไม่ขึ้นกับลำดับแถว)
+    """
+    cursor.execute(
+        """
+        SELECT TOP 1 ms.SubArea_id, ms.Meter_no,
+               a.Contract_code AS code_a, a.Reading_before AS before_a, a.Reading_after AS after_a,
+               b.Contract_code AS code_b, b.Reading_before AS before_b, b.Reading_after AS after_b
+        FROM dbo.Contract_meter_reading_tr a
+        JOIN dbo.Contract_meter_reading_tr b
+          ON b.Meter_id = a.Meter_id AND b.Billing_year_be = a.Billing_year_be
+         AND b.Billing_month = a.Billing_month AND b.Reading_id > a.Reading_id
+         AND a.Reading_before < b.Reading_after AND b.Reading_before < a.Reading_after
+        JOIN dbo.Contract_meter_ms ms ON ms.Meter_id = a.Meter_id
+        WHERE a.Billing_year_be = ? AND a.Billing_month = ?
+        """,
+        billing_year_be, billing_month,
+    )
+    row = cursor.fetchone()
+    if row:
+        subarea, meter_no, code_a, before_a, after_a, code_b, before_b, after_b = row
+        raise ReadingOverlapError(
+            f'ยังไม่ได้บันทึก -- มิเตอร์ {meter_no or "-"} (พื้นที่ {subarea}) มีเลขอ่านทับกันในรอบเดียวกัน: '
+            f'สัญญา {code_a} {before_a:,} → {after_a:,} กับสัญญา {code_b} {before_b:,} → {after_b:,} '
+            f'เลขก่อนของผู้เช่าใหม่ต้องไม่น้อยกว่าเลขหลังของผู้เช่าเก่า ไม่อย่างนั้นจะเก็บเงินหน่วยเดียวกันสองครั้ง')
 
 
 def find_existing_meter(cursor, subarea_id, meter_type_cd, meter_no):
@@ -268,7 +362,9 @@ def commit_staged_rows(rows, user_id, source_filename=None, billing_period=None,
                 # ค่าจาก session เป็น int อยู่แล้ว (parser กรองมาแล้ว) แต่ int() ซ้ำกันไว้เผื่อ
                 # session ค้างจากเวอร์ชันที่ยังเก็บเป็น float ที่ไม่มีทศนิยม
                 rb, ra = r.get('reading_before'), r.get('reading_after')
-                if save_readings and meter_id and (rb is not None or ra is not None):
+                # ไม่มีเลขหลัง = ยังไม่ได้จด ไม่บันทึก: ไฟล์ดาวน์โหลดเติมเลขก่อนมาให้แล้ว ถ้าบันทึกแถวครึ่งเดียว
+                # จะทับเลขหลังที่เคยบันทึก และรอบถัดไปหาเลขก่อนไม่เจอ
+                if save_readings and meter_id and ra is not None:
                     reading_id = sp_meter_reading_save(
                         cursor, meter_id, billing_year_be, billing_month,
                         int(rb) if rb is not None else None,
@@ -286,6 +382,8 @@ def commit_staged_rows(rows, user_id, source_filename=None, billing_period=None,
                     logs.append((cls, f"EXEC sp_Contract_Meter_Reading_Save  @Meter_id={meter_id}, "
                                       f"{billing_month}/{billing_year_be}, ก่อน={rb}, หลัง={ra}  "
                                       f"-> Reading_id={reading_id}"))
+            except ReadingBilledError as exc:
+                raise ReadingBilledError(f"ยังไม่ได้บันทึก -- แถวที่ {r.get('idx')} (พื้นที่ {r.get('subarea_id')}) {exc}") from exc
             except Exception as exc:
                 raise ImportRowError(r.get('idx'), r.get('subarea_id'), r.get('type_label')) from exc
 
@@ -298,6 +396,9 @@ def commit_staged_rows(rows, user_id, source_filename=None, billing_period=None,
             row_result['reused'] = bool(reuse_id)
             row_result['final_status'] = 'success'
             result_rows.append(row_result)
+
+        if stats['reading_ok']:
+            check_reading_overlap(cursor, billing_year_be, billing_month)
 
         # เขียน log เหตุการณ์นำเข้าไฟล์ -- ใช้ cursor เดิม จึงอยู่ในทรานแซกชันเดียวกับ
         # การนำเข้า ถ้า commit ไม่ผ่าน log ก็ไม่เกิด ไม่เหลือ log ของงานที่ไม่ได้เกิดขึ้น

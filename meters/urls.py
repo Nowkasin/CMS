@@ -15,6 +15,7 @@ urlpatterns = [
     path('spaces/details/<str:subarea_id>/', space_profile_preview, name='space_profile_detail'),
     path('login/', views.login_view, name='login'),
     path('logout/', views.logout_view, name='logout'),
+    path('session/keepalive/', views.session_keepalive, name='session_keepalive'),
     path('no-permission/', views.no_permission_view, name='no_permission'),
     path('', views.home, name='home'),
     path('help/', views.help_page, name='help'),
@@ -23,9 +24,11 @@ urlpatterns = [
     path('confirm/', views.step3_confirm, name='step3'),
     path('done/', views.step4_done, name='step4'),
     path('restart/', views.restart, name='restart'),
+    path('upload/demo/', views.upload_demo, name='upload_demo'),
     path('dashboard/', RedirectView.as_view(pattern_name='dashboard', query_string=True), name='dashboard_legacy'),
     path('dashboard/meters/', views.dashboard, name='dashboard'),
     path('dashboard/edit/<str:subarea_id>/', views.edit_meter, name='edit_meter'),
+    path('dashboard/unlock/<int:reading_id>/', views.reading_unlock, name='reading_unlock'),
     path('dashboard/export/', views.export_meters_excel, name='export_meters'),
 
     # --- ยกเลิกสัญญา (ของใหม่) ---
@@ -52,7 +55,7 @@ urlpatterns = [
         name='termination_close_meters',
     ),
     # --- log เหตุการณ์รวมของระบบ ---
-    # หน้าเดียวรวมทุกเหตุการณ์ กรองตามประเภทด้วย ?action= และตามสัญญาด้วย ?contract=
+    # หน้าเดียวรวมทุกเหตุการณ์ กรองตามสัญญาด้วย ?contract=
     # (เดิมเป็น /termination/log/ ที่อ่านจากตารางยกเลิกสัญญาโดยตรง -- ย้ายมาอ่าน
     #  Contract_activity_log ที่รองรับเหตุการณ์จากทุกเมนูได้)
     path('log/', views.activity_log, name='activity_log'),
@@ -82,4 +85,6 @@ urlpatterns = [
     path('admin/view-as/stop/', views.view_as_stop, name='view_as_stop'),
     path('admin/permissions/', views.group_permissions, name='group_permissions'),
     path('admin/announce/', views.maintenance_announce, name='maintenance_announce'),
+    path('admin/sql/', views.sql_flows, name='sql_flows'),
+    path('admin/sql/code/<str:name>/', views.sql_object_code, name='sql_object_code'),
 ]

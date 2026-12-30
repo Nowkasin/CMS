@@ -19,7 +19,7 @@
       ยังไม่ได้บันทึกหรือแก้ไขข้อมูลใด ๆ ถ้าต้องการทำรายการนี้ ให้กลับเป็นผู้ดูแลระบบก่อน
     </p>
     <div class="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
-      <a href="javascript:history.back()" class="rounded-lg border border-gray-200 bg-white px-5 py-2.5 text-sm font-medium text-gray-600 hover:bg-gray-50">ย้อนกลับ</a>
+      <button type="button" data-history-back class="rounded-lg border border-gray-200 bg-white px-5 py-2.5 text-sm font-medium text-gray-600 hover:bg-gray-50">ย้อนกลับ</button>
       <form method="post" action="{% url 'view_as_stop' %}">
         {% csrf_token %}
         <button type="submit" class="w-full rounded-lg bg-brand-500 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-brand-600 sm:w-auto">

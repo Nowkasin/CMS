@@ -8,18 +8,59 @@
   - เพิ่มประเภทเหตุการณ์ใหม่ไม่ต้องแตะหน้าจอ แค่เพิ่มใน ACTIVITY_ACTIONS
 """
 import datetime
+import logging
+import re
 
+from django.core.cache import cache
 from django.core.paginator import Paginator
 from django.http import JsonResponse
 from django.shortcuts import render
 from django.urls import Resolver404, resolve
 
 from .. import services
+from ..context_processors import alert_seen_key
+from ..maintenance import LOCALHOST_IPS
 from ..permissions import URL_PERMISSION_MAP, VIEW_AS_KEY, is_cms_admin, effective_permissions, has_menu_permission
 from ..utils import thai_datetime
 from ..services import activity_log as activity
 
+logger = logging.getLogger(__name__)
+
 LOG_PER_PAGE = 30
+
+
+# บรรทัดที่มาของคำขอซึ่ง log_middleware ต่อท้ายไว้ (scan_guard.client_text)
+_CLIENT_LINE = re.compile(r'\n(เครือข่ายภายใน|เครือข่ายภายนอก|ไม่ทราบเครือข่าย) · โปรแกรม: .*\Z', re.S)
+
+
+_SOURCE = re.compile(r'(?:\n| · )(เครือข่ายภายใน|เครือข่ายภายนอก|ไม่ทราบเครือข่าย) · โปรแกรม: (.*) · IP (\S+)\Z', re.S)
+# เฉพาะรูปแบบของเบราว์เซอร์ทั่วไป -- มีคำอื่นปน (HeadlessChrome, บอต, curl) ต้องแสดงชื่อเต็มให้ผู้ดูแลเห็น
+_BROWSER = re.compile(
+    r'Mozilla/5\.0 \((?!compatible)([^()]*)\)'
+    r'(?: \(KHTML, like Gecko\)| (?:AppleWebKit|Gecko|Version|Mobile|Safari|Chrome|CriOS|Firefox|FxiOS|Edg|EdgA|EdgiOS|OPR|SamsungBrowser)(?:/[\w.]+)?)+')
+_BROWSER_NAMES = (('Edg|EdgA|EdgiOS', 'Edge'), ('OPR', 'Opera'), ('SamsungBrowser', 'Samsung Internet'),
+                  ('Firefox|FxiOS', 'Firefox'), ('Chrome|CriOS', 'Chrome'), ('Version', 'Safari'))
+_SYSTEMS = (('iPhone', 'iPhone'), ('iPad', 'iPad'), ('Android', 'Android'), ('Windows NT', 'Windows'),
+            ('Mac OS X', 'macOS'), ('CrOS', 'ChromeOS'), ('Linux', 'Linux'))
+_TYPED_NAME_ACTIONS = {activity.ACTION_LOGIN_FAILED, activity.ACTION_LOGIN_CAPTCHA_FAILED, activity.ACTION_LOGIN_LOCKED}
+
+
+def _program_text(agent):
+    """'Mozilla/5.0 (Windows NT 10.0 ...) ... Chrome/160.0.0.0 ...' -> 'Chrome 160 บน Windows'; ไม่รู้จักคืนข้อความเดิม"""
+    browser = _BROWSER.fullmatch(agent)
+    system = browser and next((name for key, name in _SYSTEMS if key in browser[1]), None)
+    if system:
+        for keys, name in _BROWSER_NAMES:
+            if version := re.search(rf' (?:{keys})/(\d+)', agent):
+                return f'{name} {version[1]} บน {system}'
+    return agent
+
+
+def _source_text(found):
+    """ที่มาของคำขอแบบอ่านง่าย -- แปลงตอนแสดงเท่านั้น ข้อความเต็มยังอยู่ในฐานข้อมูล"""
+    network, agent, ip = found.groups()
+    place = 'เครื่องที่รัน CMS เอง' if ip in LOCALHOST_IPS else network
+    return f'\nจาก: {place} · {_program_text(agent)} · IP {ip}'
 
 
 def _parse_date(text):
@@ -79,9 +120,8 @@ def activity_log(request):
     """
     รายการเหตุการณ์ทั้งระบบ -- กรอง ค้นหา และแบ่งหน้า ทุกอย่างเป็น GET (ใช้ร่วมกันได้)
 
-    ?q=         รหัสสัญญา / ชื่อลูกค้า / ผู้ทำรายการ / ข้อความอ้างอิง
+    ?q=         ชื่อเหตุการณ์ / รหัสสัญญา / ชื่อลูกค้า / ผู้ทำรายการ / ข้อความอ้างอิง
     ?user=      ผู้ทำรายการ (Buasri ID)
-    ?action=    ประเภทเหตุการณ์ (ดู ACTIVITY_ACTIONS)
     ?date_from= / ?date_to=  ช่วงวันที่ YYYY-MM-DD (ใส่ด้านเดียวก็ได้)
     ?contract=  เฉพาะสัญญาเดียว (ลิงก์ "ดูประวัติ" จากหน้ารายละเอียดสัญญา)
     ?poll=1&after=<Log_id>  ใช้โดย JS ของหน้านี้เช็ครายการใหม่ -- ตอบเป็น JSON
@@ -92,12 +132,6 @@ def activity_log(request):
         after = request.GET.get('after', '')
         latest, new = activity.fetch_log_head(int(after) if after.isdigit() else 0, allowed_actions=allowed)
         return JsonResponse({'latest': latest, 'new': new})
-
-    action_options = [(key, label) for key, label in services.ACTIVITY_ACTIONS
-                      if allowed is None or key in allowed]
-    action = request.GET.get('action', '').strip()
-    if action not in dict(action_options):
-        action = ''
 
     search = request.GET.get('q', '').strip()
     user_filter = request.GET.get('user', '').strip()
@@ -112,9 +146,11 @@ def activity_log(request):
     # จะนับให้ (ซ้ำได้ แต่ไม่ตกหล่น)
     latest_id, _ = activity.fetch_log_head(0, allowed_actions=allowed)
 
+    if allowed is None:   # ผู้ดูแลเปิดดูแล้ว แถบเตือนหายจนกว่าจะมีเหตุการณ์ใหม่
+        cache.set(alert_seen_key(request.user), latest_id, 7 * 24 * 60 * 60)
+
     filters = {
         'search': search,
-        'action': action or 'all',
         'contract_id': contract_id,
         'user': user_filter or None,
         'date_from': date_from,
@@ -123,18 +159,28 @@ def activity_log(request):
     }
     # รายชื่อใน dropdown มาจากผลก่อนกรองผู้ใช้/วันที่ เพื่อเปลี่ยนตัวเลือกต่อเนื่องได้
     user_options = activity.fetch_activity_users(
-        search=search, action=action or 'all', contract_id=contract_id, allowed_actions=allowed,
+        search=search, contract_id=contract_id, allowed_actions=allowed,
     )
 
     permissions = request.session.get('cms_permissions') or {}
     paginator = Paginator(_LogPage(filters), LOG_PER_PAGE)
     page_obj = paginator.get_page(request.GET.get('page'))
     rows = list(page_obj.object_list)
+    try:
+        activity.add_likely_users(rows)
+    except Exception:   # เป็นข้อมูลเสริม ฐานข้อมูลบุคลากรล่มก็ยังต้องดูประวัติได้
+        logger.exception('หาชื่อผู้ใช้จาก IP ไม่สำเร็จ')
 
     for r in rows:
         r['at_label'] = thai_datetime(r.get('DateEntry'), seconds=True)
         # Action_type ที่ไม่รู้จักแสดงค่าดิบ ดีกว่าซ่อนแถวนั้นไป
         r['action_label'] = services.ACTION_LABELS.get(r['Action_type'], r['Action_type'])
+        if allowed is not None and r.get('Detail'):   # IP และเครื่องของเพื่อนร่วมงานให้ผู้ดูแลเห็นเท่านั้น
+            r['Detail'] = _CLIENT_LINE.sub('', r['Detail'])
+        if r.get('Detail'):
+            r['on_server'] = r['Detail'].rpartition(' IP ')[2] in LOCALHOST_IPS
+            r['Detail'] = _SOURCE.sub(_source_text, r['Detail'])
+        r['typed_name'] = r['Action_type'] in _TYPED_NAME_ACTIONS
         if allowed is not None and r.get('action_url') and not _can_open(r['action_url'], permissions):
             r['action_url'] = r['action_text'] = None
 
@@ -142,8 +188,6 @@ def activity_log(request):
     params = request.GET.copy()
     for key in ('page', 'poll', 'after'):
         params.pop(key, None)
-    if not action:
-        params.pop('action', None)   # ?action= ที่ไม่มีสิทธิ์/ไม่รู้จัก ไม่พาต่อไปลิงก์อื่น
 
     context = {
         'page_obj': page_obj,
@@ -153,12 +197,10 @@ def activity_log(request):
         'contract_filter': contract_id or '',
         'user_filter': user_filter,
         'user_options': user_options,
-        'action_filter': action,
-        'action_options': action_options,
         'log_scoped': allowed is not None,
         'date_from': date_from.isoformat() if date_from else '',
         'date_to': date_to.isoformat() if date_to else '',
-        'has_filters': bool(search or user_filter or action or date_from or date_to or contract_id),
+        'has_filters': bool(search or user_filter or date_from or date_to or contract_id),
         'qs': params.urlencode(),
         'latest_id': latest_id,
     }

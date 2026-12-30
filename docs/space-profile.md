@@ -82,4 +82,4 @@ space_profile_detail เป็นฟอร์มแยก บันทึกแ�
 
 เลือกหลายช่องเพื่อกรองร่วมกันได้ ค่าเปล่ารวมเป็น “ไม่ระบุ” ตัวกรองคงอยู่เมื่อเปลี่ยนหน้า เปิดรายละเอียด และกลับจากการบันทึก โดยไม่ Query ตาราง Master เพิ่มหรือแก้ไขข้อมูลในฐานข้อมูล
 
-python manage.py test meters.tests_space_profile ใช้ mock connection ไม่เขียนข้อมูลธุรกิจ
+python manage.py test meters.tests.test_space_profile ใช้ mock connection ไม่เขียนข้อมูลธุรกิจ

@@ -111,7 +111,7 @@ def fetch_meters_by_phase_type(phase_type):
         cursor.execute(
             """
             SELECT m.Meter_id, m.Meter_no, m.Meter_type_cd, m.UseOrNot, m.SubArea_id,
-                   m.Ct_flag, m.Ct_primary, s.SubArea_name, bc.Contract_code
+                   m.Ct_flag, m.Ct_primary, m.Ct_secondary, m.Ct_multiplier, s.SubArea_name, bc.Contract_code
             FROM dbo.Contract_meter_ms m
             LEFT JOIN dbo.Contract_location_subarea_ms s
                    ON s.Location_id = m.Location_id AND s.Area_id = m.Area_id AND s.SubArea_id = m.SubArea_id
