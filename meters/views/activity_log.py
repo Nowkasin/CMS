@@ -19,6 +19,7 @@ from django.urls import Resolver404, resolve
 
 from .. import services
 from ..context_processors import alert_seen_key
+from ..maintenance import LOCALHOST_IPS
 from ..permissions import URL_PERMISSION_MAP, VIEW_AS_KEY, is_cms_admin, effective_permissions, has_menu_permission
 from ..utils import thai_datetime
 from ..services import activity_log as activity
@@ -30,6 +31,36 @@ LOG_PER_PAGE = 30
 
 # บรรทัดที่มาของคำขอซึ่ง log_middleware ต่อท้ายไว้ (scan_guard.client_text)
 _CLIENT_LINE = re.compile(r'\n(เครือข่ายภายใน|เครือข่ายภายนอก|ไม่ทราบเครือข่าย) · โปรแกรม: .*\Z', re.S)
+
+
+_SOURCE = re.compile(r'(?:\n| · )(เครือข่ายภายใน|เครือข่ายภายนอก|ไม่ทราบเครือข่าย) · โปรแกรม: (.*) · IP (\S+)\Z', re.S)
+# เฉพาะรูปแบบของเบราว์เซอร์ทั่วไป -- มีคำอื่นปน (HeadlessChrome, บอต, curl) ต้องแสดงชื่อเต็มให้ผู้ดูแลเห็น
+_BROWSER = re.compile(
+    r'Mozilla/5\.0 \((?!compatible)([^()]*)\)'
+    r'(?: \(KHTML, like Gecko\)| (?:AppleWebKit|Gecko|Version|Mobile|Safari|Chrome|CriOS|Firefox|FxiOS|Edg|EdgA|EdgiOS|OPR|SamsungBrowser)(?:/[\w.]+)?)+')
+_BROWSER_NAMES = (('Edg|EdgA|EdgiOS', 'Edge'), ('OPR', 'Opera'), ('SamsungBrowser', 'Samsung Internet'),
+                  ('Firefox|FxiOS', 'Firefox'), ('Chrome|CriOS', 'Chrome'), ('Version', 'Safari'))
+_SYSTEMS = (('iPhone', 'iPhone'), ('iPad', 'iPad'), ('Android', 'Android'), ('Windows NT', 'Windows'),
+            ('Mac OS X', 'macOS'), ('CrOS', 'ChromeOS'), ('Linux', 'Linux'))
+_TYPED_NAME_ACTIONS = {activity.ACTION_LOGIN_FAILED, activity.ACTION_LOGIN_CAPTCHA_FAILED, activity.ACTION_LOGIN_LOCKED}
+
+
+def _program_text(agent):
+    """'Mozilla/5.0 (Windows NT 10.0 ...) ... Chrome/160.0.0.0 ...' -> 'Chrome 160 บน Windows'; ไม่รู้จักคืนข้อความเดิม"""
+    browser = _BROWSER.fullmatch(agent)
+    system = browser and next((name for key, name in _SYSTEMS if key in browser[1]), None)
+    if system:
+        for keys, name in _BROWSER_NAMES:
+            if version := re.search(rf' (?:{keys})/(\d+)', agent):
+                return f'{name} {version[1]} บน {system}'
+    return agent
+
+
+def _source_text(found):
+    """ที่มาของคำขอแบบอ่านง่าย -- แปลงตอนแสดงเท่านั้น ข้อความเต็มยังอยู่ในฐานข้อมูล"""
+    network, agent, ip = found.groups()
+    place = 'เครื่องที่รัน CMS เอง' if ip in LOCALHOST_IPS else network
+    return f'\nจาก: {place} · {_program_text(agent)} · IP {ip}'
 
 
 def _parse_date(text):
@@ -146,6 +177,10 @@ def activity_log(request):
         r['action_label'] = services.ACTION_LABELS.get(r['Action_type'], r['Action_type'])
         if allowed is not None and r.get('Detail'):   # IP และเครื่องของเพื่อนร่วมงานให้ผู้ดูแลเห็นเท่านั้น
             r['Detail'] = _CLIENT_LINE.sub('', r['Detail'])
+        if r.get('Detail'):
+            r['on_server'] = r['Detail'].rpartition(' IP ')[2] in LOCALHOST_IPS
+            r['Detail'] = _SOURCE.sub(_source_text, r['Detail'])
+        r['typed_name'] = r['Action_type'] in _TYPED_NAME_ACTIONS
         if allowed is not None and r.get('action_url') and not _can_open(r['action_url'], permissions):
             r['action_url'] = r['action_text'] = None
 

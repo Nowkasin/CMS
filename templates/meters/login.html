@@ -116,7 +116,7 @@
           {% if captcha.turnstile %}
           <div>
             <p class="mb-2 text-sm font-semibold text-slate-700">ยืนยันว่าไม่ใช่โปรแกรมอัตโนมัติ</p>
-            <div class="cf-turnstile" data-sitekey="{{ captcha.turnstile }}" data-theme="light" data-size="flexible" data-language="th"></div>
+            <div class="cf-turnstile" data-sitekey="{{ captcha.turnstile }}" data-action="{{ captcha.action }}" data-theme="light" data-size="flexible" data-language="th"></div>
             <p id="turnstileHint" class="mt-2 text-xs text-slate-500" role="status">ถ้าช่องยืนยันไม่ขึ้น ให้ตรวจอินเทอร์เน็ต หรือรอ 15 นาทีแล้วเข้าสู่ระบบใหม่</p>
           </div>
           {% elif captcha %}

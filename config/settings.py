@@ -193,6 +193,7 @@ SECURE_CSP = {
 # Cloudflare Turnstile ในหน้าล็อกอิน (meters/captcha.py) -- เว้นว่าง = ใช้ภาพ CAPTCHA ที่ระบบสร้างเอง
 TURNSTILE_SITE_KEY = config('TURNSTILE_SITE_KEY', default='')
 TURNSTILE_SECRET_KEY = config('TURNSTILE_SECRET_KEY', default='')
+TURNSTILE_EXPECTED_HOSTNAME = config('TURNSTILE_EXPECTED_HOSTNAME', default='erpcore.swu.ac.th').strip().lower()
 if TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY:
     SECURE_CSP['script-src'].append('https://challenges.cloudflare.com')
     SECURE_CSP['frame-src'] = ['https://challenges.cloudflare.com']

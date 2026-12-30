@@ -103,6 +103,24 @@ class LikelyUserTests(NoDbTestCase):
             activity_log.add_likely_users(rows)
         connect.assert_not_called()
 
+    def test_source_is_written_in_plain_words(self):
+        view = activity_log_view
+        windows = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36'
+        phone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Mobile/15E148 Safari/604.1'
+        for agent, text in (
+                (windows, 'Chrome 160 บน Windows'), (windows + ' Edg/160.0.0.0', 'Edge 160 บน Windows'),
+                (phone, 'Safari 26 บน iPhone'),
+                ('Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0', 'Firefox 140 บน Linux')):
+            self.assertEqual(view._program_text(agent), text)
+        # เครื่องมือที่ปลอมตัวคล้ายเบราว์เซอร์ต้องเห็นชื่อเต็ม
+        for agent in ('curl/8.1', '-', windows.replace('Chrome/', 'HeadlessChrome/'), windows + ' sqlmap/1.8',
+                      'Mozilla/5.0 (compatible; Googlebot/2.1)'):
+            self.assertEqual(view._program_text(agent), agent)
+        for start in ('เข้าสู่ระบบไม่สำเร็จ · ', 'ดาวน์โหลด\n'):
+            detail = f'{start}ไม่ทราบเครือข่าย · โปรแกรม: {windows} · IP 127.0.0.1'
+            self.assertEqual(view._SOURCE.sub(view._source_text, detail).partition('\n')[2],
+                             'จาก: เครื่องที่รัน CMS เอง · Chrome 160 บน Windows · IP 127.0.0.1')
+
     def test_page_shows_the_name_and_survives_a_lookup_error(self):
         def add(rows):
             rows[0]['likely_users'] = ['สมชาย ใจดี (somchai)']
@@ -117,7 +135,8 @@ class LikelyUserTests(NoDbTestCase):
                     mock.patch.object(activity_log_view.logger, 'exception'), \
                     mock.patch.object(activity_log, 'add_likely_users', side_effect=effect):
                 html = activity_log_view.activity_log(req).content.decode()
-            self.assertIn('casfda', html)
+            self.assertIn('ชื่อที่พิมพ์: casfda', html)
+            self.assertEqual('ยังไม่ได้แปลว่าเป็นคนทำ' in html, shown)
             self.assertEqual('สมชาย ใจดี (somchai)' in html, shown)
 
 

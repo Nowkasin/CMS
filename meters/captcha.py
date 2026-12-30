@@ -33,6 +33,7 @@ logger = logging.getLogger(__name__)
 
 CAPTCHA_SECONDS = 10 * 60
 TURNSTILE_VERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify'
+TURNSTILE_ACTION = 'cms_login'   # widget ใช้ร่วมกับระบบอื่นบน erpcore ห้ามซ้ำกับระบบอื่น
 TURNSTILE_DOWN_SECONDS = 5 * 60   # ติดต่อไม่ได้แล้วใช้ภาพแทนนานเท่านี้ ไม่ให้ทุกคนต้องรอ timeout
 _DOWN_KEY = 'cms-turnstile-down'
 WORK_BITS = 18           # เฉลี่ย 260,000 ครั้ง: คอมไม่ถึง 1 วินาที มือถือไม่กี่วินาที ระหว่างที่ผู้ใช้อ่านภาพ (ห้ามเกิน 32)
@@ -129,7 +130,12 @@ def _check_turnstile(token):
             result = json.load(error)
         codes = result.get('error-codes') or []
         if result.get('success') is True:
-            return True
+            # token ที่ออกให้ระบบอื่นหรือเว็บอื่นใช้ที่นี่ไม่ได้
+            wrong = [name for name, expected in (('hostname', settings.TURNSTILE_EXPECTED_HOSTNAME),
+                                                 ('action', TURNSTILE_ACTION)) if result.get(name) != expected]
+            if wrong:
+                logger.warning('Turnstile ไม่รับ token: %s ไม่ตรง', ', '.join(wrong))
+            return not wrong
         if not {'missing-input-secret', 'invalid-input-secret', 'internal-error'} & set(codes):
             return False
         logger.error('Turnstile ใช้ไม่ได้ สลับไปใช้ภาพ CAPTCHA codes=%s', codes)
@@ -140,8 +146,8 @@ def _check_turnstile(token):
 
 
 def new_challenge():
-    """โจทย์สำหรับ login.html: {'turnstile': site key} หรือ {'id', 'image'}"""
-    return {'turnstile': settings.TURNSTILE_SITE_KEY} if _turnstile_on() else new_captcha()
+    """โจทย์สำหรับ login.html: {'turnstile': site key, 'action'} หรือ {'id', 'image'}"""
+    return {'turnstile': settings.TURNSTILE_SITE_KEY, 'action': TURNSTILE_ACTION} if _turnstile_on() else new_captcha()
 
 
 def check_challenge(post):

@@ -131,6 +131,7 @@ class LoginCaptchaTests(NoDbTestCase):
 
 
 @override_settings(TURNSTILE_SITE_KEY='site-key', TURNSTILE_SECRET_KEY='secret-key',
+                   TURNSTILE_EXPECTED_HOSTNAME='erpcore.swu.ac.th',
                    CACHES={'default': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache', 'LOCATION': 'turnstile'}})
 class TurnstileTests(NoDbTestCase):
     """Cloudflare ถูก mock ทั้งหมด"""
@@ -159,7 +160,7 @@ class TurnstileTests(NoDbTestCase):
 
     def test_widget_replaces_the_picture(self):
         page = self.fail_three_times()
-        self.assertIn('data-sitekey="site-key"', page)
+        self.assertIn('data-sitekey="site-key" data-action="cms_login"', page)
         self.assertIn('https://challenges.cloudflare.com/turnstile/v0/api.js', page)
         self.assertNotIn('captcha_id', page)
         self.assertNotIn('secret-key', page)
@@ -171,11 +172,21 @@ class TurnstileTests(NoDbTestCase):
         self.answer(success=False, **{'error-codes': ['timeout-or-duplicate']})
         self.assertIn('รหัสยืนยันไม่ถูกต้อง', self.post(**{'cf-turnstile-response': 'tok.1'}))
         self.assertEqual(self.ldap.call_count, 3)
-        self.answer(success=True)
+        self.answer(success=True, hostname='erpcore.swu.ac.th', action='cms_login')
         self.post(**{'cf-turnstile-response': 'tok.2'})
         self.assertEqual(self.ldap.call_count, 4)
         sent = parse_qs(self.urlopen.call_args.args[0].data.decode())
         self.assertEqual(sent, {'secret': ['secret-key'], 'response': ['tok.2']})   # ไม่มีชื่อผู้ใช้หรือ IP
+
+    def test_a_token_from_another_system_is_refused(self):
+        self.fail_three_times()
+        ours = {'hostname': 'erpcore.swu.ac.th', 'action': 'cms_login'}
+        for change in ({'action': 'sss_gate'}, {'hostname': '127.0.0.1'}, {'action': None}, {'hostname': None}):
+            with self.subTest(change=change), self.assertLogs('meters.captcha', 'WARNING'):
+                self.answer(success=True, **ours | change)
+                page = self.post(**{'cf-turnstile-response': 'tok'})
+                self.assertIn('data-sitekey', page)   # ไม่สลับไปใช้ภาพ
+        self.assertEqual(self.ldap.call_count, 3)
 
     def test_picture_is_used_while_cloudflare_or_our_key_is_broken(self):
         broken = (URLError('down'), TimeoutError(),
